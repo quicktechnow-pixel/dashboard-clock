@@ -19,7 +19,9 @@
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
-    News    : hacker-news.firebaseio.com Food : www.themealdb.com
+    News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
+              ars technica + techcrunch RSS via api.allorigins.win
+    Food    : www.themealdb.com
 
   DEBUG URL PARAMS: ?view=clock|weather|radar|news|food  ?fmt=12|24
                     ?units=metric|imperial  ?lat=..&lon=..&label=..  ?sunalt=-12 (palette preview)
@@ -268,6 +270,7 @@ a { color: var(--accent); text-decoration: none; }
 .news-title:active { opacity: 0.7; }
 .news-meta { font-size: 12px; color: var(--fg-dim); margin-top: 5px; }
 .news-meta a { color: var(--accent); }
+.news-src { color: var(--accent); font-weight: 600; letter-spacing: 0.02em; }
 
 /* ================= food view ================= */
 #view-food { padding: 0 16px 8px; }
@@ -390,6 +393,9 @@ a { color: var(--accent); text-decoration: none; }
 .seg { display: flex; border: 1px solid var(--card-line); border-radius: 10px; overflow: hidden; }
 .seg button { flex: 1; padding: 10px; font-size: 14px; color: var(--fg-dim); }
 .seg button.on { background: var(--accent); color: #0b1220; font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 8px 13px; border-radius: 999px; border: 1px solid var(--card-line); font-size: 13px; color: var(--fg-dim); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
 .set-btns { display: flex; gap: 10px; margin-top: 18px; }
 .set-btns .btn { flex: 1; justify-content: center; }
 .fineprint { font-size: 11px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.8; }
@@ -575,12 +581,22 @@ a { color: var(--accent); text-decoration: none; }
         <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
       </div>
     </div>
+    <div class="set-row">
+      <label>NEWS SOURCES</label>
+      <div class="chips" id="set-news">
+        <button class="chip" data-v="hn">Hacker News</button>
+        <button class="chip" data-v="devto">Dev.to</button>
+        <button class="chip" data-v="gh">GitHub Trending</button>
+        <button class="chip" data-v="ars">Ars Technica</button>
+        <button class="chip" data-v="tc">TechCrunch</button>
+      </div>
+    </div>
     <p class="fineprint" id="set-diag"></p>
     <div class="set-btns">
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · News: Hacker News · Food: TheMealDB.<br>Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · News: Hacker News, Dev.to, GitHub, Ars Technica, TechCrunch (last two via allorigins proxy) · Food: TheMealDB.<br>Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 
@@ -599,7 +615,7 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v3";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v4";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -663,7 +679,7 @@ function toast(msg, ms) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20 },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -1648,6 +1664,116 @@ var RadarView = {
 /* ================================================================
    VIEW: NEWS  (Hacker News official Firebase API — no key)
    ================================================================ */
+/* ================================================================
+   VIEW: NEWS — multi-source tech feed
+   Hacker News (Firebase), Dev.to (public JSON API), GitHub
+   Trending (search API), Ars Technica + TechCrunch (RSS through
+   the allorigins CORS proxy). Every source is toggleable in
+   Settings; items are normalized to one shape, cached per source
+   and merged round-robin so the list alternates between feeds.
+   ================================================================ */
+var NEWS_PROXY = "https://api.allorigins.win/raw?url=";
+
+function fetchHN(limit) {
+  return fetch("https://hacker-news.firebaseio.com/v0/topstories.json")
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (ids) {
+      return allSettled(ids.slice(0, limit).map(function (id) {
+        return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
+          .then(function (r) { return r.json(); });
+      }));
+    })
+    .then(function (res) {
+      var out = [];
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.title) {
+          var it = r.value;
+          out.push({
+            title: it.title,
+            url: it.url || ("https://news.ycombinator.com/item?id=" + it.id),
+            score: it.score || 0, author: it.by || "", t: it.time || 0,
+            commentsUrl: "https://news.ycombinator.com/item?id=" + it.id
+          });
+        }
+      });
+      if (!out.length) throw new Error("no stories");
+      return out;
+    });
+}
+
+function fetchDevTo(limit) {
+  return fetch("https://dev.to/api/articles?top=14&per_page=" + limit)
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (arts) {
+      if (!arts || !arts.length) throw new Error("no articles");
+      return arts.slice(0, limit).map(function (a) {
+        return {
+          title: a.title, url: a.url || ("https://dev.to" + (a.path || "")),
+          score: a.public_reactions_count || 0,
+          author: (a.user && a.user.name) || "",
+          t: a.published_timestamp ? Math.floor(Date.parse(a.published_timestamp) / 1000) : 0,
+          comments: a.comments_count || 0,
+          commentsUrl: a.url || null
+        };
+      });
+    });
+}
+
+function fetchGitHub(limit) {
+  var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  return fetch("https://api.github.com/search/repositories?q=created:>" + since +
+      "&sort=stars&order=desc&per_page=" + limit)
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) {
+      if (!d.items || !d.items.length) throw new Error("no repos");
+      return d.items.slice(0, limit).map(function (repo) {
+        return {
+          title: repo.full_name, url: repo.html_url,
+          score: repo.stargazers_count || 0, author: "",
+          t: repo.created_at ? Math.floor(Date.parse(repo.created_at) / 1000) : 0,
+          desc: (repo.description || "").slice(0, 80),
+          commentsUrl: null
+        };
+      });
+    });
+}
+
+function fetchRSS(feedUrl, limit) {
+  return fetch(NEWS_PROXY + encodeURIComponent(feedUrl))
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(function (txt) {
+      var doc = new DOMParser().parseFromString(txt, "application/xml");
+      var items = doc.getElementsByTagName("item");
+      var out = [];
+      for (var i = 0; i < items.length && out.length < limit; i++) {
+        var el = items[i];
+        var ti = el.getElementsByTagName("title")[0];
+        var li = el.getElementsByTagName("link")[0];
+        var pu = el.getElementsByTagName("pubDate")[0];
+        var title = ti && ti.textContent, link = li && li.textContent;
+        if (!title || !link) continue;
+        out.push({
+          title: title.trim(), url: link.trim(),
+          score: 0, author: "",
+          t: pu && pu.textContent ? Math.floor(Date.parse(pu.textContent) / 1000) : 0,
+          commentsUrl: null
+        });
+      }
+      if (!out.length) throw new Error("no items");
+      return out;
+    });
+}
+
+var NEWS_SOURCES = {
+  hn:    { name: "Hacker News",     fetch: fetchHN },
+  devto: { name: "Dev.to",          fetch: fetchDevTo },
+  gh:    { name: "GitHub Trending", fetch: fetchGitHub },
+  ars:   { name: "Ars Technica",    fetch: function (n) { return fetchRSS("https://feeds.arstechnica.com/arstechnica/index", n); } },
+  tc:    { name: "TechCrunch",      fetch: function (n) { return fetchRSS("https://techcrunch.com/feed/", n); } }
+};
+var NEWS_ORDER = ["hn", "devto", "gh", "ars", "tc"];
+var NEWS_CAPS = { hn: 12, devto: 8, gh: 8, ars: 6, tc: 6 };
+
 var NewsView = {
   els: {}, items: null, lastFetch: 0,
 
@@ -1656,48 +1782,77 @@ var NewsView = {
     this.els.refresh.onclick = function () { NewsView.refresh(true); };
   },
 
-  show: function () {
-    if (!this.items) {
-      var c = Store.getCached("news");
-      if (c && c.d && c.d.length) { this.items = c.d; this.render(); }
+  enabled: function () {
+    var ns = Store.settings.newsSources || {};
+    var out = [];
+    for (var i = 0; i < NEWS_ORDER.length; i++) {
+      if (ns[NEWS_ORDER[i]] !== false) out.push(NEWS_ORDER[i]);
     }
+    return out;
+  },
+
+  /* round-robin interleave so the merged list alternates sources */
+  merge: function (lists) {
+    var out = [], more = true;
+    while (more && out.length < 40) {
+      more = false;
+      for (var i = 0; i < lists.length; i++) {
+        if (lists[i].length) { out.push(lists[i].shift()); more = true; }
+      }
+    }
+    return out;
+  },
+
+  loadFromCache: function () {
+    var lists = [];
+    for (var i = 0; i < NEWS_ORDER.length; i++) {
+      var id = NEWS_ORDER[i];
+      if (this.enabled().indexOf(id) < 0) continue;
+      var c = Store.getCached("news-" + id);
+      if (c && c.d && c.d.length) lists.push(c.d.slice());
+    }
+    if (lists.length) { this.items = this.merge(lists); this.render(); }
+  },
+
+  show: function () {
+    if (!this.items) this.loadFromCache();
     this.refresh(false);
   },
 
   refresh: function (force) {
     if (!force && Date.now() - this.lastFetch < 10 * 60000) return;
     var self = this;
-    this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
-    fetch("https://hacker-news.firebaseio.com/v0/topstories.json")
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (ids) {
-        var top = ids.slice(0, 15);
-        return allSettled(top.map(function (id) {
-          return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
-            .then(function (r) { return r.json(); });
-        }));
-      })
-      .then(function (res) {
-        var items = [];
-        res.forEach(function (r) {
-          if (r.status === "fulfilled" && r.value && r.value.title) items.push(r.value);
+    var ids = this.enabled();
+    if (!ids.length) { this.items = []; this.render(); return; }
+    if (!this.items) this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
+    var jobs = ids.map(function (id) {
+      return Promise.resolve()
+        .then(function () { return NEWS_SOURCES[id].fetch(NEWS_CAPS[id] || 8); })
+        .then(function (items) {
+          items.forEach(function (it) { it.src = id; });
+          Store.cache("news-" + id, items);
+          return items;
         });
-        if (!items.length) throw new Error("no stories returned");
-        self.items = items;
-        self.lastFetch = Date.now();
-        Store.cache("news", items);
-        self.render();
-        if (self.onData) self.onData();
-      })
-      .catch(function (e) {
-        if (!self.items) {
-          self.els.list.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Couldn\'t load Hacker News</div>' +
-            '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
-            '<button class="btn retry-btn">Try again</button></div>';
-          var rb = self.els.list.querySelector(".retry-btn");
-          if (rb) rb.onclick = function () { NewsView.refresh(true); };
-        }
+    });
+    allSettled(jobs).then(function (res) {
+      var lists = [];
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.length) lists.push(r.value);
       });
+      if (!lists.length) throw new Error("no sources returned");
+      self.items = self.merge(lists);
+      self.lastFetch = Date.now();
+      self.render();
+      if (self.onData) self.onData();
+    }).catch(function (e) {
+      if (!self.items) {
+        self.els.list.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Couldn\'t load the news feeds</div>' +
+          '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
+          '<button class="btn retry-btn">Try again</button></div>';
+        var rb = self.els.list.querySelector(".retry-btn");
+        if (rb) rb.onclick = function () { NewsView.refresh(true); };
+      }
+    });
   },
 
   render: function (listEl) {
@@ -1706,21 +1861,28 @@ var NewsView = {
     var html = "";
     for (var i = 0; i < this.items.length; i++) {
       var it = this.items[i];
-      var hnUrl = "https://news.ycombinator.com/item?id=" + it.id;
-      var url = it.url || hnUrl;
-      var domain = "";
-      if (it.url) {
-        try { domain = new URL(it.url).hostname.replace(/^www\./, ""); } catch (e) {}
+      var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
+      var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
+      var bits = [];
+      if (it.score) bits.push(icon + " " + it.score);
+      if (it.author) bits.push(esc(it.author));
+      if (it.t) bits.push(timeAgo(it.t));
+      if (it.desc) bits.push(esc(it.desc));
+      else {
+        try { bits.push(esc(new URL(it.url).hostname.replace(/^www\./, ""))); } catch (e) {}
+      }
+      var meta = "<b class=\"news-src\">" + esc(srcName) + "</b>" +
+        (bits.length ? " · " + bits.join(" · ") : "");
+      if (it.commentsUrl) {
+        meta += ' · <a href="' + esc(it.commentsUrl) + '" target="_blank" rel="noopener">' +
+          (it.comments ? it.comments + " comments" : "comments") + "</a>";
       }
       html +=
         '<div class="news-item">' +
           '<div class="news-rank">' + (i + 1) + "</div>" +
           '<div class="news-body">' +
-            '<a class="news-title" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
-            '<div class="news-meta">▲ ' + (it.score || 0) + " · " + esc(it.by || "") + " · " + timeAgo(it.time) +
-              (domain ? " · " + esc(domain) : "") +
-              ' · <a href="' + hnUrl + '" target="_blank" rel="noopener">comments</a>' +
-            "</div>" +
+            '<a class="news-title" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
+            '<div class="news-meta">' + meta + "</div>" +
           "</div>" +
         "</div>";
     }
@@ -2139,6 +2301,9 @@ var App = {
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
     });
+    $$("#set-news .chip").forEach(function (b) {
+      b.onclick = function () { b.classList.toggle("on"); };
+    });
 
     /* swipe navigation between tabs — except where touch is spoken for:
        the radar map pans, the split carousel slides */
@@ -2212,6 +2377,11 @@ var App = {
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
     this.segMark("#set-rot", String(s.splitInterval || 20));
+    var ns = s.newsSources || {};
+    $$("#set-news .chip").forEach(function (b) {
+      if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
+      else b.classList.remove("on");
+    });
     var alt = Sky.currentAlt(new Date());
     var mp = Astro.moonPhase(new Date());
     var tz = WeatherView.tzInfo();
@@ -2254,6 +2424,11 @@ var App = {
     s.glassTint = this.segValue("#set-glass") || "clear";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
     if (isNaN(s.splitInterval)) s.splitInterval = 20;
+    var nsObj = {};
+    $$("#set-news .chip").forEach(function (b) {
+      nsObj[b.getAttribute("data-v")] = b.classList.contains("on");
+    });
+    s.newsSources = nsObj;
     Store.save();
     $("#modal-backdrop").classList.remove("show");
     this.updateLocLabel();
@@ -2265,6 +2440,9 @@ var App = {
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     if (this.current === "weather") WeatherView.show();
+    NewsView.lastFetch = 0;
+    NewsView.loadFromCache();
+    NewsView.refresh(this.current === "news" || this.current === "split");
     RadarView.frames = [];
     RadarView.layers = [];
     if (RadarView.onScreen()) RadarView.show();

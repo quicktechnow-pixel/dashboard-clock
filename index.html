@@ -9,7 +9,7 @@
 <!--
   ============================================================
   TABLET DASHBOARD — single-file app (v2)
-  Views: clock · weather · radar · news · food
+  Views: clock · showcase · weather · news · food  (radar lives in weather)
 
   TO ADD A NEW VIEW LATER:
     1. Add a <section class="view" id="view-xxx"> with its markup.
@@ -23,7 +23,7 @@
               ars technica + techcrunch RSS via api.allorigins.win
     Food    : www.themealdb.com
 
-  DEBUG URL PARAMS: ?view=clock|weather|radar|news|food  ?fmt=12|24
+  DEBUG URL PARAMS: ?view=clock|showcase|weather|news|food  ?fmt=12|24
                     ?units=metric|imperial  ?lat=..&lon=..&label=..  ?sunalt=-12 (palette preview)
                     ?rain=1 (force the rain overlay on)
   ============================================================
@@ -36,6 +36,7 @@
   --fg: #d6dae6;
   --fg-dim: #adb5c8;
   --accent: #8fbcff;
+  --accent-rgb: 143,188,255;   /* kept in sync with --accent by Sky.apply */
   --card: rgba(19,24,39,0.78);
   --card-line: rgba(255,255,255,0.10);
   --scrim-rgb: 10,17,36;   /* hub scrim tint; kept in sync with --sky-top by Sky.apply */
@@ -363,13 +364,13 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 #fs-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
 #fs-sheet .btn.fs-cancel { justify-content: center; color: var(--fg-dim); }
 
-/* ================= split (home) view — "hub" layout =================
+/* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
    surface and the clock floats over it (Echo Show / Nest Hub style). A
    sky-tinted scrim dissolves the top of the content into the background,
    so time and content read as a single surface — content slides under the
    clock rather than sitting beside it. */
-#view-split { --hub-top: clamp(150px, 25vmin, 250px); }
+#view-showcase { --hub-top: clamp(150px, 25vmin, 250px); }
 .hub-stage {
   flex: 1; min-width: 0; position: relative; overflow: hidden;
   display: flex; flex-direction: column;
@@ -452,7 +453,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 .sp-wx-now .wx-mrow { font-size: 18px; }
 .sp-wx-now .wx-desc { font-size: 19px; }
 .sp-wx-now .vsep { margin: 0 8px; }
-/* compact split weather: 3-day mini row replaces the hourly strip */
+/* compact showcase weather: 3-day mini row + hourly strip when tall enough */
 .wx-col { width: 100%; }
 .wx-mini { display: flex; gap: 10px; margin-top: 16px; }
 .wx-mini-day { flex: 1; text-align: center; padding: 10px 6px; border-radius: 14px; background: rgba(0,0,0,0.18); border: 1px solid var(--card-line); }
@@ -466,16 +467,35 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 .sp-slide .radar-slot.open { height: auto; flex: 1; margin-top: 8px; }
 #radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
 #radar-map { border-radius: 20px; }
-/* split news + food slides */
-/* the list's top padding scrolls away with the content: items rest below
-   the clock zone, then drift under the scrim as the list moves */
-.sp-news { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--hub-top) 2px 2px; }
-/* data slides keep a centered reading column; the food slide stays full-bleed */
-.sp-news .news-item, .sp-news .loading, .sp-news .error-card { max-width: 960px; margin-left: auto; margin-right: auto; }
-.sp-news .news-item { margin-bottom: 6px; }
-.sp-news .news-item { padding: 11px 14px; margin-bottom: 6px; }
-.sp-news .news-title { font-size: 17px; }
-.sp-news .news-meta { font-size: 13px; margin-top: 3px; }
+/* showcase news: one headline at a time, food-card style — image when the
+   source carries one, a designed fallback otherwise; the list lives in its tab */
+.sp-news { flex: 1; min-height: 0; display: flex; padding: 2px; }
+.sp-news .loading, .sp-news .error-card { margin: auto; }
+.sp-news-card {
+  position: relative; flex: 1; border-radius: 24px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--card-line);
+  display: flex; flex-direction: column; animation: spfade 0.45s ease;
+}
+.sp-news-back {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background:
+    radial-gradient(90% 70% at 50% 42%, rgba(var(--accent-rgb), 0.16), transparent 60%),
+    radial-gradient(130% 90% at 18% 0%, rgba(var(--scrim-rgb), 0.5), transparent 62%);
+}
+.sp-news-back .ic { width: 84px; height: 84px; color: var(--accent); opacity: 0.85; filter: drop-shadow(0 0 26px rgba(var(--accent-rgb), 0.55)); }
+.sp-news-back .nfb-src { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim); opacity: 0.8; }
+.sp-news-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.sp-news-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.10) 52%, rgba(0,0,0,0.02) 100%); }
+.sp-news-count { position: absolute; bottom: 84px; right: 14px; font-size: 15px; color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 5px 13px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-news-body { position: relative; margin-top: auto; padding: 16px 18px; }
+.sp-news-title {
+  font-size: clamp(20px, 3.6vmin, 36px); font-weight: 600; color: #fff; line-height: 1.22;
+  text-shadow: 0 2px 14px rgba(0,0,0,0.55);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sp-news-meta { font-size: 15px; color: rgba(255,255,255,0.85); margin-top: 6px; text-shadow: 0 1px 8px rgba(0,0,0,0.5); }
+.sp-news-meta .news-src { color: var(--accent); }
 .sp-food { flex: 1; min-height: 0; display: flex; padding: 2px; }
 .sp-food-card {
   position: relative; flex: 1; border-radius: 24px; overflow: hidden;
@@ -553,9 +573,9 @@ body.chrome-off #tabbar {
 
 /* ================= small screens ================= */
 /* Food grid becomes compact horizontal cards so the recipe name stays the
-   star instead of fighting the image and buttons for space. The split view
-   stacks a clock banner over the carousel — side-by-side panes squeeze the
-   big time until it overflows on narrow screens. */
+   star instead of fighting the image and buttons for space. The showcase
+   overlays its clock on the content, so narrow screens keep the full
+   stage for a single headline / dish at a time. */
 @media (max-width: 700px) {
   .food-grid { grid-template-columns: 1fr; gap: 10px; }
   .food-card { flex-direction: row; align-items: stretch; min-height: 96px; }
@@ -572,7 +592,7 @@ body.chrome-off #tabbar {
 }
 @media (max-width: 900px) {
   /* the hub overlay scales down as one piece — no separate stacked banner */
-  #view-split { --hub-top: clamp(110px, 19vmin, 190px); }
+  #view-showcase { --hub-top: clamp(110px, 19vmin, 190px); }
   .hub-clock { gap: 12px; left: 14px; }
   .sp-emblem { width: min(13vw, 92px); height: min(13vw, 92px); min-width: 56px; min-height: 56px; }
   .sp-time { font-size: clamp(52px, 14vw, 128px); }
@@ -584,7 +604,7 @@ body.chrome-off #tabbar {
 /* short landscape (netbook / split-screen tablet): keep the clock big but
    let the content keep a usable band */
 @media (max-height: 700px) {
-  #view-split { --hub-top: clamp(96px, 21vmin, 140px); }
+  #view-showcase { --hub-top: clamp(96px, 21vmin, 140px); }
   .sp-emblem { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
   .sp-time { font-size: clamp(48px, 14vmin, 104px); }
   .sp-date { font-size: 15px; }
@@ -627,7 +647,7 @@ body.chrome-off #tabbar {
   </section>
 
   <!-- ============ VIEW: SPLIT — hub: floating clock over a rotating stage ============ -->
-  <section class="view" id="view-split">
+  <section class="view" id="view-showcase">
     <div class="hub-stage" id="sp-right">
       <div class="hub-scrim" aria-hidden="true"></div>
       <div class="hub-clock">
@@ -759,7 +779,7 @@ body.chrome-off #tabbar {
       </div>
     </div>
     <div class="set-row">
-      <label>SPLIT ROTATION</label>
+      <label>SHOWCASE ROTATION</label>
       <div class="seg" id="set-rot">
         <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
       </div>
@@ -802,7 +822,7 @@ body.chrome-off #tabbar {
 <script>(function () {
 "use strict";
 
-var BUILD = "v14";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v15";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -871,6 +891,7 @@ function toast(msg, ms) {
 var IC = {
   clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/>',
   home:    '<path d="M3.6 10.6 12 3.8l8.4 6.8"/><path d="M5.6 9.4V20.2h12.8V9.4"/><path d="M10 20.2v-5.4h4v5.4"/>',
+  showcase: '<rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3"/><path d="M10.2 9.6v4.8l4.4-2.4z"/>',
   weather: '<circle cx="8" cy="6.8" r="2.9"/><path d="M18 11.2h-1.26A8 8 0 1 0 9 21.2h9a5 5 0 0 0 0-10z"/>',
   news:    '<rect x="4" y="3.6" width="16" height="16.8" rx="2.2"/><path d="M8 8.4h8M8 12h8M8 15.6h4.6"/>',
   food:    '<path d="M5.6 3.4v4.2a2.4 2.4 0 0 0 4.8 0V3.4"/><path d="M8 3.4v4.2"/><path d="M8 10v10.6"/><path d="M16.9 3c2.1 1.9 3.2 4.3 3.2 7 0 2.2-1.2 3.9-3.2 4.6v6"/>',
@@ -1204,6 +1225,7 @@ var Sky = {
     rs.setProperty("--fg", p.txt);
     rs.setProperty("--fg-dim", p.dim);
     rs.setProperty("--accent", p.acc);
+    rs.setProperty("--accent-rgb", hexToRgb(p.acc).join(","));
     rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
     rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
     var starOp = clamp((-alt - 3) / 11, 0, 1);
@@ -1506,11 +1528,11 @@ var WeatherView = {
       });
   },
 
-  /* renders into the weather tab by default; the split view passes its
+  /* renders into the weather tab by default; the showcase passes its
      own elements so both mounts share one fetch + one cache */
   /* hourly strip markup: now -> midnight with a temperature curve threaded
      under the columns (one visual instead of card + chart duplicates).
-     Shared by the weather tab and the compact split slide. */
+     Shared by the weather tab and the compact showcase slide. */
   hourlyHTML: function (d, start) {
     if (start < 0 || !d.hourly || !d.hourly.time) return "";
     var times = d.hourly.time;
@@ -1617,7 +1639,7 @@ var WeatherView = {
       "</div>";
     nowEl.innerHTML = heroHTML;
 
-    /* compact mode (split slide): hero + 3-day mini row, no hourly strip —
+    /* compact mode (showcase slide): hero + 3-day mini row; the hourly strip
        the pane is narrow and the type needs to stay readable from afar */
     if (compact) {
       var mini = '<div class="wx-mini">';
@@ -1646,7 +1668,7 @@ var WeatherView = {
     if (start < 0) { hourlyEl.innerHTML = ""; if (dailyEl) dailyEl.innerHTML = ""; return; }
     hourlyEl.innerHTML = this.hourlyHTML(d, start);
 
-    /* next-days row (tab mount only; the split slide keeps it lean) */
+    /* next-days row (tab mount only; the showcase slide keeps it lean) */
     if (dailyEl && d.daily && d.daily.time) {
       var dh = "";
       for (var k = 0; k < d.daily.time.length && k < 7; k++) {
@@ -2004,7 +2026,8 @@ function fetchDevTo(limit) {
           author: (a.user && a.user.name) || "",
           t: a.published_timestamp ? Math.floor(Date.parse(a.published_timestamp) / 1000) : 0,
           comments: a.comments_count || 0,
-          commentsUrl: a.url || null
+          commentsUrl: a.url || null,
+          img: a.cover_image || a.page_front_image || null
         };
       });
     });
@@ -2029,6 +2052,33 @@ function fetchGitHub(limit) {
     });
 }
 
+/* best-effort thumbnail for an RSS item: media:* first, then enclosure,
+   then an <img> smuggled into the description HTML */
+function rssImage(el) {
+  var i, n, url;
+  var mc = el.getElementsByTagName("media:content");
+  for (i = 0; i < mc.length; i++) {
+    url = mc[i].getAttribute("url");
+    if (url && (mc[i].getAttribute("medium") || "image") === "image") return url;
+  }
+  var mt = el.getElementsByTagName("media:thumbnail");
+  if (mt.length) {
+    url = mt[0].getAttribute("url");
+    if (url) return url;
+  }
+  var en = el.getElementsByTagName("enclosure");
+  for (i = 0; i < en.length; i++) {
+    url = en[i].getAttribute("url");
+    if (url && (en[i].getAttribute("type") || "").indexOf("image") === 0) return url;
+  }
+  var de = el.getElementsByTagName("description")[0] || el.getElementsByTagName("content:encoded")[0];
+  if (de && de.textContent) {
+    var m = /<img[^>]+src=["']([^"']+)["']/i.exec(de.textContent);
+    if (m) return m[1];
+  }
+  return null;
+}
+
 function fetchRSS(feedUrl, limit) {
   return fetch(NEWS_PROXY + encodeURIComponent(feedUrl))
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
@@ -2047,7 +2097,8 @@ function fetchRSS(feedUrl, limit) {
           title: title.trim(), url: link.trim(),
           score: 0, author: "",
           t: pu && pu.textContent ? Math.floor(Date.parse(pu.textContent) / 1000) : 0,
-          commentsUrl: null
+          commentsUrl: null,
+          img: rssImage(el)
         });
       }
       if (!out.length) throw new Error("no items");
@@ -2348,8 +2399,8 @@ function placeRadar(where) {
   if (root.parentNode !== slot) slot.appendChild(root);
 }
 
-var SplitView = {
-  els: {}, idx: 0, foodIdx: 0, rotTimer: null, foodTimer: null, swipe: null,
+var ShowcaseView = {
+  els: {}, idx: 0, foodIdx: 0, newsIdx: 0, rotTimer: null, foodTimer: null, newsTimer: null, swipe: null,
 
   init: function () {
     var self = this;
@@ -2395,6 +2446,10 @@ var SplitView = {
         var k = ((self.foodIdx % meals.length) + meals.length) % meals.length;
         FoodSheet.open(meals[k]);
       }
+    });
+    /* a swipe that ended over the news card shouldn't count as a tap */
+    this.els.news.addEventListener("click", function (e) {
+      if (Date.now() - (self._swipedAt || 0) < 660) e.preventDefault();
     });
   },
 
@@ -2497,9 +2552,39 @@ var SplitView = {
     else if (!WeatherView.lastFetch) WeatherView.refresh(false);
   },
 
+  /* one headline at a time, food-card style: image when the source carries
+     one, designed fallback otherwise; cycles on the rotation interval.
+     The full list lives in the News tab. */
   renderNews: function () {
-    if (NewsView.items) NewsView.render(this.els.news);
-    else if (!NewsView.lastFetch) NewsView.refresh(false);
+    var items = NewsView.items;
+    if (!items || !items.length) {
+      if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
+      this.els.news.innerHTML = '<div class="loading">Loading stories…</div>';
+      return;
+    }
+    var i = ((this.newsIdx % items.length) + items.length) % items.length;
+    var it = items[i];
+    var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
+    var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
+    var bits = [];
+    if (it.score) bits.push(scoreIcon + " " + it.score);
+    if (it.author) bits.push(esc(it.author));
+    if (it.t) bits.push(timeAgo(it.t));
+    this.els.news.innerHTML =
+      '<a class="sp-news-card" href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
+        '<div class="sp-news-back">' + svgIcon("news") +
+          '<div class="nfb-src">' + esc(srcName) + "</div></div>" +
+        (it.img ? '<img class="sp-news-img" src="' + esc(it.img) + '" alt="" loading="lazy">' : "") +
+        '<div class="sp-news-grad"></div>' +
+        '<div class="sp-news-count">' + (i + 1) + " / " + items.length + "</div>" +
+        '<div class="sp-news-body">' +
+          '<div class="sp-news-title">' + esc(it.title) + "</div>" +
+          '<div class="sp-news-meta"><b class="news-src">' + esc(srcName) + "</b>" +
+            (bits.length ? " · " + bits.join(" · ") : "") + "</div>" +
+        "</div>" +
+      "</a>";
+    var img = this.els.news.querySelector(".sp-news-img");
+    if (img) img.addEventListener("error", function () { img.style.display = "none"; });
   },
 
   /* one meal card at a time; cycles on the rotation interval */
@@ -2565,12 +2650,19 @@ var SplitView = {
           self.renderFood();
         }
       }, iv * 1000);
+      this.newsTimer = setInterval(function () {
+        if (self.idx === 1 && NewsView.items && NewsView.items.length > 1) {
+          self.newsIdx++;
+          self.renderNews();
+        }
+      }, iv * 1000);
     }
   },
   stopTimers: function () {
     clearInterval(this.rotTimer);
     clearInterval(this.foodTimer);
-    this.rotTimer = this.foodTimer = null;
+    clearInterval(this.newsTimer);
+    this.rotTimer = this.foodTimer = this.newsTimer = null;
   }
 };
 
@@ -2614,7 +2706,7 @@ var Battery = {
    The registry stores the module object so `this` stays bound correctly. */
 var VIEWS = [
   { id: "clock",   icon: svgIcon("clock"),   label: "Clock",   mod: ClockView },
-  { id: "split",   icon: svgIcon("home"),    label: "Split",   mod: SplitView },
+  { id: "showcase", icon: svgIcon("showcase"), label: "Showcase", mod: ShowcaseView },
   { id: "weather", icon: svgIcon("weather"), label: "Weather", mod: WeatherView },
   { id: "news",    icon: svgIcon("news"),    label: "News",    mod: NewsView },
   { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
@@ -2631,6 +2723,7 @@ var App = {
       var qp = new URLSearchParams(location.search).get("view");
       if (qp) start = qp;
     }
+    if (start === "split") start = "showcase";   /* pre-rebrand deep links */
     var valid = VIEWS.some(function (v) { return v.id === start; });
     this.show(valid ? start : "clock");
   },
@@ -2704,7 +2797,7 @@ var App = {
     });
 
     /* swipe navigation between tabs — except where touch is spoken for:
-       the radar map pans, the split carousel slides */
+       the radar map pans, the showcase carousel slides */
     var viewsEl = $("#views"), tx = 0, ty = 0;
     viewsEl.addEventListener("touchstart", function (e) {
       var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
@@ -2729,6 +2822,7 @@ var App = {
     window.addEventListener("hashchange", function () {
       var id = (location.hash || "").replace("#", "");
       if (id === "radar") id = "weather";   // radar now lives inside weather
+      if (id === "split") id = "showcase";  // pre-rebrand deep links
       for (var i = 0; i < VIEWS.length; i++) {
         if (VIEWS[i].id === id && id !== self.current) self.show(id);
       }
@@ -2836,13 +2930,13 @@ var App = {
 
     /* react to the change */
     ClockView.updateSkyDependents(true);
-    if (this.current === "split") { SplitView.renderClock(true); SplitView.renderSlide(); SplitView.startTimers(); }
+    if (this.current === "showcase") { ShowcaseView.renderClock(true); ShowcaseView.renderSlide(); ShowcaseView.startTimers(); }
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     if (this.current === "weather") WeatherView.show();
     NewsView.lastFetch = 0;
     NewsView.loadFromCache();
-    NewsView.refresh(this.current === "news" || this.current === "split");
+    NewsView.refresh(this.current === "news" || this.current === "showcase");
     RadarView.frames = [];
     RadarView.layers = [];
     if (RadarView.onScreen()) RadarView.show();
@@ -2937,8 +3031,8 @@ var Chrome = {
       if (self.off === off) return;
       self.off = off;
       document.body.classList.toggle("chrome-off", off);
-      /* the split pager rides along: up while the chrome is, down with it */
-      if (off) SplitView.hideBar(); else SplitView.showBar(2200);
+      /* the showcase pager rides along: up while the chrome is, down with it */
+      if (off) ShowcaseView.hideBar(); else ShowcaseView.showBar(2200);
       /* once the layout settles, let size-aware layers re-measure */
       setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
     }
@@ -3072,7 +3166,7 @@ var minuteTimer = null;
 
 function clockTick() {
   try { ClockView.tick(); } catch (e) {}
-  try { if (App.current === "split") SplitView.renderClock(false); } catch (e) {}
+  try { if (App.current === "showcase") ShowcaseView.renderClock(false); } catch (e) {}
 }
 
 function minuteTick() {
@@ -3103,13 +3197,13 @@ function boot() {
   RadarView.init();
   NewsView.init();
   FoodView.init();
-  SplitView.init();
+  ShowcaseView.init();
   FoodSheet.init();
 
-  /* shared feeds re-render the split slides when fresh data lands */
-  WeatherView.onData = function () { if (App.current === "split" && SplitView.idx === 0) SplitView.renderWeather(); };
-  NewsView.onData = function () { if (App.current === "split" && SplitView.idx === 1) SplitView.renderNews(); };
-  FoodView.onData = function () { if (App.current === "split" && SplitView.idx === 2) SplitView.renderFood(); };
+  /* shared feeds re-render the showcase slides when fresh data lands */
+  WeatherView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderWeather(); };
+  NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderNews(); };
+  FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 2) ShowcaseView.renderFood(); };
   App.init();
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
@@ -3129,7 +3223,8 @@ function boot() {
   window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
   ensureLocation();
   /* expose for debugging */
-  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain };
+  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
+                  News: NewsView, Food: FoodView, Weather: WeatherView };
 }
 
 if (document.readyState === "loading") {

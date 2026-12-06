@@ -36,6 +36,14 @@
   --card: rgba(19,24,39,0.78);
   --card-line: rgba(255,255,255,0.10);
   --star-op: 0;
+  /* liquid glass (set adaptively by Sky.apply) */
+  --glass-fill: rgba(14,18,28,0.42);
+  --glass-hi: rgba(255,255,255,0.26);
+  --glass-lo: rgba(255,255,255,0.05);
+  --glass-inset-top: rgba(255,255,255,0.20);
+  --glass-inset-bot: rgba(0,0,0,0.22);
+  --glass-shadow: 0 10px 30px rgba(0,0,0,0.38);
+  --lg-bf: blur(12px) saturate(160%);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; }
@@ -66,15 +74,13 @@ a { color: var(--accent); text-decoration: none; }
 }
 #topbar:hover { opacity: 1; }
 #loc-btn {
-  font-size: 13px; color: var(--fg-dim); padding: 6px 10px; border-radius: 8px;
+  font-size: 13px; color: var(--fg); padding: 8px 14px; border-radius: 999px;
   max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-#loc-btn:active { background: var(--card); }
-#gear-btn { font-size: 18px; padding: 6px 10px; border-radius: 8px; color: var(--fg-dim); }
-#gear-btn:active { background: var(--card); }
+#gear-btn { font-size: 17px; width: 38px; height: 38px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--fg); }
 
 /* ================= views ================= */
-#views { position: fixed; top: 42px; bottom: 62px; left: 0; right: 0; z-index: 1; }
+#views { position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   display: none; flex-direction: column; overflow: hidden;
@@ -84,19 +90,57 @@ a { color: var(--accent); text-decoration: none; }
 /* generic bits */
 .card {
   background: var(--card); border: 1px solid var(--card-line);
-  border-radius: 16px;
+  border-radius: 20px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.10);
 }
 .btn {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 9px 16px; border-radius: 10px;
-  background: var(--card); border: 1px solid var(--card-line);
+  padding: 9px 18px; border-radius: 999px;
   font-size: 14px; color: var(--fg);
 }
-.btn:active { transform: scale(0.97); }
-.btn.mini { padding: 6px 12px; font-size: 13px; }
+.btn.mini { padding: 6px 13px; font-size: 13px; }
 .loading, .error-card { margin: auto; text-align: center; color: var(--fg-dim); padding: 30px; }
 .error-card .err-title { font-size: 17px; color: var(--fg); margin-bottom: 6px; }
 .error-card .err-detail { font-size: 13px; margin-bottom: 14px; word-break: break-word; }
+
+/* ============ liquid glass — control layer only ============ */
+/* gradient-border trick: fill on padding-box, specular rim on border-box */
+.lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
+.radar-hud-title, .radar-frame, .radar-note, #ck-pop {
+  background:
+    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  backdrop-filter: var(--lg-bf);
+  -webkit-backdrop-filter: var(--lg-bf);
+  box-shadow: var(--glass-shadow),
+              inset 0 1px 0 var(--glass-inset-top),
+              inset 0 -1px 0 var(--glass-inset-bot);
+}
+/* true edge refraction where the browser can parse url() filters (Chromium) */
+.lg-refract { --lg-bf: blur(12px) saturate(160%) url(#lg-lens); }
+/* diagonal sheen on large glass surfaces */
+.lg { position: relative; }
+.lg::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0) 42%);
+}
+/* springy press feedback */
+.btn, .tab, #loc-btn, #gear-btn {
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+}
+.btn:active, .tab:active, #loc-btn:active, #gear-btn:active {
+  transform: scale(1.06); filter: brightness(1.18);
+}
+/* legibility fallbacks */
+@media (prefers-reduced-transparency: reduce) {
+  .lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
+  .radar-hud-title, .radar-frame, .radar-note, #ck-pop {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    background: var(--card);
+  }
+}
 
 /* ================= clock view ================= */
 #view-clock { align-items: center; justify-content: center; gap: 1.4vmin; text-align: center; }
@@ -115,7 +159,25 @@ a { color: var(--accent); text-decoration: none; }
   animation: sunpulse 6s ease-in-out infinite;
 }
 @keyframes sunpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
-.moon-emblem { position: absolute; }
+.moon-wrap { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
+.moon-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.moon-ring .ring-bg { fill: none; stroke: var(--card-line); stroke-width: 2.5; }
+.moon-ring .ring-val { fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1s ease; }
+.daycurve-wrap { position: relative; width: min(72vw, 620px); height: 15vmin; min-height: 88px; cursor: pointer; }
+#ck-day { width: 100%; height: 100%; display: block; overflow: visible; }
+#ck-day .horizon { stroke: var(--card-line); stroke-width: 1; }
+#ck-day .curve { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+#ck-day .notch { fill: var(--fg-dim); }
+#ck-day .bead { fill: var(--accent); filter: drop-shadow(0 0 6px var(--accent)); }
+#ck-day .bead.night { fill: #e8e4d0; filter: drop-shadow(0 0 6px rgba(232,228,208,0.8)); }
+#ck-pop {
+  position: absolute; left: 50%; bottom: 100%; margin-bottom: 10px;
+  transform: translateX(-50%) translateY(6px);
+  padding: 8px 16px; border-radius: 16px;
+  font-size: 13px; color: var(--fg); white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#ck-pop.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .time {
   font-size: 19vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -207,13 +269,17 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ================= tab bar ================= */
 #tabbar {
-  position: fixed; bottom: 0; left: 0; right: 0; height: 62px; z-index: 20;
-  display: flex; background: var(--card); border-top: 1px solid var(--card-line);
+  position: fixed; bottom: 12px; left: 12px; right: 12px; height: 60px; z-index: 20;
+  display: flex; border-radius: 30px; padding: 5px; gap: 4px;
 }
-.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg-dim); }
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg-dim); border-radius: 24px; }
 .tab-ic { font-size: 21px; line-height: 1; }
 .tab-lb { font-size: 11px; letter-spacing: 0.03em; }
-.tab.active { color: var(--accent); }
+.tab.active {
+  color: var(--accent);
+  background: var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-inset-top), 0 2px 10px rgba(0,0,0,0.18);
+}
 .tab.active .tab-lb { font-weight: 600; }
 
 /* ================= settings modal ================= */
@@ -222,7 +288,7 @@ a { color: var(--accent); text-decoration: none; }
   background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; padding: 20px;
 }
 #modal-backdrop.show { display: flex; }
-#settings { width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; padding: 22px; }
+#settings { width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; padding: 22px; border-radius: 28px; }
 #settings h2 { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
 .set-row { margin-bottom: 14px; }
 .set-row > label { display: block; font-size: 12px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
@@ -241,9 +307,9 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ================= toast ================= */
 #toast {
-  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%) translateY(20px);
-  z-index: 60; background: var(--card); border: 1px solid var(--card-line); color: var(--fg);
-  font-size: 14px; padding: 11px 20px; border-radius: 12px;
+  position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%) translateY(20px);
+  z-index: 60; color: var(--fg);
+  font-size: 14px; padding: 11px 20px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s;
   max-width: 86vw; text-align: center;
 }
@@ -261,14 +327,36 @@ a { color: var(--accent); text-decoration: none; }
 
   <!-- ============ VIEW: CLOCK ============ -->
   <section class="view" id="view-clock">
-    <div class="greeting" id="ck-greeting"></div>
     <div class="emblem-zone">
       <div class="sun-emblem" id="ck-sun"></div>
-      <canvas class="moon-emblem" id="ck-moon" width="240" height="240"></canvas>
+      <div class="moon-wrap" id="ck-moonwrap">
+        <canvas class="moon-emblem" id="ck-moon" width="240" height="240"></canvas>
+        <svg class="moon-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
+          <circle class="ring-val" id="ck-ring" cx="50" cy="50" r="46" stroke-dasharray="0 289"></circle>
+        </svg>
+      </div>
     </div>
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
-    <div class="statusline" id="ck-status"></div>
+    <div class="daycurve-wrap" id="ck-daywrap">
+      <svg id="ck-day" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="dayfill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.38"></stop>
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"></stop>
+          </linearGradient>
+          <clipPath id="dayclip"><rect x="0" y="0" width="600" height="70"></rect></clipPath>
+        </defs>
+        <line class="horizon" x1="0" y1="70" x2="600" y2="70" vector-effect="non-scaling-stroke"></line>
+        <path id="ck-dayarea" fill="url(#dayfill)" clip-path="url(#dayclip)" d=""></path>
+        <path id="ck-daypath" class="curve" d="" vector-effect="non-scaling-stroke"></path>
+        <circle id="ck-notch-rise" class="notch" r="3.5" cx="-10" cy="70"></circle>
+        <circle id="ck-notch-set" class="notch" r="3.5" cx="-10" cy="70"></circle>
+        <circle id="ck-bead" class="bead" r="5.5" cx="-10" cy="70"></circle>
+      </svg>
+      <div id="ck-pop" class="lg"></div>
+    </div>
   </section>
 
   <!-- ============ VIEW: WEATHER ============ -->
@@ -332,11 +420,11 @@ a { color: var(--accent); text-decoration: none; }
 
 </div>
 
-<div id="tabbar"></div>
+<div id="tabbar" class="lg-refract"></div>
 
 <!-- ============ SETTINGS ============ -->
 <div id="modal-backdrop">
-  <div id="settings" class="card">
+  <div id="settings" class="lg lg-refract">
     <h2>Settings</h2>
     <div class="set-row">
       <label>LOCATION NAME</label>
@@ -367,6 +455,12 @@ a { color: var(--accent); text-decoration: none; }
         <button data-v="metric">°C · km/h</button><button data-v="imperial">°F · mph</button>
       </div>
     </div>
+    <div class="set-row">
+      <label>GLASS APPEARANCE</label>
+      <div class="seg" id="set-glass">
+        <button data-v="clear">Clear</button><button data-v="tinted">Tinted</button>
+      </div>
+    </div>
     <div class="set-btns">
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
@@ -375,7 +469,17 @@ a { color: var(--accent); text-decoration: none; }
   </div>
 </div>
 
-<div id="toast"></div>
+<div id="toast" class="lg"></div>
+
+<!-- liquid-glass refraction: rounded height-field displacement map (Chromium only;
+     other browsers drop the url() filter and keep the blur fallback) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="lg-lens" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+    <feImage result="map" preserveAspectRatio="none" x="0%" y="0%" width="100%" height="100%"
+      href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><defs><radialGradient id='g' cx='50%25' cy='50%25' r='75%25'><stop offset='50%25' stop-color='rgb(128,128,128)'/><stop offset='100%25' stop-color='rgb(176,176,128)'/></radialGradient></defs><rect width='128' height='128' fill='url(%23g)'/></svg>"></feImage>
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="16" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
+  </filter>
+</svg>
 
 <script>(function () {
 "use strict";
@@ -442,7 +546,7 @@ function toast(msg, ms) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 8 },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 8, glassTint: "clear" },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -635,15 +739,15 @@ var Astro = {
    sun's altitude (day -> golden hour -> twilight -> night)
    ================================================================ */
 var SKY_STOPS = [
-  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#5f6678", acc: "#7fb0ff", card: "#0d111b", cardA: 0.80, line: "#ffffff", lineA: 0.07 },
-  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#687083", acc: "#86b4ff", card: "#0f131e", cardA: 0.80, line: "#ffffff", lineA: 0.08 },
-  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#757d93", acc: "#8fbcff", card: "#131827", cardA: 0.78, line: "#ffffff", lineA: 0.09 },
-  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#8f8490", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.78, line: "#ffffff", lineA: 0.10 },
-  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#ab9384", acc: "#ffb377", card: "#262232", cardA: 0.76, line: "#ffffff", lineA: 0.12 },
-  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#bfa88f", acc: "#ffcb85", card: "#322f3e", cardA: 0.74, line: "#ffffff", lineA: 0.14 },
-  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#4c5c6e", acc: "#2c6cb0", card: "#ffffff", cardA: 0.62, line: "#14283c", lineA: 0.12 },
-  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#435364", acc: "#1f6ab0", card: "#ffffff", cardA: 0.70, line: "#14283c", lineA: 0.12 },
-  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#3e4e60", acc: "#1a62a8", card: "#ffffff", cardA: 0.74, line: "#14283c", lineA: 0.12 }
+  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#5f6678", acc: "#7fb0ff", card: "#0d111b", cardA: 0.55, line: "#ffffff", lineA: 0.07 },
+  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#687083", acc: "#86b4ff", card: "#0f131e", cardA: 0.55, line: "#ffffff", lineA: 0.08 },
+  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#757d93", acc: "#8fbcff", card: "#131827", cardA: 0.52, line: "#ffffff", lineA: 0.09 },
+  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#8f8490", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.50, line: "#ffffff", lineA: 0.10 },
+  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#ab9384", acc: "#ffb377", card: "#262232", cardA: 0.48, line: "#ffffff", lineA: 0.12 },
+  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#bfa88f", acc: "#ffcb85", card: "#322f3e", cardA: 0.46, line: "#ffffff", lineA: 0.14 },
+  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#4c5c6e", acc: "#2c6cb0", card: "#ffffff", cardA: 0.50, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#435364", acc: "#1f6ab0", card: "#ffffff", cardA: 0.55, line: "#14283c", lineA: 0.12 },
+  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#3e4e60", acc: "#1a62a8", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 }
 ];
 
 var Sky = {
@@ -689,6 +793,23 @@ var Sky = {
     rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
     rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
     rs.setProperty("--star-op", clamp((-alt - 3) / 11, 0, 1).toFixed(2));
+
+    /* liquid-glass variables: adaptive fill / rim / shadow (dark glass <-> light glass) */
+    var d = clamp((alt + 12) / 24, 0, 1);   // 0 = night glass, 1 = day glass
+    var tint = Store.settings.glassTint === "tinted" ? 1 : 0;
+    var acc = hexToRgb(p.acc);
+    function mix(a, b, t) { return Math.round(a + (b - a) * t); }
+    function rgba(r, g, b, a) { return "rgba(" + r + "," + g + "," + b + "," + a + ")"; }
+    var fr = mix(14, 255, d), fg = mix(18, 255, d), fb = mix(28, 255, d);
+    var fa = lerp(0.42, 0.30, d) + tint * 0.22;
+    if (tint) { fr = mix(fr, acc[0], 0.14); fg = mix(fg, acc[1], 0.14); fb = mix(fb, acc[2], 0.14); }
+    rs.setProperty("--glass-fill", rgba(fr, fg, fb, fa.toFixed(2)));
+    rs.setProperty("--glass-hi", rgba(255, 255, 255, lerp(0.26, 0.72, d).toFixed(2)));
+    rs.setProperty("--glass-lo", rgba(255, 255, 255, lerp(0.05, 0.22, d).toFixed(2)));
+    rs.setProperty("--glass-inset-top", rgba(255, 255, 255, lerp(0.20, 0.55, d).toFixed(2)));
+    rs.setProperty("--glass-inset-bot", rgba(0, 0, 0, lerp(0.22, 0.08, d).toFixed(2)));
+    rs.setProperty("--glass-shadow", "0 10px 30px rgba(0,0,0," + lerp(0.38, 0.14, d).toFixed(2) + ")");
+
     var meta = $('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", p.top);
   }
@@ -774,9 +895,16 @@ var ClockView = {
 
   init: function () {
     this.els = {
-      greeting: $("#ck-greeting"), time: $("#ck-time"), date: $("#ck-date"),
-      status: $("#ck-status"), sun: $("#ck-sun"), moon: $("#ck-moon")
+      time: $("#ck-time"), date: $("#ck-date"),
+      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap"),
+      ring: $("#ck-ring"), daypath: $("#ck-daypath"), dayarea: $("#ck-dayarea"),
+      notchRise: $("#ck-notch-rise"), notchSet: $("#ck-notch-set"),
+      bead: $("#ck-bead"), pop: $("#ck-pop"), daywrap: $("#ck-daywrap")
     };
+    var self = this;
+    this.els.daywrap.addEventListener("click", function () {
+      self.els.pop.classList.toggle("show");
+    });
   },
 
   show: function () { this.tick(); this.updateSkyDependents(true); },
@@ -789,11 +917,11 @@ var ClockView = {
       '<span class="t-sec">' + f.sec + '</span>' +
       (f.mer ? '<span class="t-mer">' + f.mer + '</span>' : '');
     this.els.date.textContent = Time.dateLong(now);
-    this.els.greeting.textContent = greetingFor(now.getHours());
     document.title = f.main + (f.mer ? " " + f.mer : "") + " — Dashboard";
   },
 
-  /* called once a minute (and on show): sky, emblem crossfade, status line */
+  /* called once a minute (and on show): sky, emblem crossfade,
+     moon illumination ring, sun-path curve */
   updateSkyDependents: function (force) {
     var now = new Date();
     var alt = Sky.currentAlt(now);
@@ -802,30 +930,81 @@ var ClockView = {
     /* sun/moon emblem crossfade around the horizon */
     var sunOp = clamp((alt + 6) / 8, 0, 1);
     this.els.sun.style.opacity = sunOp.toFixed(2);
-    this.els.moon.style.opacity = (1 - sunOp).toFixed(2);
+    this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
 
-    /* moon with accurate phase (mirror in southern hemisphere) */
+    /* moon with accurate phase (mirror in southern hemisphere) + ring gauge */
+    var mp = Astro.moonPhase(now);
     if (1 - sunOp > 0.03 || force) {
-      var mp = Astro.moonPhase(now);
       var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.24);
       Astro.drawMoon(this.els.moon, mp.phase, {
         size: size,
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
       });
     }
+    var C = 2 * Math.PI * 46;
+    this.els.ring.setAttribute("stroke-dasharray", (mp.illum * C).toFixed(1) + " " + C.toFixed(1));
 
-    /* status line: sunrise/sunset + moon phase */
+    this.renderDayCurve(now);
+  },
+
+  /* Text-free instruments: the sun's path across today (altitude curve),
+     the filled daylight area, notches where it crosses the horizon
+     (= sunrise/sunset) and a bead at the current position.
+     Exact values live in the popover, revealed by tapping. */
+  renderDayCurve: function (now) {
+    var W = 600, HOR = 70, H = 140;
+    var yOf = function (a) { return clamp(HOR - (a / 90) * 62, 4, H - 4); };
+    var xOf = function (h) { return h / 24 * W; };
+    var pts = [], i, alt;
+    for (i = 0; i <= 96; i++) {
+      var h = i * 0.25;
+      var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+                        Math.floor(h), Math.round((h % 1) * 60), 0);
+      alt = Sky.currentAlt(dt);
+      pts.push([xOf(h), yOf(alt), alt]);
+    }
+    var dPath = "M" + pts[0][0].toFixed(1) + "," + pts[0][1].toFixed(1);
+    for (i = 1; i < pts.length; i++) dPath += " L" + pts[i][0].toFixed(1) + "," + pts[i][1].toFixed(1);
+    this.els.daypath.setAttribute("d", dPath);
+
+    var area = "M0," + HOR;
+    for (i = 0; i < pts.length; i++) {
+      area += " L" + pts[i][0].toFixed(1) + "," + Math.min(pts[i][1], HOR).toFixed(1);
+    }
+    area += " L" + W + "," + HOR + " Z";
+    this.els.dayarea.setAttribute("d", area);
+
+    /* horizon crossings = sunrise / sunset notches */
+    var riseX = -10, setX = -10;
+    for (i = 1; i < pts.length; i++) {
+      var a0 = pts[i - 1][2], a1 = pts[i][2];
+      if (a0 <= 0 && a1 > 0) riseX = xOf((i - 1 + (-a0) / (a1 - a0)) * 0.25);
+      else if (a0 > 0 && a1 <= 0) setX = xOf((i - 1 + a0 / (a0 - a1)) * 0.25);
+    }
+    this.els.notchRise.setAttribute("cx", riseX < 0 ? "0" : riseX.toFixed(1));
+    this.els.notchRise.style.visibility = riseX < 0 ? "hidden" : "visible";
+    this.els.notchSet.setAttribute("cx", setX < 0 ? "600" : setX.toFixed(1));
+    this.els.notchSet.style.visibility = setX < 0 ? "hidden" : "visible";
+
+    /* bead: current position on the curve */
+    var hf = now.getHours() + now.getMinutes() / 60;
+    this.els.bead.setAttribute("cx", xOf(hf).toFixed(1));
+    this.els.bead.setAttribute("cy", yOf(alt).toFixed(1));
+    if (alt > 0) this.els.bead.classList.remove("night");
+    else this.els.bead.classList.add("night");
+
+    /* popover copy (only shown on tap) */
+    var mp = Astro.moonPhase(now);
     var s = Store.settings;
     if (s.lat !== null && s.lon !== null) {
-      var parts = [];
       var ss = Astro.sunriseSunset(now, s.lat, s.lon);
-      if (ss.polarDay) parts.push("Midnight sun");
-      else if (ss.polarNight) parts.push("Polar night");
-      else parts.push("Sunrise " + Time.short(ss.sunrise) + "  ·  Sunset " + Time.short(ss.sunset));
-      parts.push(mp.name + " " + Math.round(mp.illum * 100) + "%");
-      this.els.status.textContent = parts.join("   ·   ");
+      if (ss.polarDay) this.els.pop.textContent = "Midnight sun";
+      else if (ss.polarNight) this.els.pop.textContent = "Polar night";
+      else this.els.pop.textContent =
+        "↑ " + Time.short(ss.sunrise) + "    ↓ " + Time.short(ss.sunset) +
+        "    " + mp.name + " " + Math.round(mp.illum * 100) + "%";
     } else {
-      this.els.status.textContent = "Tap ⚙ to set your location for sun & weather";
+      this.els.pop.textContent = mp.name + " " + Math.round(mp.illum * 100) + "%";
     }
   }
 };
@@ -1574,6 +1753,9 @@ var App = {
     $$("#set-units button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-units", b); };
     });
+    $$("#set-glass button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-glass", b); };
+    });
 
     /* swipe navigation (disabled on radar — it pans there) */
     var viewsEl = $("#views"), tx = 0, ty = 0;
@@ -1643,6 +1825,7 @@ var App = {
     $("#set-lon").value = s.lon !== null ? s.lon : "";
     this.segMark("#set-fmt", s.timeFmt);
     this.segMark("#set-units", s.units);
+    this.segMark("#set-glass", s.glassTint || "clear");
     $("#modal-backdrop").classList.add("show");
   },
 
@@ -1674,6 +1857,7 @@ var App = {
     s.label = $("#set-label").value.trim();
     s.timeFmt = this.segValue("#set-fmt") || "auto";
     s.units = this.segValue("#set-units") || "metric";
+    s.glassTint = this.segValue("#set-glass") || "clear";
     Store.save();
     $("#modal-backdrop").classList.remove("show");
     this.updateLocLabel();

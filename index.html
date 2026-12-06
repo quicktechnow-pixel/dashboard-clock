@@ -83,9 +83,14 @@ a { color: var(--accent); text-decoration: none; }
 #views { position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-  display: none; flex-direction: column; overflow: hidden;
+  display: flex; flex-direction: column; overflow: hidden;
+  opacity: 0; visibility: hidden; transform: translateY(10px);
+  transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), visibility 0s linear 0.34s;
 }
-.view.active { display: flex; }
+.view.active {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity 0.34s ease, transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
 
 /* generic bits */
 .card {
@@ -105,8 +110,8 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ============ liquid glass — control layer only ============ */
 /* gradient-border trick: fill on padding-box, specular rim on border-box */
-.lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
-.radar-hud-title, .radar-frame, .radar-note, #ck-pop {
+.lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings, #bat-chip,
+.radar-hud-title, .radar-frame, .radar-note {
   background:
     linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
@@ -136,7 +141,7 @@ a { color: var(--accent); text-decoration: none; }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
   .lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
-  .radar-hud-title, .radar-frame, .radar-note, #ck-pop {
+  .radar-hud-title, .radar-frame, .radar-note {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -163,21 +168,7 @@ a { color: var(--accent); text-decoration: none; }
 .moon-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .moon-ring .ring-bg { fill: none; stroke: var(--card-line); stroke-width: 2.5; }
 .moon-ring .ring-val { fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1s ease; }
-.daycurve-wrap { position: relative; width: min(72vw, 620px); height: 15vmin; min-height: 88px; cursor: pointer; }
-#ck-day { width: 100%; height: 100%; display: block; overflow: visible; }
-#ck-day .horizon { stroke: var(--card-line); stroke-width: 1; }
-#ck-day .curve { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
-#ck-day .notch { fill: var(--fg-dim); }
-#ck-day .bead { fill: var(--accent); filter: drop-shadow(0 0 6px var(--accent)); }
-#ck-day .bead.night { fill: #e8e4d0; filter: drop-shadow(0 0 6px rgba(232,228,208,0.8)); }
-#ck-pop {
-  position: absolute; left: 50%; bottom: 100%; margin-bottom: 10px;
-  transform: translateX(-50%) translateY(6px);
-  padding: 8px 16px; border-radius: 16px;
-  font-size: 13px; color: var(--fg); white-space: nowrap;
-  opacity: 0; pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease;
-}
-#ck-pop.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
 .time {
   font-size: 19vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -186,12 +177,10 @@ a { color: var(--accent); text-decoration: none; }
 .t-sec { font-size: 0.3em; font-weight: 300; color: var(--fg-dim); margin-left: 0.12em; }
 .t-mer { font-size: 0.22em; font-weight: 400; color: var(--accent); margin-left: 0.18em; }
 .date { font-size: 4.2vmin; font-weight: 300; opacity: 0.9; }
-.statusline { font-size: 1.9vmin; color: var(--fg-dim); letter-spacing: 0.03em; padding: 0 4vw; }
+
 
 /* ================= view header (mini clock) ================= */
 .view-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 4px; }
-.mini-clock { font-size: 34px; font-weight: 250; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.mini-sub { font-size: 13px; color: var(--fg-dim); }
 .view-title { font-size: 14px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* ================= weather view ================= */
@@ -218,8 +207,7 @@ a { color: var(--accent); text-decoration: none; }
 .hr-precip { font-size: 11px; color: var(--fg-dim); margin-top: 3px; height: 14px; }
 .wx-meta { font-size: 12px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
 
-/* ================= radar view ================= */
-#view-radar { padding: 0; }
+/* ================= radar (embedded in weather) ================= */
 #radar-map {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   overflow: hidden; touch-action: none; cursor: grab;
@@ -266,6 +254,74 @@ a { color: var(--accent); text-decoration: none; }
 .food-chip { font-size: 12px; color: var(--fg-dim); margin-top: 3px; }
 .food-actions { display: flex; gap: 8px; padding: 8px 12px 12px; }
 .food-actions .btn { flex: 1; justify-content: center; }
+
+/* ================= split (home) view ================= */
+.split-wrap { flex: 1; display: flex; gap: 14px; padding: 10px 16px 6px; min-height: 0; }
+.split-left {
+  flex: 0 0 42%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-line);
+  padding: 14px 10px; position: relative; overflow: hidden;
+}
+.sp-emblem { position: relative; width: 22vmin; height: 22vmin; min-width: 110px; min-height: 110px; }
+.sp-time {
+  font-size: clamp(38px, 8vmin, 74px); font-weight: 250; line-height: 1.05;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+}
+.sp-time .t-sec { font-size: 0.32em; }
+.sp-time .t-mer { font-size: 0.24em; }
+.sp-date { font-size: 14px; color: var(--fg-dim); }
+.split-right { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.sp-track {
+  flex: 1; display: flex; min-height: 0; will-change: transform;
+  transition: transform 0.46s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.sp-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; }
+.sp-head .view-title { font-size: 12px; }
+.sp-dots { display: flex; gap: 7px; justify-content: center; padding: 9px 0 2px; }
+.sp-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--card-line); transition: background 0.3s, width 0.3s; padding: 0; }
+.sp-dot.on { background: var(--accent); width: 20px; }
+.sp-wx-now { padding: 12px 16px; margin: 0 0 8px; }
+.sp-wx-now .wx-icon { font-size: 40px; }
+.sp-wx-now .wx-temp { font-size: 40px; }
+/* radar lives inside the weather sections, expandable */
+.radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
+.radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
+.sp-slide .radar-slot.open { height: auto; flex: 1; margin-top: 8px; }
+#radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
+#radar-map { border-radius: 20px; }
+/* split news + food slides */
+.sp-news { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
+.sp-news .news-item { padding: 9px 12px; margin-bottom: 5px; }
+.sp-news .news-title { font-size: 14px; }
+.sp-news .news-meta { font-size: 11px; margin-top: 3px; }
+.sp-food { flex: 1; min-height: 0; display: flex; padding: 2px; }
+.sp-food-card {
+  position: relative; flex: 1; border-radius: 24px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--card-line);
+  display: flex; flex-direction: column; animation: spfade 0.45s ease;
+}
+@keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+.sp-food-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.sp-food-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.74), rgba(0,0,0,0.06) 55%); }
+.sp-food-count { position: absolute; top: 12px; right: 14px; font-size: 12px; color: rgba(255,255,255,0.92); background: rgba(0,0,0,0.38); padding: 4px 11px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-food-body { position: relative; margin-top: auto; padding: 16px 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.sp-food-name { font-size: 21px; font-weight: 600; color: #fff; line-height: 1.25; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
+.sp-food-chip { font-size: 12px; color: rgba(255,255,255,0.85); margin-top: 4px; }
+.sp-food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 74px; }
+
+/* ================= battery chip ================= */
+.top-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+#bat-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border-radius: 999px;
+  font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums;
+}
+#bat-chip[hidden] { display: none; }
+#bat-chip.low #bat-pct { color: #ff9d8a; font-weight: 600; }
+
+/* alternating section tint (news rows) */
+.news-item:nth-child(even) { background: transparent; border-color: transparent; }
 
 /* ================= tab bar ================= */
 #tabbar {
@@ -320,7 +376,10 @@ a { color: var(--accent); text-decoration: none; }
 
 <div id="topbar">
   <button id="loc-btn">📍 <span id="loc-label">Set location</span></button>
-  <button id="gear-btn" title="Settings">⚙</button>
+  <div class="top-right">
+    <button id="bat-chip" class="lg" hidden><span id="bat-ic">🔋</span><span id="bat-pct">--</span></button>
+    <button id="gear-btn" title="Settings">⚙</button>
+  </div>
 </div>
 
 <div id="views">
@@ -339,66 +398,81 @@ a { color: var(--accent); text-decoration: none; }
     </div>
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
-    <div class="daycurve-wrap" id="ck-daywrap">
-      <svg id="ck-day" viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="dayfill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.38"></stop>
-            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"></stop>
-          </linearGradient>
-          <clipPath id="dayclip"><rect x="0" y="0" width="600" height="70"></rect></clipPath>
-        </defs>
-        <line class="horizon" x1="0" y1="70" x2="600" y2="70" vector-effect="non-scaling-stroke"></line>
-        <path id="ck-dayarea" fill="url(#dayfill)" clip-path="url(#dayclip)" d=""></path>
-        <path id="ck-daypath" class="curve" d="" vector-effect="non-scaling-stroke"></path>
-        <circle id="ck-notch-rise" class="notch" r="3.5" cx="-10" cy="70"></circle>
-        <circle id="ck-notch-set" class="notch" r="3.5" cx="-10" cy="70"></circle>
-        <circle id="ck-bead" class="bead" r="5.5" cx="-10" cy="70"></circle>
-      </svg>
-      <div id="ck-pop" class="lg"></div>
+  </section>
+
+  <!-- ============ VIEW: SPLIT (clock | rotating sections) ============ -->
+  <section class="view" id="view-split">
+    <div class="split-wrap">
+      <div class="split-left">
+        <div class="sp-emblem">
+          <div class="sun-emblem" id="sp-sun"></div>
+          <div class="moon-wrap" id="sp-moonwrap">
+            <canvas class="moon-emblem" id="sp-moon" width="200" height="200"></canvas>
+            <svg class="moon-ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
+              <circle class="ring-val" id="sp-ring" cx="50" cy="50" r="46" stroke-dasharray="0 289"></circle>
+            </svg>
+          </div>
+        </div>
+        <div class="sp-time" id="sp-time"></div>
+        <div class="sp-date" id="sp-date"></div>
+      </div>
+      <div class="split-right" id="sp-right">
+        <div class="sp-track" id="sp-track">
+          <div class="sp-slide">
+            <div class="sp-head">
+              <div class="view-title">Weather</div>
+              <button class="btn mini" id="sp-radar-btn">📡 Radar</button>
+            </div>
+            <div class="wx-now card sp-wx-now" id="sp-wx-now"><div class="loading">Loading weather…</div></div>
+            <div class="scroll-x" id="sp-hourly"></div>
+            <div class="radar-slot" id="sp-radar-slot"></div>
+          </div>
+          <div class="sp-slide">
+            <div class="sp-head"><div class="view-title">Hacker News</div></div>
+            <div class="sp-news" id="sp-news"><div class="loading">Loading stories…</div></div>
+          </div>
+          <div class="sp-slide">
+            <div class="sp-head"><div class="view-title">Tonight's on 🍽️</div></div>
+            <div class="sp-food" id="sp-food"><div class="loading">Finding dinner ideas…</div></div>
+          </div>
+        </div>
+        <div class="sp-dots" id="sp-dots"></div>
+      </div>
     </div>
   </section>
 
-  <!-- ============ VIEW: WEATHER ============ -->
+  <!-- ============ VIEW: WEATHER (radar expands inside it) ============ -->
   <section class="view" id="view-weather">
     <div class="view-head">
-      <div>
-        <div class="mini-clock" id="wx-clock"></div>
-        <div class="mini-sub" id="wx-date"></div>
-      </div>
       <div class="view-title">Weather</div>
+      <button class="btn mini" id="wx-radar-btn">📡 Radar</button>
     </div>
     <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
     <div class="section-title">Rest of today</div>
     <div class="scroll-x" id="wx-hourly"></div>
-    <div class="wx-meta" id="wx-meta"></div>
-  </section>
-
-  <!-- ============ VIEW: RADAR ============ -->
-  <section class="view" id="view-radar">
-    <div id="radar-map"></div>
-    <div class="radar-hud-title" id="rd-title">Radar</div>
-    <div class="radar-frame" id="rd-frame"></div>
-    <div class="radar-controls">
-      <button class="btn" id="rd-play" title="Animate frames">▶</button>
-      <button class="btn" id="rd-out" title="Zoom out">−</button>
-      <span id="rd-z">8</span>
-      <button class="btn" id="rd-in" title="Zoom in">+</button>
+    <div class="radar-slot" id="wx-radar-slot">
+      <div id="radar-root">
+        <div id="radar-map"></div>
+        <div class="radar-hud-title" id="rd-title">Radar</div>
+        <div class="radar-frame" id="rd-frame"></div>
+        <div class="radar-controls">
+          <button class="btn" id="rd-play" title="Animate frames">▶</button>
+          <button class="btn" id="rd-out" title="Zoom out">−</button>
+          <span id="rd-z">6</span>
+          <button class="btn" id="rd-in" title="Zoom in">+</button>
+        </div>
+        <div class="radar-note" id="rd-note"></div>
+      </div>
     </div>
-    <div class="radar-note" id="rd-note"></div>
+    <div class="wx-meta" id="wx-meta"></div>
   </section>
 
   <!-- ============ VIEW: NEWS ============ -->
   <section class="view" id="view-news">
     <div class="view-head">
-      <div>
-        <div class="mini-clock" id="hn-clock"></div>
-        <div class="mini-sub" id="hn-date"></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <div class="view-title">Hacker News</div>
-        <button class="btn mini" id="hn-refresh">↻ Refresh</button>
-      </div>
+      <div class="view-title">Hacker News</div>
+      <button class="btn mini" id="hn-refresh">↻ Refresh</button>
     </div>
     <div class="news-list" id="hn-list"><div class="loading">Loading stories…</div></div>
   </section>
@@ -406,14 +480,8 @@ a { color: var(--accent); text-decoration: none; }
   <!-- ============ VIEW: FOOD ============ -->
   <section class="view" id="view-food">
     <div class="view-head">
-      <div>
-        <div class="mini-clock" id="fd-clock"></div>
-        <div class="mini-sub" id="fd-date"></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <div class="view-title">Tonight's on 🍽️</div>
-        <button class="btn mini" id="fd-shuffle">🎲 Shuffle</button>
-      </div>
+      <div class="view-title">Tonight's on 🍽️</div>
+      <button class="btn mini" id="fd-shuffle">🎲 Shuffle</button>
     </div>
     <div class="food-grid" id="fd-grid"><div class="loading">Finding dinner ideas…</div></div>
   </section>
@@ -461,6 +529,13 @@ a { color: var(--accent); text-decoration: none; }
         <button data-v="clear">Clear</button><button data-v="tinted">Tinted</button>
       </div>
     </div>
+    <div class="set-row">
+      <label>SPLIT ROTATION</label>
+      <div class="seg" id="set-rot">
+        <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
+      </div>
+    </div>
+    <p class="fineprint" id="set-diag"></p>
     <div class="set-btns">
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
@@ -546,7 +621,7 @@ function toast(msg, ms) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 8, glassTint: "clear" },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20 },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -879,12 +954,7 @@ var Time = {
   }
 };
 
-function greetingFor(hour) {
-  if (hour < 5) return "Good night";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
+
 
 /* ================================================================
    VIEW: CLOCK
@@ -897,14 +967,8 @@ var ClockView = {
     this.els = {
       time: $("#ck-time"), date: $("#ck-date"),
       sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap"),
-      ring: $("#ck-ring"), daypath: $("#ck-daypath"), dayarea: $("#ck-dayarea"),
-      notchRise: $("#ck-notch-rise"), notchSet: $("#ck-notch-set"),
-      bead: $("#ck-bead"), pop: $("#ck-pop"), daywrap: $("#ck-daywrap")
+      ring: $("#ck-ring")
     };
-    var self = this;
-    this.els.daywrap.addEventListener("click", function () {
-      self.els.pop.classList.toggle("show");
-    });
   },
 
   show: function () { this.tick(); this.updateSkyDependents(true); },
@@ -921,7 +985,7 @@ var ClockView = {
   },
 
   /* called once a minute (and on show): sky, emblem crossfade,
-     moon illumination ring, sun-path curve */
+     moon illumination ring */
   updateSkyDependents: function (force) {
     var now = new Date();
     var alt = Sky.currentAlt(now);
@@ -943,70 +1007,8 @@ var ClockView = {
     }
     var C = 2 * Math.PI * 46;
     this.els.ring.setAttribute("stroke-dasharray", (mp.illum * C).toFixed(1) + " " + C.toFixed(1));
-
-    this.renderDayCurve(now);
   },
 
-  /* Text-free instruments: the sun's path across today (altitude curve),
-     the filled daylight area, notches where it crosses the horizon
-     (= sunrise/sunset) and a bead at the current position.
-     Exact values live in the popover, revealed by tapping. */
-  renderDayCurve: function (now) {
-    var W = 600, HOR = 70, H = 140;
-    var yOf = function (a) { return clamp(HOR - (a / 90) * 62, 4, H - 4); };
-    var xOf = function (h) { return h / 24 * W; };
-    var pts = [], i, alt;
-    for (i = 0; i <= 96; i++) {
-      var h = i * 0.25;
-      var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
-                        Math.floor(h), Math.round((h % 1) * 60), 0);
-      alt = Sky.currentAlt(dt);
-      pts.push([xOf(h), yOf(alt), alt]);
-    }
-    var dPath = "M" + pts[0][0].toFixed(1) + "," + pts[0][1].toFixed(1);
-    for (i = 1; i < pts.length; i++) dPath += " L" + pts[i][0].toFixed(1) + "," + pts[i][1].toFixed(1);
-    this.els.daypath.setAttribute("d", dPath);
-
-    var area = "M0," + HOR;
-    for (i = 0; i < pts.length; i++) {
-      area += " L" + pts[i][0].toFixed(1) + "," + Math.min(pts[i][1], HOR).toFixed(1);
-    }
-    area += " L" + W + "," + HOR + " Z";
-    this.els.dayarea.setAttribute("d", area);
-
-    /* horizon crossings = sunrise / sunset notches */
-    var riseX = -10, setX = -10;
-    for (i = 1; i < pts.length; i++) {
-      var a0 = pts[i - 1][2], a1 = pts[i][2];
-      if (a0 <= 0 && a1 > 0) riseX = xOf((i - 1 + (-a0) / (a1 - a0)) * 0.25);
-      else if (a0 > 0 && a1 <= 0) setX = xOf((i - 1 + a0 / (a0 - a1)) * 0.25);
-    }
-    this.els.notchRise.setAttribute("cx", riseX < 0 ? "0" : riseX.toFixed(1));
-    this.els.notchRise.style.visibility = riseX < 0 ? "hidden" : "visible";
-    this.els.notchSet.setAttribute("cx", setX < 0 ? "600" : setX.toFixed(1));
-    this.els.notchSet.style.visibility = setX < 0 ? "hidden" : "visible";
-
-    /* bead: current position on the curve */
-    var hf = now.getHours() + now.getMinutes() / 60;
-    this.els.bead.setAttribute("cx", xOf(hf).toFixed(1));
-    this.els.bead.setAttribute("cy", yOf(alt).toFixed(1));
-    if (alt > 0) this.els.bead.classList.remove("night");
-    else this.els.bead.classList.add("night");
-
-    /* popover copy (only shown on tap) */
-    var mp = Astro.moonPhase(now);
-    var s = Store.settings;
-    if (s.lat !== null && s.lon !== null) {
-      var ss = Astro.sunriseSunset(now, s.lat, s.lon);
-      if (ss.polarDay) this.els.pop.textContent = "Midnight sun";
-      else if (ss.polarNight) this.els.pop.textContent = "Polar night";
-      else this.els.pop.textContent =
-        "↑ " + Time.short(ss.sunrise) + "    ↓ " + Time.short(ss.sunset) +
-        "    " + mp.name + " " + Math.round(mp.illum * 100) + "%";
-    } else {
-      this.els.pop.textContent = mp.name + " " + Math.round(mp.illum * 100) + "%";
-    }
-  }
 };
 
 /* ================================================================
@@ -1053,14 +1055,27 @@ var WeatherView = {
   els: {}, data: null, lastFetch: 0,
 
   init: function () {
-    this.els = {
-      now: $("#wx-now"), hourly: $("#wx-hourly"), meta: $("#wx-meta"),
-      clock: $("#wx-clock"), date: $("#wx-date")
+    this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), meta: $("#wx-meta") };
+    var self = this;
+    $("#wx-radar-btn").onclick = function () {
+      var slot = $("#wx-radar-slot");
+      var open = !slot.classList.contains("open");
+      slot.classList.toggle("open", open);
+      this.textContent = open ? "✕ Close" : "📡 Radar";
+      if (open) {
+        placeRadar("wx");
+        self.refresh(false);
+        RadarView.show();
+        setTimeout(function () { RadarView.layout(); }, 460);
+      } else {
+        RadarView.hide();
+      }
     };
   },
 
   show: function () {
-    this.tickMini();
+    placeRadar("wx");
+    if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
     if (Store.settings.lat === null) {
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
         '<div class="err-detail">Tap ⚙ in the top bar to set your location for weather.</div></div>';
@@ -1071,13 +1086,6 @@ var WeatherView = {
     var cached = Store.getCached("weather");
     if (!this.data && cached) { this.data = cached.d; this.render(); }
     this.refresh(false);
-  },
-
-  tickMini: function () {
-    var now = new Date();
-    var f = Time.fmt(now);
-    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
-    this.els.date.textContent = Time.dateShort(now);
   },
 
   url: function () {
@@ -1104,6 +1112,7 @@ var WeatherView = {
         Store.cache("weather", data);
         self.render();
         self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
+        if (self.onData) self.onData();
       })
       .catch(function (e) {
         if (!self.data) {
@@ -1112,6 +1121,7 @@ var WeatherView = {
             self.data = c.d;
             self.render();
             self.els.meta.textContent = "Offline — showing cached data";
+            if (self.onData) self.onData();
           } else {
             self.els.now.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Weather unavailable</div>' +
               '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
@@ -1123,8 +1133,12 @@ var WeatherView = {
       });
   },
 
-  render: function () {
+  /* renders into the weather tab by default; the split view passes its
+     own elements so both mounts share one fetch + one cache */
+  render: function (nowEl, hourlyEl) {
     if (!this.data) return;
+    nowEl = nowEl || this.els.now;
+    hourlyEl = hourlyEl || this.els.hourly;
     var d = this.data;
     var s = Store.settings;
     var deg = s.units === "imperial" ? "°F" : "°C";
@@ -1141,7 +1155,7 @@ var WeatherView = {
     var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
     var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
 
-    this.els.now.innerHTML =
+    nowEl.innerHTML =
       '<div class="wx-now-main">' +
         '<div class="wx-icon">' + w[1] + "</div>" +
         "<div>" +
@@ -1159,7 +1173,7 @@ var WeatherView = {
     /* hourly strip: now -> midnight (extended to >=6 cards if early) */
     var times = d.hourly.time;
     var start = this.startIndex();
-    if (start < 0) { this.els.hourly.innerHTML = ""; return; }
+    if (start < 0) { hourlyEl.innerHTML = ""; return; }
     var off = (d.utc_offset_seconds || 0) * 1000;
     var locNow = new Date(Date.now() + off);
     var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
@@ -1190,7 +1204,7 @@ var WeatherView = {
           '<div class="hr-precip">' + (pp > 0 ? "💧" + pp + "%" : "&nbsp;") + "</div>" +
         "</div>";
     }
-    this.els.hourly.innerHTML = html;
+    hourlyEl.innerHTML = html;
   },
 
   /* index of the first hourly slot >= current hour (in the location's timezone) */
@@ -1223,7 +1237,7 @@ var RadarView = {
       map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
       note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
     };
-    this.z = clamp(Store.settings.radarZoom || 8, 4, 12);
+    this.z = clamp(Store.settings.radarZoom || 6, 3, 7);
     this.els.z.textContent = this.z;
     var self = this;
     $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
@@ -1257,6 +1271,12 @@ var RadarView = {
   hide: function () {
     this.stopPlay();
     clearTimeout(this.refreshTimer);
+  },
+
+  /* the map lives inside whichever weather section is open right now */
+  onScreen: function () {
+    var root = $("#radar-root");
+    return !!root && !!root.offsetParent;
   },
 
   fetchFrames: function () {
@@ -1314,10 +1334,16 @@ var RadarView = {
     return { lat: lat, lon: lon };
   },
 
+  /* v2 tile cache wants the tile-size segment BEFORE the zoom:
+     {host}{path}/{size}/{z}/{x}/{y}/{color}/{smooth}.png
+     (size 256, or 512 on retina displays). Zooms above MAX_Z return a
+     "Zoom Level Not Supported" placeholder, so the app clamps to it. */
+  MAX_Z: 7,
   tileUrl: function (frame, z, tx, ty) {
     var n = Math.pow(2, z);
     var wx = ((tx % n) + n) % n;
-    return this.TILE_HOST + frame.path + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
+    var size = window.devicePixelRatio >= 2 ? 512 : 256;
+    return this.TILE_HOST + frame.path + "/" + size + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
   },
 
   layout: function () {
@@ -1379,7 +1405,7 @@ var RadarView = {
   },
 
   setZoom: function (nz, evt) {
-    nz = clamp(Math.round(nz), 4, 12);
+    nz = clamp(Math.round(nz), 3, 7);
     if (nz === this.z) return;
     var map = this.els.map;
     var rect = map.getBoundingClientRect();
@@ -1434,7 +1460,7 @@ var RadarView = {
       self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
     }, { passive: false });
     map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
-    window.addEventListener("resize", function () { if (App.current === "radar") self.layout(); });
+    window.addEventListener("resize", function () { if (self.onScreen()) self.layout(); });
   },
 
   /* ---- frame animation ---- */
@@ -1476,24 +1502,16 @@ var NewsView = {
   els: {}, items: null, lastFetch: 0,
 
   init: function () {
-    this.els = { list: $("#hn-list"), refresh: $("#hn-refresh"), clock: $("#hn-clock"), date: $("#hn-date") };
+    this.els = { list: $("#hn-list"), refresh: $("#hn-refresh") };
     this.els.refresh.onclick = function () { NewsView.refresh(true); };
   },
 
   show: function () {
-    this.tickMini();
     if (!this.items) {
       var c = Store.getCached("news");
       if (c && c.d && c.d.length) { this.items = c.d; this.render(); }
     }
     this.refresh(false);
-  },
-
-  tickMini: function () {
-    var now = new Date();
-    var f = Time.fmt(now);
-    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
-    this.els.date.textContent = Time.dateShort(now);
   },
 
   refresh: function (force) {
@@ -1519,6 +1537,7 @@ var NewsView = {
         self.lastFetch = Date.now();
         Store.cache("news", items);
         self.render();
+        if (self.onData) self.onData();
       })
       .catch(function (e) {
         if (!self.items) {
@@ -1531,8 +1550,9 @@ var NewsView = {
       });
   },
 
-  render: function () {
+  render: function (listEl) {
     if (!this.items) return;
+    listEl = listEl || this.els.list;
     var html = "";
     for (var i = 0; i < this.items.length; i++) {
       var it = this.items[i];
@@ -1554,7 +1574,7 @@ var NewsView = {
           "</div>" +
         "</div>";
     }
-    this.els.list.innerHTML = html;
+    listEl.innerHTML = html;
   }
 };
 
@@ -1573,24 +1593,16 @@ var FoodView = {
   els: {}, meals: null, lastFetch: 0,
 
   init: function () {
-    this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle"), clock: $("#fd-clock"), date: $("#fd-date") };
+    this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
     this.els.shuffle.onclick = function () { FoodView.refresh(true); };
   },
 
   show: function () {
-    this.tickMini();
     if (!this.meals) {
       var c = Store.getCached("food");
       if (c && c.d && c.d.length) { this.meals = c.d; this.render(); }
     }
     this.refresh(false);
-  },
-
-  tickMini: function () {
-    var now = new Date();
-    var f = Time.fmt(now);
-    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
-    this.els.date.textContent = Time.dateShort(now);
   },
 
   refresh: function (force) {
@@ -1614,6 +1626,7 @@ var FoodView = {
       self.lastFetch = Date.now();
       Store.cache("food", meals);
       self.render();
+      if (self.onData) self.onData();
     }).catch(function () {
       if (!self.meals) self.renderFallback();
     });
@@ -1667,15 +1680,232 @@ var FoodView = {
     }
     this.els.grid.innerHTML = html;
   }
-};/* ================================================================
+};
+
+/* ================================================================
+   VIEW: SPLIT — clock pinned left, weather / news / food carousel
+   on the right. Swipe (or dots) moves the carousel; it also rotates
+   on an interval chosen in settings. Radar expands inside the
+   weather slide.
+   ================================================================ */
+/* the single radar map lives in whichever weather section is open */
+function placeRadar(where) {
+  var root = $("#radar-root");
+  var slot = where === "sp" ? $("#sp-radar-slot") : $("#wx-radar-slot");
+  if (!root || !slot) return;
+  if (root.parentNode !== slot) slot.appendChild(root);
+}
+
+var SplitView = {
+  els: {}, idx: 0, foodIdx: 0, rotTimer: null, foodTimer: null, swipe: null,
+
+  init: function () {
+    var self = this;
+    this.els = {
+      time: $("#sp-time"), date: $("#sp-date"),
+      sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"), ring: $("#sp-ring"),
+      right: $("#sp-right"), track: $("#sp-track"), dots: $("#sp-dots"),
+      wxNow: $("#sp-wx-now"), wxHourly: $("#sp-hourly"), news: $("#sp-news"), food: $("#sp-food"),
+      radarBtn: $("#sp-radar-btn"), radarSlot: $("#sp-radar-slot")
+    };
+    for (var i = 0; i < 3; i++) {
+      var d = document.createElement("button");
+      d.className = "sp-dot";
+      d.setAttribute("aria-label", "Section " + (i + 1));
+      (function (k) { d.onclick = function () { self.go(k); }; })(i);
+      this.els.dots.appendChild(d);
+    }
+    /* swipe on the right pane only — the clock side stays put */
+    this.els.right.addEventListener("touchstart", function (e) {
+      var t = e.touches[0];
+      self.swipe = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    this.els.right.addEventListener("touchend", function (e) {
+      if (!self.swipe) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - self.swipe.x, dy = t.clientY - self.swipe.y;
+      self.swipe = null;
+      if (Math.abs(dx) < 48 || Math.abs(dy) > 80) return;
+      if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
+      self.go(self.idx + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    this.els.radarBtn.onclick = function () { self.toggleRadar(); };
+  },
+
+  show: function () {
+    this.renderClock(true);
+    this.renderSlide();
+    this.startTimers();
+  },
+
+  hide: function () {
+    this.stopTimers();
+    placeRadar("wx");
+    RadarView.hide();
+  },
+
+  go: function (i) {
+    this.idx = ((i % 3) + 3) % 3;
+    this.els.track.style.transform = "translateX(" + (-this.idx * 100) + "%)";
+    var dots = this.els.dots.children;
+    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle("on", k === this.idx);
+    this.renderSlide();
+    if (this.idx === 0 && this.els.radarSlot.classList.contains("open")) {
+      placeRadar("sp");
+      RadarView.show();
+    } else {
+      placeRadar("wx");
+    }
+  },
+
+  renderSlide: function () {
+    if (this.idx === 0) this.renderWeather();
+    else if (this.idx === 1) this.renderNews();
+    else this.renderFood();
+  },
+
+  /* left pane: time, date, sun/moon emblem with illumination ring */
+  renderClock: function (force) {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.time.innerHTML =
+      '<span class="t-main">' + f.main + '</span>' +
+      '<span class="t-sec">' + f.sec + '</span>' +
+      (f.mer ? '<span class="t-mer">' + f.mer + '</span>' : '');
+    this.els.date.textContent = Time.dateLong(now);
+    var alt = Sky.currentAlt(now);
+    var sunOp = clamp((alt + 6) / 8, 0, 1);
+    this.els.sun.style.opacity = sunOp.toFixed(2);
+    this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
+    var mp = Astro.moonPhase(now);
+    if (1 - sunOp > 0.03 || force) {
+      var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.13);
+      Astro.drawMoon(this.els.moon, mp.phase, {
+        size: size,
+        mirror: Store.settings.lat !== null && Store.settings.lat < 0
+      });
+    }
+    var C = 2 * Math.PI * 46;
+    this.els.ring.setAttribute("stroke-dasharray", (mp.illum * C).toFixed(1) + " " + C.toFixed(1));
+  },
+
+  renderWeather: function () {
+    if (Store.settings.lat === null) {
+      this.els.wxNow.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
+        '<div class="err-detail">Tap ⚙ to set your location.</div></div>';
+      this.els.wxHourly.innerHTML = "";
+      return;
+    }
+    if (WeatherView.data) WeatherView.render(this.els.wxNow, this.els.wxHourly);
+    else if (!WeatherView.lastFetch) WeatherView.refresh(false);
+  },
+
+  renderNews: function () {
+    if (NewsView.items) NewsView.render(this.els.news);
+    else if (!NewsView.lastFetch) NewsView.refresh(false);
+  },
+
+  /* one meal card at a time; cycles on the rotation interval */
+  renderFood: function () {
+    var meals = FoodView.meals;
+    if (!meals || !meals.length) {
+      if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
+      this.els.food.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+      return;
+    }
+    var i = ((this.foodIdx % meals.length) + meals.length) % meals.length;
+    var m = meals[i];
+    var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
+    var recipe = m.strSource || m.strYoutube || search;
+    this.els.food.innerHTML =
+      '<div class="sp-food-card">' +
+        '<img class="sp-food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
+        '<div class="sp-food-fallback">🍽️</div>' +
+        '<div class="sp-food-grad"></div>' +
+        '<div class="sp-food-count">' + (i + 1) + " / " + meals.length + "</div>" +
+        '<div class="sp-food-body">' +
+          "<div>" +
+            '<div class="sp-food-name">' + esc(m.strMeal) + "</div>" +
+            '<div class="sp-food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
+          "</div>" +
+          '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ↗</a>' +
+          '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">🔍</a>' +
+        "</div>" +
+      "</div>";
+    var img = this.els.food.querySelector(".sp-food-img");
+    if (img) img.addEventListener("error", function () {
+      img.style.display = "none";
+      var fb = img.parentNode.querySelector(".sp-food-fallback");
+      if (fb) fb.style.display = "flex";
+    });
+  },
+
+  toggleRadar: function () {
+    var open = !this.els.radarSlot.classList.contains("open");
+    this.els.radarSlot.classList.toggle("open", open);
+    this.els.radarBtn.textContent = open ? "✕ Close" : "📡 Radar";
+    if (open) {
+      placeRadar("sp");
+      RadarView.show();
+      setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
+    } else {
+      placeRadar("wx");
+      RadarView.hide();
+    }
+  },
+
+  startTimers: function () {
+    this.stopTimers();
+    var self = this;
+    var iv = Store.settings.splitInterval || 0;
+    if (iv > 0) {
+      this.rotTimer = setInterval(function () { self.go(self.idx + 1); }, iv * 1000);
+      this.foodTimer = setInterval(function () {
+        if (self.idx === 2 && FoodView.meals && FoodView.meals.length > 1) {
+          self.foodIdx++;
+          self.renderFood();
+        }
+      }, iv * 1000);
+    }
+  },
+  stopTimers: function () {
+    clearInterval(this.rotTimer);
+    clearInterval(this.foodTimer);
+    this.rotTimer = this.foodTimer = null;
+  }
+};
+
+/* ================================================================
+   BATTERY — top-bar level chip (Battery Status API, hidden if absent)
+   ================================================================ */
+var Battery = {
+  init: function () {
+    var chip = $("#bat-chip");
+    if (!navigator.getBattery) { chip.hidden = true; return; }
+    navigator.getBattery().then(function (b) {
+      function upd() {
+        var pct = Math.round(b.level * 100);
+        $("#bat-pct").textContent = pct + "%";
+        $("#bat-ic").textContent = b.charging ? "⚡" : "🔋";
+        chip.hidden = false;
+        chip.classList.toggle("low", !b.charging && b.level <= 0.2);
+      }
+      upd();
+      b.addEventListener("levelchange", upd);
+      b.addEventListener("chargingchange", upd);
+    })["catch"](function () { chip.hidden = true; });
+  }
+};
+
+/* ================================================================
    APP — view registry, tab bar, swipe navigation, settings, init
    ================================================================ */
 /* Each view module must implement init() and show(); hide() optional.
    The registry stores the module object so `this` stays bound correctly. */
 var VIEWS = [
   { id: "clock",   icon: "🕐", label: "Clock",   mod: ClockView },
+  { id: "split",   icon: "🏠", label: "Split",   mod: SplitView },
   { id: "weather", icon: "⛅", label: "Weather", mod: WeatherView },
-  { id: "radar",   icon: "📡", label: "Radar",   mod: RadarView },
   { id: "news",    icon: "📰", label: "News",    mod: NewsView },
   { id: "food",    icon: "🍽️", label: "Food",   mod: FoodView }
 ];
@@ -1756,14 +1986,18 @@ var App = {
     $$("#set-glass button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-glass", b); };
     });
+    $$("#set-rot button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-rot", b); };
+    });
 
-    /* swipe navigation (disabled on radar — it pans there) */
+    /* swipe navigation between tabs — except where touch is spoken for:
+       the radar map pans, the split carousel slides */
     var viewsEl = $("#views"), tx = 0, ty = 0;
     viewsEl.addEventListener("touchstart", function (e) {
       var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
     }, { passive: true });
     viewsEl.addEventListener("touchend", function (e) {
-      if (self.current === "radar") return;
+      if (e.target.closest && (e.target.closest("#radar-root") || e.target.closest(".split-right"))) return;
       var t = e.changedTouches[0];
       var dx = t.clientX - tx, dy = t.clientY - ty;
       if (Math.abs(dx) > 70 && Math.abs(dy) < 90) {
@@ -1781,6 +2015,7 @@ var App = {
     /* deep links: #weather etc. switch views without a reload */
     window.addEventListener("hashchange", function () {
       var id = (location.hash || "").replace("#", "");
+      if (id === "radar") id = "weather";   // radar now lives inside weather
       for (var i = 0; i < VIEWS.length; i++) {
         if (VIEWS[i].id === id && id !== self.current) self.show(id);
       }
@@ -1826,6 +2061,12 @@ var App = {
     this.segMark("#set-fmt", s.timeFmt);
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
+    this.segMark("#set-rot", String(s.splitInterval || 20));
+    var alt = Sky.currentAlt(new Date());
+    var mp = Astro.moonPhase(new Date());
+    $("#set-diag").textContent =
+      "Sun " + alt.toFixed(0) + "° (" + (alt > 0 ? "day" : alt > -6 ? "twilight" : alt > -12 ? "dusk" : "night") +
+      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%";
     $("#modal-backdrop").classList.add("show");
   },
 
@@ -1858,6 +2099,8 @@ var App = {
     s.timeFmt = this.segValue("#set-fmt") || "auto";
     s.units = this.segValue("#set-units") || "metric";
     s.glassTint = this.segValue("#set-glass") || "clear";
+    s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
+    if (isNaN(s.splitInterval)) s.splitInterval = 20;
     Store.save();
     $("#modal-backdrop").classList.remove("show");
     this.updateLocLabel();
@@ -1865,12 +2108,13 @@ var App = {
 
     /* react to the change */
     ClockView.updateSkyDependents(true);
+    if (this.current === "split") { SplitView.renderClock(true); SplitView.renderSlide(); SplitView.startTimers(); }
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     if (this.current === "weather") WeatherView.show();
     RadarView.frames = [];
     RadarView.layers = [];
-    if (this.current === "radar") RadarView.show();
+    if (RadarView.onScreen()) RadarView.show();
   },
 
   useGPS: function () {
@@ -1944,23 +2188,16 @@ function ensureLocation() {
 
 function tickSecond() {
   ClockView.tick();
-  /* mini clocks in the other views */
-  var now = new Date();
-  var f = Time.fmt(now);
-  var txt = f.main + (f.mer ? " " + f.mer : "");
-  var wl = $("#wx-clock"); if (wl) wl.textContent = txt;
-  var hl = $("#hn-clock"); if (hl) hl.textContent = txt;
-  var fl = $("#fd-clock"); if (fl) fl.textContent = txt;
-  var wd = $("#wx-date"); if (wd) wd.textContent = Time.dateShort(now);
-  var hd = $("#hn-date"); if (hd) hd.textContent = Time.dateShort(now);
-  var fd = $("#fd-date"); if (fd) fd.textContent = Time.dateShort(now);
+  if (App.current === "split") SplitView.renderClock(false);
 }
 
 function tickMinute() {
-  ClockView.updateSkyDependents(false);
-  WeatherView.refresh(false);
-  NewsView.refresh(false);
-  FoodView.refresh(false);
+  /* every step isolated: one failing view must not freeze the theme */
+  try { ClockView.updateSkyDependents(false); } catch (e) {}
+  try { if (App.current === "split") SplitView.renderClock(false); } catch (e) {}
+  try { WeatherView.refresh(false); } catch (e) {}
+  try { NewsView.refresh(false); } catch (e) {}
+  try { FoodView.refresh(false); } catch (e) {}
 }
 
 function boot() {
@@ -1972,12 +2209,24 @@ function boot() {
   RadarView.init();
   NewsView.init();
   FoodView.init();
+  SplitView.init();
+  /* shared feeds re-render the split slides when fresh data lands */
+  WeatherView.onData = function () { if (App.current === "split" && SplitView.idx === 0) SplitView.renderWeather(); };
+  NewsView.onData = function () { if (App.current === "split" && SplitView.idx === 1) SplitView.renderNews(); };
+  FoodView.onData = function () { if (App.current === "split" && SplitView.idx === 2) SplitView.renderFood(); };
   App.init();
   App.updateLocLabel();
+  placeRadar("wx");
+  Battery.init();
   ClockView.updateSkyDependents(true);
   tickSecond();
   setInterval(tickSecond, 1000);
   setInterval(tickMinute, 60000);
+  /* wake-from-sleep / tab-return: refresh the sky theme immediately */
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) ClockView.updateSkyDependents(true);
+  });
+  window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
   ensureLocation();
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS };

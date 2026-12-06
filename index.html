@@ -33,7 +33,7 @@
   --sky-top: #0a1124;
   --sky-bot: #1e2745;
   --fg: #d3d7e3;
-  --fg-dim: #757d93;
+  --fg-dim: #9ba3b7;
   --accent: #8fbcff;
   --card: rgba(19,24,39,0.78);
   --card-line: rgba(255,255,255,0.10);
@@ -167,9 +167,6 @@ a { color: var(--accent); text-decoration: none; }
 }
 @keyframes sunpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
 .moon-wrap { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
-.moon-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.moon-ring .ring-bg { fill: none; stroke: var(--card-line); stroke-width: 2.5; }
-.moon-ring .ring-val { fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1s ease; }
 
 .time {
   font-size: 24vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
@@ -183,24 +180,25 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ================= view header (mini clock) ================= */
 .view-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 4px; }
-.view-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
+.view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* ================= weather view ================= */
 #view-weather { padding: 0 16px 8px; }
-.wx-now { padding: 18px 22px 16px; margin-top: 8px; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.wx-now { padding: 20px 24px 18px; margin-top: 8px; display: block; }
+.wx-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .wx-hero-main { min-width: 0; }
 .wx-temp {
-  font-size: clamp(64px, 13vmin, 128px); font-weight: 200; line-height: 0.95;
+  font-size: clamp(72px, 15vmin, 150px); font-weight: 200; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
 }
-.wx-mrows { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
-.wx-mrow { font-size: 17px; color: var(--fg-dim); display: flex; align-items: center; flex-wrap: wrap; }
+.wx-mrows { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.wx-mrow { font-size: 20px; color: var(--fg-dim); display: flex; align-items: center; flex-wrap: wrap; }
 .wx-mrow b { color: var(--fg); font-weight: 600; margin: 0 4px 0 2px; }
-.vsep { display: inline-block; width: 1px; height: 14px; background: var(--card-line); margin: 0 10px; }
+.vsep { display: inline-block; width: 1px; height: 16px; background: var(--card-line); margin: 0 12px; }
 .wx-hero-side { text-align: center; padding-top: 6px; flex: 0 0 auto; }
-.wx-icon { font-size: 64px; line-height: 1; }
-.wx-desc { font-size: 18px; color: var(--fg-dim); margin-top: 8px; }
-.section-title { font-size: 15px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+.wx-icon { font-size: 84px; line-height: 1; }
+.wx-desc { font-size: 22px; color: var(--fg-dim); margin-top: 8px; }
+.section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
 .hr-wrap { position: relative; }
 .scroll-x {
   display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden;
@@ -211,10 +209,10 @@ a { color: var(--accent); text-decoration: none; }
 .hr-strip { padding-bottom: 58px; }   /* breathing room for the temp curve */
 .hr-card { flex: 0 0 auto; width: 96px; padding: 14px 6px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
 .hr-card.now { border-color: var(--accent); box-shadow: 0 8px 22px rgba(0,0,0,0.22); }
-.hr-time { font-size: 14px; color: var(--fg-dim); white-space: nowrap; }
+.hr-time { font-size: 15px; color: var(--fg-dim); white-space: nowrap; }
 .hr-icon { font-size: 32px; margin: 6px 0; }
 .hr-temp { font-size: 21px; font-weight: 600; }
-.hr-precip { font-size: 13px; color: var(--fg-dim); margin-top: 3px; height: 16px; }
+.hr-precip { font-size: 14px; color: var(--fg-dim); margin-top: 3px; height: 16px; }
 .hr-curve { position: absolute; left: 2px; bottom: 4px; pointer-events: none; overflow: visible; }
 .hr-curve path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }
 .hr-curve circle { fill: var(--accent); }
@@ -226,11 +224,11 @@ a { color: var(--accent); text-decoration: none; }
 .daily-row::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
 .day-card { flex: 0 0 auto; width: 92px; padding: 10px 4px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
 .day-card.today { border-color: var(--accent); }
-.day-dow { font-size: 14px; color: var(--fg-dim); }
+.day-dow { font-size: 15px; color: var(--fg-dim); }
 .day-ic { font-size: 32px; margin: 6px 0; }
 .day-hi { font-size: 19px; font-weight: 600; }
-.day-lo { font-size: 16px; color: var(--fg-dim); }
-.wx-meta { font-size: 14px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
+.day-lo { font-size: 17px; color: var(--fg-dim); }
+.wx-meta { font-size: 15px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
 .tzwarn {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-top: 10px; padding: 10px 16px; border-color: var(--accent);
@@ -268,7 +266,7 @@ a { color: var(--accent); text-decoration: none; }
 .news-rank { font-size: 18px; color: var(--fg-dim); font-weight: 600; min-width: 26px; text-align: right; padding-top: 2px; }
 .news-title { font-size: 20px; line-height: 1.35; color: var(--fg); }
 .news-title:active { opacity: 0.7; }
-.news-meta { font-size: 14px; color: var(--fg-dim); margin-top: 5px; }
+.news-meta { font-size: 15px; color: var(--fg-dim); margin-top: 5px; }
 .news-meta a { color: var(--accent); }
 .news-src { color: var(--accent); font-weight: 600; letter-spacing: 0.02em; }
 
@@ -332,18 +330,18 @@ a { color: var(--accent); text-decoration: none; }
 }
 .sp-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .sp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; }
-.sp-head .view-title { font-size: 14px; }
+.sp-head .view-title { font-size: 16px; }
 .sp-dots { display: flex; gap: 7px; justify-content: center; padding: 9px 0 2px; }
 .sp-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--card-line); transition: background 0.3s, width 0.3s; padding: 0; }
 .sp-dot.on { background: var(--accent); width: 20px; }
 .sp-wx-now { padding: 16px 20px; margin: 0 0 8px; }
-.sp-wx-now .wx-icon { font-size: 52px; }
-.sp-wx-now .wx-temp { font-size: clamp(56px, 10vmin, 96px); }
-.sp-wx-now .wx-mrow { font-size: 16px; }
-.sp-wx-now .vsep { margin: 0 6px; }
+.sp-wx-now .wx-icon { font-size: 64px; }
+.sp-wx-now .wx-temp { font-size: clamp(60px, 11vmin, 110px); }
+.sp-wx-now .wx-mrow { font-size: 18px; }
+.sp-wx-now .wx-desc { font-size: 19px; }
+.sp-wx-now .vsep { margin: 0 8px; }
 /* compact split weather: 3-day mini row replaces the hourly strip */
 .wx-col { width: 100%; }
-.wx-now-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .wx-mini { display: flex; gap: 10px; margin-top: 16px; }
 .wx-mini-day { flex: 1; text-align: center; padding: 10px 6px; border-radius: 14px; background: rgba(0,0,0,0.18); border: 1px solid var(--card-line); }
 .wx-mini-day .day-dow { font-size: 15px; }
@@ -370,10 +368,10 @@ a { color: var(--accent); text-decoration: none; }
 @keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
 .sp-food-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .sp-food-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.74), rgba(0,0,0,0.06) 55%); }
-.sp-food-count { position: absolute; top: 12px; right: 14px; font-size: 14px; color: rgba(255,255,255,0.92); background: rgba(0,0,0,0.38); padding: 5px 13px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-food-count { position: absolute; top: 12px; right: 14px; font-size: 15px; color: rgba(255,255,255,0.92); background: rgba(0,0,0,0.38); padding: 5px 13px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .sp-food-body { position: relative; margin-top: auto; padding: 16px 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .sp-food-name { font-size: 26px; font-weight: 600; color: #fff; line-height: 1.25; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
-.sp-food-chip { font-size: 15px; color: rgba(255,255,255,0.85); margin-top: 4px; }
+.sp-food-chip { font-size: 16px; color: rgba(255,255,255,0.85); margin-top: 4px; }
 .sp-food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 74px; }
 
 /* ================= battery chip ================= */
@@ -413,7 +411,7 @@ a { color: var(--accent); text-decoration: none; }
 #settings { width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; padding: 22px; border-radius: 28px; }
 #settings h2 { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
 .set-row { margin-bottom: 14px; }
-.set-row > label { display: block; font-size: 14px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
+.set-row > label { display: block; font-size: 15px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
 .set-row input[type=text], .set-row input[type=number] {
   width: 100%; padding: 11px 13px; font-size: 17px; border-radius: 10px;
   border: 1px solid var(--card-line); background: rgba(0,0,0,0.25); color: var(--fg); font-family: inherit;
@@ -428,7 +426,7 @@ a { color: var(--accent); text-decoration: none; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
 .set-btns { display: flex; gap: 10px; margin-top: 18px; }
 .set-btns .btn { flex: 1; justify-content: center; }
-.fineprint { font-size: 13px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.8; }
+.fineprint { font-size: 14px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.85; }
 
 /* ================= toast ================= */
 #toast {
@@ -459,10 +457,6 @@ a { color: var(--accent); text-decoration: none; }
       <div class="sun-emblem" id="ck-sun"></div>
       <div class="moon-wrap" id="ck-moonwrap">
         <canvas class="moon-emblem" id="ck-moon" width="240" height="240"></canvas>
-        <svg class="moon-ring" viewBox="0 0 100 100" aria-hidden="true">
-          <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
-          <circle class="ring-val" id="ck-ring" cx="50" cy="50" r="46" stroke-dasharray="0 289"></circle>
-        </svg>
       </div>
     </div>
     <div class="time" id="ck-time"></div>
@@ -477,10 +471,6 @@ a { color: var(--accent); text-decoration: none; }
           <div class="sun-emblem" id="sp-sun"></div>
           <div class="moon-wrap" id="sp-moonwrap">
             <canvas class="moon-emblem" id="sp-moon" width="200" height="200"></canvas>
-            <svg class="moon-ring" viewBox="0 0 100 100" aria-hidden="true">
-              <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
-              <circle class="ring-val" id="sp-ring" cx="50" cy="50" r="46" stroke-dasharray="0 289"></circle>
-            </svg>
           </div>
         </div>
         <div class="sp-time" id="sp-time"></div>
@@ -659,7 +649,7 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v8";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v9";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -916,15 +906,15 @@ var Astro = {
    sun's altitude (day -> golden hour -> twilight -> night)
    ================================================================ */
 var SKY_STOPS = [
-  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#5f6678", acc: "#7fb0ff", card: "#0d111b", cardA: 0.55, line: "#ffffff", lineA: 0.07 },
-  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#687083", acc: "#86b4ff", card: "#0f131e", cardA: 0.55, line: "#ffffff", lineA: 0.08 },
-  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#757d93", acc: "#8fbcff", card: "#131827", cardA: 0.52, line: "#ffffff", lineA: 0.09 },
-  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#8f8490", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.50, line: "#ffffff", lineA: 0.10 },
-  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#ab9384", acc: "#ffb377", card: "#262232", cardA: 0.48, line: "#ffffff", lineA: 0.12 },
-  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#bfa88f", acc: "#ffcb85", card: "#322f3e", cardA: 0.46, line: "#ffffff", lineA: 0.14 },
-  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#4c5c6e", acc: "#2c6cb0", card: "#ffffff", cardA: 0.50, line: "#14283c", lineA: 0.12 },
-  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#435364", acc: "#1f6ab0", card: "#ffffff", cardA: 0.55, line: "#14283c", lineA: 0.12 },
-  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#3e4e60", acc: "#1a62a8", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 }
+  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#8b92a6", acc: "#7fb0ff", card: "#0d111b", cardA: 0.55, line: "#ffffff", lineA: 0.07 },
+  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#949cae", acc: "#86b4ff", card: "#0f131e", cardA: 0.55, line: "#ffffff", lineA: 0.08 },
+  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#9ba3b7", acc: "#8fbcff", card: "#131827", cardA: 0.52, line: "#ffffff", lineA: 0.09 },
+  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#a89ba6", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.50, line: "#ffffff", lineA: 0.10 },
+  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#c4ab97", acc: "#ffb377", card: "#262232", cardA: 0.48, line: "#ffffff", lineA: 0.12 },
+  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#d2b99f", acc: "#ffcb85", card: "#322f3e", cardA: 0.46, line: "#ffffff", lineA: 0.14 },
+  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#3a4a5c", acc: "#2c6cb0", card: "#ffffff", cardA: 0.50, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.55, line: "#14283c", lineA: 0.12 },
+  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 }
 ];
 
 var Sky = {
@@ -1082,8 +1072,7 @@ var ClockView = {
   init: function () {
     this.els = {
       time: $("#ck-time"), date: $("#ck-date"),
-      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap"),
-      ring: $("#ck-ring")
+      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap")
     };
   },
 
@@ -1101,7 +1090,7 @@ var ClockView = {
   },
 
   /* called once a minute (and on show): sky, emblem crossfade,
-     moon illumination ring */
+     moon illumination */
   updateSkyDependents: function (force) {
     var now = new Date();
     var alt = Sky.currentAlt(now);
@@ -1112,7 +1101,7 @@ var ClockView = {
     this.els.sun.style.opacity = sunOp.toFixed(2);
     this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
 
-    /* moon with accurate phase (mirror in southern hemisphere) + ring gauge */
+    /* moon with accurate phase (mirror in southern hemisphere) */
     var mp = Astro.moonPhase(now);
     if (1 - sunOp > 0.03 || force) {
       var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.24);
@@ -1121,8 +1110,6 @@ var ClockView = {
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
       });
     }
-    var C = 2 * Math.PI * 46;
-    this.els.ring.setAttribute("stroke-dasharray", (mp.illum * C).toFixed(1) + " " + C.toFixed(1));
   },
 
 };
@@ -1320,18 +1307,18 @@ var WeatherView = {
 
     /* hero: giant temperature, pipe-separated meta rows, icon + label right */
     var heroHTML =
-      '<div class="wx-hero-main">' +
+      '<div class="wx-top">' +
         '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
-        '<div class="wx-mrows">' +
-          '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
-            '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
-            '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
-          '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
-            '<span class="vsep"></span>💨 <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
-            '<span class="vsep"></span>💧 <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
-        "</div>" +
+        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>" +
       "</div>" +
-      '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>";
+      '<div class="wx-mrows">' +
+        '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
+          '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
+          '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
+        '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
+          '<span class="vsep"></span>💨 <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
+          '<span class="vsep"></span>💧 <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
+      "</div>";
     nowEl.innerHTML = heroHTML;
 
     /* compact mode (split slide): hero + 3-day mini row, no hourly strip —
@@ -1352,7 +1339,7 @@ var WeatherView = {
         }
       }
       mini += "</div>";
-      nowEl.innerHTML = '<div class="wx-col"><div class="wx-now-row">' + heroHTML + "</div>" + mini + "</div>";
+      nowEl.innerHTML = '<div class="wx-col">' + heroHTML + mini + "</div>";
       if (hourlyEl) hourlyEl.innerHTML = "";
       if (dailyEl) dailyEl.innerHTML = "";
       return;
@@ -2133,7 +2120,7 @@ var SplitView = {
     var self = this;
     this.els = {
       time: $("#sp-time"), date: $("#sp-date"),
-      sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"), ring: $("#sp-ring"),
+      sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
       right: $("#sp-right"), track: $("#sp-track"), dots: $("#sp-dots"),
       wxNow: $("#sp-wx-now"), wxHourly: $("#sp-hourly"), news: $("#sp-news"), food: $("#sp-food"),
       radarBtn: $("#sp-radar-btn"), radarSlot: $("#sp-radar-slot")
@@ -2207,7 +2194,7 @@ var SplitView = {
     else this.renderFood();
   },
 
-  /* left pane: time, date, sun/moon emblem with illumination ring */
+  /* left pane: time, date, sun/moon emblem */
   renderClock: function (force) {
     var now = new Date();
     var f = Time.fmt(now);
@@ -2228,8 +2215,6 @@ var SplitView = {
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
       });
     }
-    var C = 2 * Math.PI * 46;
-    this.els.ring.setAttribute("stroke-dasharray", (mp.illum * C).toFixed(1) + " " + C.toFixed(1));
   },
 
   renderWeather: function () {

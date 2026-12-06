@@ -193,7 +193,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
-  .lg, #tabbar {
+  .lg, #tabbar, .hub-clock, .wx-now {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -235,20 +235,55 @@ body.chrome-off #views { top: 0; bottom: 0; }
 
 /* ================= weather view ================= */
 #view-weather { padding: 0 16px 8px; }
-.wx-now { padding: 20px 24px 18px; margin-top: 8px; display: block; }
-.wx-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+/* hero: a liquid-glass slab echoing the clock / tab bar so the weather reads
+   as a designed surface instead of a plain box */
+.wx-now {
+  margin-top: 8px; display: block;
+  padding: clamp(20px, 3vmin, 34px) clamp(22px, 3.6vmin, 40px);
+  border-radius: 26px;
+  background:
+    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  backdrop-filter: var(--lg-bf);
+  -webkit-backdrop-filter: var(--lg-bf);
+  box-shadow: var(--glass-shadow),
+              inset 0 1px 0 var(--glass-inset-top),
+              inset 0 -1px 0 var(--glass-inset-bot);
+}
+.wx-top { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .wx-hero-main { min-width: 0; }
 .wx-temp {
-  font-size: clamp(72px, 15vmin, 150px); font-weight: 500; line-height: 0.95;
-  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  font-size: clamp(72px, 15vmin, 150px); font-weight: 600; line-height: 0.95;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);
 }
-.wx-mrows { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-.wx-mrow { font-size: 20px; color: var(--fg-dim); display: flex; align-items: center; flex-wrap: wrap; }
-.wx-mrow b { color: var(--fg); font-weight: 600; margin: 0 4px 0 2px; }
-.vsep { display: inline-block; width: 1px; height: 16px; background: var(--card-line); margin: 0 12px; }
-.wx-hero-side { text-align: center; padding-top: 6px; flex: 0 0 auto; }
-.wx-icon { font-size: 84px; line-height: 1; }
-.wx-desc { font-size: 22px; font-weight: 500; color: var(--fg-dim); margin-top: 8px; }
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .wx-temp {
+    background: linear-gradient(180deg, var(--fg) 30%, rgba(var(--accent-rgb), 0.85) 140%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+}
+/* stat chips under the hero — replaces the old pipe-separated text rows */
+.wx-stats {
+  margin-top: clamp(14px, 2.4vmin, 26px);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px;
+}
+.wx-stat {
+  padding: 10px 8px; border-radius: 14px; text-align: center;
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 var(--glass-inset-top);
+}
+.wx-stat .s-label {
+  display: block; font-size: clamp(11px, 1.7vmin, 15px); color: var(--fg-dim);
+  letter-spacing: 0.09em; text-transform: uppercase;
+}
+.wx-stat .s-val { display: block; font-size: clamp(18px, 3vmin, 30px); font-weight: 600; color: var(--fg); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.wx-hero-side { text-align: center; flex: 0 0 auto; }
+.wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
+.wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
 .section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
 .hr-wrap { position: relative; }
 .scroll-x {
@@ -258,8 +293,20 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .scroll-x::-webkit-scrollbar { height: 6px; }
 .scroll-x::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
 .hr-strip { padding-bottom: 58px; }   /* breathing room for the temp curve */
-.hr-card { flex: 0 0 auto; width: 96px; padding: 14px 6px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
-.hr-card.now { border-color: var(--accent); box-shadow: 0 8px 22px rgba(0,0,0,0.22); }
+.hr-card {
+  flex: 0 0 auto; width: 96px; padding: 14px 6px; text-align: center; border-radius: 16px;
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
+}
+.hr-card.now {
+  box-shadow: 0 8px 22px rgba(0,0,0,0.25), inset 0 1px 0 var(--glass-inset-top), 0 0 0 1.5px var(--accent);
+}
+/* thin high/low band placed within the week's overall range */
+.day-range { position: relative; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); margin: 9px 10px 0; overflow: hidden; }
+.day-range .dr-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, rgba(var(--accent-rgb),0.55), var(--accent)); }
 .hr-time { font-size: 15px; color: var(--fg-dim); white-space: nowrap; }
 .hr-icon { font-size: 32px; margin: 6px 0; }
 .hr-temp { font-size: 21px; font-weight: 600; }
@@ -273,12 +320,21 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .daily-row::-webkit-scrollbar { height: 6px; }
 .daily-row::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
-.day-card { flex: 0 0 auto; width: 92px; padding: 10px 4px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
-.day-card.today { border-color: var(--accent); }
-.day-dow { font-size: 15px; color: var(--fg-dim); }
-.day-ic { font-size: 32px; margin: 6px 0; }
-.day-hi { font-size: 19px; font-weight: 600; }
+.day-card {
+  flex: 0 0 auto; width: 96px; padding: 12px 4px; text-align: center; border-radius: 16px;
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
+}
+.day-card.today { box-shadow: 0 6px 18px rgba(0,0,0,0.24), inset 0 1px 0 var(--glass-inset-top), 0 0 0 1.5px var(--accent); }
+.day-dow { font-size: 15px; color: var(--fg-dim); letter-spacing: 0.04em; }
+.day-ic { font-size: 34px; margin: 7px 0; filter: drop-shadow(0 4px 12px rgba(var(--accent-rgb), 0.3)); }
+.day-hi { font-size: 20px; font-weight: 600; }
 .day-lo { font-size: 17px; color: var(--fg-dim); }
+.day-rain { font-size: 13px; color: var(--fg-dim); margin-top: 6px; height: 15px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.day-rain .drop-ic { width: 12px; height: 12px; }
 .wx-meta { font-size: 15px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
 .tzwarn {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -370,7 +426,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
    sky-tinted scrim dissolves the top of the content into the background,
    so time and content read as a single surface — content slides under the
    clock rather than sitting beside it. */
-#view-showcase { --hub-top: clamp(150px, 25vmin, 250px); }
+#view-showcase { --hub-top: clamp(300px, 59vmin, 560px); }
 .hub-stage {
   flex: 1; min-width: 0; position: relative; overflow: hidden;
   display: flex; flex-direction: column;
@@ -387,11 +443,23 @@ body.chrome-off #views { top: 0; bottom: 0; }
     rgba(var(--scrim-rgb), 0) 100%);
   pointer-events: none;
 }
-/* floating clock cluster — no container, sits directly on the scrim */
+/* floating clock cluster — a liquid-glass slab so the date/time keep
+   contrast over full-bleed photos, echoing the tab bar / sheet language */
 .hub-clock {
-  position: absolute; top: 4px; left: clamp(14px, 2.6vw, 32px); right: 16px; z-index: 5;
+  position: absolute; top: clamp(12px, 2.2vmin, 26px); left: clamp(14px, 2.6vw, 32px); z-index: 5;
   display: flex; align-items: center; gap: clamp(12px, 2.2vmin, 22px);
   pointer-events: none;   /* swipes pass through to the carousel */
+  padding: clamp(14px, 2.6vmin, 30px) clamp(20px, 3.4vmin, 40px);
+  border-radius: 30px;
+  background:
+    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  backdrop-filter: var(--lg-bf);
+  -webkit-backdrop-filter: var(--lg-bf);
+  box-shadow: var(--glass-shadow),
+              inset 0 1px 0 var(--glass-inset-top),
+              inset 0 -1px 0 var(--glass-inset-bot);
 }
 .sp-emblem { position: relative; width: 13vmin; height: 13vmin; min-width: 76px; min-height: 76px; flex: 0 0 auto; }
 /* the clock-view sun is sized in vmin for the big emblem zone — inside the
@@ -413,7 +481,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .sp-time .t-mer { font-size: 0.3em; font-weight: 600; }
 .sp-date {
-  font-size: clamp(17px, 3vmin, 28px); color: var(--fg-dim);
+  font-size: clamp(44px, 11vmin, 110px); color: var(--fg-dim);
   text-shadow: 0 1px 10px rgba(0,0,0,0.25),
                0 0 12px rgba(var(--scrim-rgb), 0.9),
                0 0 26px rgba(var(--scrim-rgb), 0.65);
@@ -448,20 +516,31 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .sp-dots { display: flex; gap: 7px; align-items: center; }
 .sp-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--card-line); transition: background 0.3s, width 0.3s; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
 .sp-dot.on { background: var(--accent); width: 20px; }
-.sp-wx-now { padding: 16px 20px; margin: 0 auto 8px; max-width: 960px; width: 100%; }
-.sp-wx-now .wx-icon { font-size: 64px; }
-.sp-wx-now .wx-temp { font-size: clamp(60px, 11vmin, 110px); }
-.sp-wx-now .wx-mrow { font-size: 18px; }
-.sp-wx-now .wx-desc { font-size: 19px; }
-.sp-wx-now .vsep { margin: 0 8px; }
+.sp-wx-now { margin: 0 auto 8px; max-width: 960px; width: 100%; }
+.sp-wx-now .wx-temp { font-size: clamp(80px, 16vmin, 150px); }
+.sp-wx-now .wx-icon { font-size: clamp(64px, 12vmin, 110px); }
+/* the slide keeps the glass hero; chips, 3-day row and hourly live in the
+   weather tab so nothing collides with the oversized clock panel */
+.sp-wx-now .wx-stats { display: none; }
+.sp-slide-wx .wx-mini { display: none; }
+.sp-wx-now .wx-stat .s-val { font-size: clamp(20px, 3.4vmin, 34px); }
+.sp-wx-now .wx-stat .s-label { font-size: clamp(12px, 2vmin, 17px); }
 /* compact showcase weather: 3-day mini row + hourly strip when tall enough */
 .wx-col { width: 100%; }
-.wx-mini { display: flex; gap: 10px; margin-top: 16px; }
-.wx-mini-day { flex: 1; text-align: center; padding: 10px 6px; border-radius: 14px; background: rgba(0,0,0,0.18); border: 1px solid var(--card-line); }
-.wx-mini-day .day-dow { font-size: 15px; }
-.wx-mini-day .day-ic { font-size: 30px; margin: 6px 0; }
-.wx-mini-day .day-hi { font-size: 20px; font-weight: 600; }
-.wx-mini-day .day-lo { font-size: 16px; color: var(--fg-dim); }
+.wx-mini { display: flex; gap: 10px; margin-top: 14px; }
+.wx-mini-day {
+  flex: 1; text-align: center; padding: 12px 6px; border-radius: 16px;
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
+}
+.wx-mini-day .day-dow { font-size: clamp(18px, 3.4vmin, 32px); }
+.wx-mini-day .day-ic { font-size: clamp(34px, 6vmin, 56px); margin: 8px 0; }
+.wx-mini-day .day-hi { font-size: clamp(24px, 4.6vmin, 46px); font-weight: 600; }
+.wx-mini-day .day-lo { font-size: clamp(20px, 4vmin, 40px); color: var(--fg-dim); }
+.wx-mini-day .day-range { margin: 9px 8px 0; }
 /* radar lives inside the weather sections, expandable */
 .radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
 .radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
@@ -488,14 +567,14 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .sp-news-back .nfb-src { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim); opacity: 0.8; }
 .sp-news-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .sp-news-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.10) 52%, rgba(0,0,0,0.02) 100%); }
-.sp-news-count { position: absolute; bottom: 84px; right: 14px; font-size: 15px; color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 5px 13px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.sp-news-body { position: relative; margin-top: auto; padding: 16px 18px; }
+.sp-news-count { position: absolute; bottom: clamp(120px, 22vmin, 250px); right: clamp(16px, 2.6vmin, 30px); font-size: clamp(18px, 3.5vmin, 34px); color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 6px 16px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-news-body { position: relative; margin-top: auto; padding: clamp(18px, 3vmin, 34px) clamp(20px, 3.4vmin, 40px); }
 .sp-news-title {
-  font-size: clamp(20px, 3.6vmin, 36px); font-weight: 600; color: #fff; line-height: 1.22;
+  font-size: clamp(40px, 9vmin, 96px); font-weight: 600; color: #fff; line-height: 1.18;
   text-shadow: 0 2px 14px rgba(0,0,0,0.55);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.sp-news-meta { font-size: 15px; color: rgba(255,255,255,0.85); margin-top: 6px; text-shadow: 0 1px 8px rgba(0,0,0,0.5); }
+.sp-news-meta { font-size: clamp(22px, 4.5vmin, 44px); color: rgba(255,255,255,0.85); margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5); }
 .sp-news-meta .news-src { color: var(--accent); }
 .sp-food { flex: 1; min-height: 0; display: flex; }
 .sp-food-card {
@@ -508,10 +587,11 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .sp-food-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.74), rgba(0,0,0,0.06) 55%); }
 /* sits over the card's bottom gradient, not the top scrim — a light day
    scrim would wash out white-on-dark text up there */
-.sp-food-count { position: absolute; bottom: 84px; right: 14px; font-size: 15px; color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 5px 13px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.sp-food-body { position: relative; margin-top: auto; padding: 16px 18px; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
-.sp-food-name { font-size: 26px; font-weight: 600; color: #fff; line-height: 1.25; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
-.sp-food-chip { font-size: 16px; color: rgba(255,255,255,0.85); margin-top: 4px; }
+.sp-food-count { position: absolute; bottom: clamp(130px, 24vmin, 270px); right: clamp(16px, 2.6vmin, 30px); font-size: clamp(18px, 3.5vmin, 34px); color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 6px 16px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.sp-food-body { position: relative; margin-top: auto; padding: clamp(18px, 3vmin, 34px) clamp(20px, 3.4vmin, 40px); display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.sp-food-body .btn { font-size: clamp(20px, 4vmin, 40px); padding: clamp(10px,1.8vmin,18px) clamp(16px,2.6vmin,28px); border-radius: 999px; }
+.sp-food-name { font-size: clamp(40px, 9vmin, 96px); font-weight: 600; color: #fff; line-height: 1.2; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
+.sp-food-chip { font-size: clamp(24px, 5vmin, 48px); color: rgba(255,255,255,0.85); margin-top: 8px; }
 .sp-food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 74px; }
 
 /* ================= battery chip ================= */
@@ -593,22 +673,22 @@ body.chrome-off #tabbar {
 }
 @media (max-width: 900px) {
   /* the hub overlay scales down as one piece — no separate stacked banner */
-  #view-showcase { --hub-top: clamp(110px, 19vmin, 190px); }
+  #view-showcase { --hub-top: clamp(220px, 40vmin, 400px); }
   .hub-clock { gap: 12px; left: 14px; }
   .sp-emblem { width: min(13vw, 92px); height: min(13vw, 92px); min-width: 56px; min-height: 56px; }
   .sp-time { font-size: clamp(104px, 28vw, 256px); }
-  .sp-date { font-size: clamp(15px, 2.4vw, 21px); }
-  .sp-food-name { font-size: clamp(18px, 5vw, 24px); }
-  .sp-food-chip { font-size: 14px; }
-  .sp-food-body { padding: 12px 14px; }
+  .sp-date { font-size: clamp(30px, 6vw, 60px); }
+  .sp-food-name { font-size: clamp(30px, 6.5vw, 64px); }
+  .sp-food-chip { font-size: clamp(18px, 4vw, 36px); }
+  .sp-food-body { padding: clamp(14px, 2.4vmin, 24px) clamp(16px, 2.8vmin, 28px); }
 }
 /* short landscape (netbook / split-screen tablet): keep the clock big but
    let the content keep a usable band */
 @media (max-height: 700px) {
-  #view-showcase { --hub-top: clamp(96px, 21vmin, 140px); }
+  #view-showcase { --hub-top: clamp(180px, 36vmin, 360px); }
   .sp-emblem { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
   .sp-time { font-size: clamp(96px, 28vmin, 208px); }
-  .sp-date { font-size: 15px; }
+  .sp-date { font-size: clamp(26px, 6vmin, 52px); }
 }
 
 /* ================= toast ================= */
@@ -1487,7 +1567,7 @@ var WeatherView = {
     return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
       "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
-      "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
+      "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset" +
       "&forecast_days=7&timezone=auto" +
       "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
   },
@@ -1624,20 +1704,51 @@ var WeatherView = {
     var rain = (d.hourly && d.hourly.precipitation_probability && start >= 0)
       ? d.hourly.precipitation_probability[start] : 0;
 
-    /* hero: giant temperature, pipe-separated meta rows, icon + label right */
+    /* week-wide min/max so each day's high/low band can be placed in context */
+    var dmaxA = (d.daily && d.daily.temperature_2m_max) || [];
+    var dminA = (d.daily && d.daily.temperature_2m_min) || [];
+    var wMin = null, wMax = null;
+    for (var q = 0; q < dmaxA.length; q++) {
+      if (wMax === null || dmaxA[q] > wMax) wMax = dmaxA[q];
+      if (wMin === null || dminA[q] < wMin) wMin = dminA[q];
+    }
+    var rangeSpan = (wMax - wMin) || 1;
+    function chip(label, val) {
+      return '<div class="wx-stat"><span class="s-label">' + label + '</span><span class="s-val">' + val + "</span></div>";
+    }
+    function band(k) {
+      var loP = (dminA[k] - wMin) / rangeSpan * 100;
+      var width = Math.max((dmaxA[k] - dminA[k]) / rangeSpan * 100, 5);
+      return '<div class="day-range"><span class="dr-fill" style="left:' + loP.toFixed(1) + "%;width:" + width.toFixed(1) + '%"></span></div>';
+    }
+    function hm(iso) {
+      var m = /T(\d{2}):(\d{2})/.exec(iso || "");
+      if (!m) return "";
+      var h = parseInt(m[1], 10);
+      if (!Time.is12()) return pad(h) + ":" + m[2];
+      return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
+    }
+
+    /* hero: glass slab, gradient temperature, glowing icon, stat chips.
+       The dedicated tab adds detail chips (UV + sunset) beyond the slide. */
+    var statsHTML =
+      chip("Feels like", Math.round(c.apparent_temperature) + "°") +
+      chip("High", hi === null ? "–" : hi + "°") +
+      chip("Low", lo === null ? "–" : lo + "°") +
+      chip("Rain", rain + "%") +
+      chip("Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
+      chip("Humid", Math.round(c.relative_humidity_2m) + "%");
+    if (!compact && d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined) {
+      statsHTML += chip("UV", Math.round(d.daily.uv_index_max[0]));
+      if (d.daily.sunset) statsHTML += chip("Sunset", hm(d.daily.sunset[0]));
+    }
     var heroHTML =
       '<div class="wx-top">' +
-        '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
-        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>" +
+        '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+        '<div class="wx-desc">' + w[0] + "</div></div>" +
+        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + "</div></div>" +
       "</div>" +
-      '<div class="wx-mrows">' +
-        '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
-          '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
-          '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
-        '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
-          '<span class="vsep"></span>Wind <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
-          '<span class="vsep"></span>Humidity <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
-      "</div>";
+      '<div class="wx-stats">' + statsHTML + "</div>";
     nowEl.innerHTML = heroHTML;
 
     /* compact mode (showcase slide): hero + 3-day mini row; the hourly strip
@@ -1654,6 +1765,7 @@ var WeatherView = {
               '<div class="day-ic">' + mw[1] + "</div>" +
               '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
               '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
+              band(k) +
             "</div>";
         }
       }
@@ -1675,12 +1787,16 @@ var WeatherView = {
       for (var k = 0; k < d.daily.time.length && k < 7; k++) {
         var dw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
         var dowLbl = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
+        var dpp = (d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[k] !== undefined)
+          ? d.daily.precipitation_probability_max[k] : null;
         dh +=
           '<div class="day-card' + (k === 0 ? " today" : "") + '">' +
             '<div class="day-dow">' + dowLbl + "</div>" +
             '<div class="day-ic">' + dw[1] + "</div>" +
             '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
             '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
+            band(k) +
+            '<div class="day-rain">' + (dpp !== null ? svgIcon("drop", "drop-ic") + dpp + "%" : "&nbsp;") + "</div>" +
           "</div>";
       }
       dailyEl.innerHTML = dh;

@@ -14,7 +14,7 @@
   TO ADD A NEW VIEW LATER:
     1. Add a <section class="view" id="view-xxx"> with its markup.
     2. Write a module object: var MyView = { init: function(){}, show: function(){}, hide: function(){} };
-    3. Add to the VIEWS array: { id:"xxx", icon:"🔔", label:"Alerts", mod: MyView }
+    3. Add to the VIEWS array: { id:"xxx", icon:svgIcon("bell"), label:"Alerts", mod: MyView }
        That's it — tabs, swipe navigation and routing pick it up.
 
   DATA SOURCES (all free, no API keys):
@@ -32,14 +32,15 @@
 :root {
   --sky-top: #0a1124;
   --sky-bot: #1e2745;
-  --fg: #d3d7e3;
-  --fg-dim: #9ba3b7;
+  --fg: #d6dae6;
+  --fg-dim: #adb5c8;
   --accent: #8fbcff;
   --card: rgba(19,24,39,0.78);
   --card-line: rgba(255,255,255,0.10);
   --star-op: 0;
   /* liquid glass (set adaptively by Sky.apply) */
   --glass-fill: rgba(14,18,28,0.42);
+  --ctl-fill: rgba(14,18,28,0.60);
   --glass-hi: rgba(255,255,255,0.26);
   --glass-lo: rgba(255,255,255,0.05);
   --glass-inset-top: rgba(255,255,255,0.20);
@@ -67,12 +68,13 @@ a { color: var(--accent); text-decoration: none; }
   z-index: 0; pointer-events: none;
   opacity: var(--star-op); transition: opacity 3s linear;
 }
+html.stars-off #stars { visibility: hidden; }
 
 /* ================= top bar ================= */
 #topbar {
   position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 12px; opacity: 0.75;
+  padding: 0 12px; opacity: 0.9;
 }
 #topbar:hover { opacity: 1; }
 #loc-btn {
@@ -110,10 +112,29 @@ a { color: var(--accent); text-decoration: none; }
 .error-card .err-title { font-size: 17px; color: var(--fg); margin-bottom: 6px; }
 .error-card .err-detail { font-size: 13px; margin-bottom: 14px; word-break: break-word; }
 
-/* ============ liquid glass — control layer only ============ */
-/* gradient-border trick: fill on padding-box, specular rim on border-box */
-.lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings, #bat-chip,
-.radar-hud-title, .radar-frame, .radar-note, #fs-sheet {
+/* ================= icons — inline SVG, no emoji ================= */
+/* .ic: stroke icons that inherit text color (buttons, tab bar, chips) */
+.ic { width: 1.15em; height: 1.15em; flex: 0 0 auto; }
+.btn { gap: 7px; }
+.tab-ic { display: flex; align-items: center; justify-content: center; }
+.tab-ic .ic { width: 24px; height: 24px; }
+#gear-btn .ic { width: 20px; height: 20px; }
+#loc-btn .ic { width: 16px; height: 16px; }
+#bat-chip .ic { width: 24px; height: 15px; }
+.radar-controls .btn .ic { width: 19px; height: 19px; }
+.radar-src .ic { width: 15px; height: 15px; }
+/* weather-condition icons: filled SVGs sized by the parent's font-size */
+.wx-icon svg, .hr-icon svg, .day-ic svg { width: 1em; height: 1em; display: block; margin: 0 auto; }
+.hr-icon svg, .day-ic svg { margin: 0 auto; }
+.drop-ic { width: 0.95em; height: 0.95em; color: var(--accent); }
+.food-fallback .ic, .sp-food-fallback .ic { width: 64px; height: 64px; color: var(--fg-dim); opacity: 0.8; }
+
+/* ============ liquid glass ============ */
+/* Large glass surfaces: fill + specular rim + real backdrop blur.
+   Kept to a handful of big panels — every backdrop-filter layer forces
+   the GPU to re-blur whatever is behind it, so small controls below
+   deliberately skip it (same rim & fill, slightly denser, much faster). */
+.lg, #tabbar {
   background:
     linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
@@ -124,8 +145,15 @@ a { color: var(--accent); text-decoration: none; }
               inset 0 1px 0 var(--glass-inset-top),
               inset 0 -1px 0 var(--glass-inset-bot);
 }
-/* true edge refraction where the browser can parse url() filters (Chromium) */
-.lg-refract { --lg-bf: blur(12px) saturate(160%) url(#lg-lens); }
+/* Small controls: gradient rim + denser fill, no backdrop blur */
+.btn, #loc-btn, #gear-btn, #bat-chip, .chip {
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.06) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.20),
+              inset 0 1px 0 var(--glass-inset-top);
+}
 /* diagonal sheen on large glass surfaces */
 .lg { position: relative; }
 .lg::before {
@@ -142,11 +170,11 @@ a { color: var(--accent); text-decoration: none; }
 }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
-  .lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
-  .radar-hud-title, .radar-frame, .radar-note, #fs-sheet {
+  .lg, #tabbar {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
+  .btn, #loc-btn, #gear-btn, #bat-chip, .chip { background: var(--card); }
 }
 
 /* ================= clock view ================= */
@@ -169,13 +197,13 @@ a { color: var(--accent); text-decoration: none; }
 .moon-wrap { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 
 .time {
-  font-size: 24vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
+  font-size: 24vmin; font-weight: 500; line-height: 1; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   display: flex; align-items: baseline; justify-content: center;
+  color: var(--fg); text-shadow: 0 2px 18px rgba(0,0,0,0.18);
 }
-.t-sec { font-size: 0.3em; font-weight: 300; color: var(--fg-dim); margin-left: 0.12em; }
-.t-mer { font-size: 0.26em; font-weight: 400; color: var(--accent); margin-left: 0.18em; }
-.date { font-size: 5vmin; font-weight: 300; opacity: 0.9; }
+.t-mer { font-size: 0.26em; font-weight: 600; color: var(--accent); margin-left: 0.18em; }
+.date { font-size: 5vmin; font-weight: 450; opacity: 1; color: var(--fg-dim); }
 
 
 /* ================= view header (mini clock) ================= */
@@ -188,7 +216,7 @@ a { color: var(--accent); text-decoration: none; }
 .wx-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .wx-hero-main { min-width: 0; }
 .wx-temp {
-  font-size: clamp(72px, 15vmin, 150px); font-weight: 200; line-height: 0.95;
+  font-size: clamp(72px, 15vmin, 150px); font-weight: 500; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
 }
 .wx-mrows { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -197,7 +225,7 @@ a { color: var(--accent); text-decoration: none; }
 .vsep { display: inline-block; width: 1px; height: 16px; background: var(--card-line); margin: 0 12px; }
 .wx-hero-side { text-align: center; padding-top: 6px; flex: 0 0 auto; }
 .wx-icon { font-size: 84px; line-height: 1; }
-.wx-desc { font-size: 22px; color: var(--fg-dim); margin-top: 8px; }
+.wx-desc { font-size: 22px; font-weight: 500; color: var(--fg-dim); margin-top: 8px; }
 .section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
 .hr-wrap { position: relative; }
 .scroll-x {
@@ -275,6 +303,9 @@ a { color: var(--accent); text-decoration: none; }
 .food-grid {
   flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* max-content rows: implicit auto rows under-size here and clip
+     cards with two-line names */
+  grid-auto-rows: max-content;
   gap: 12px; padding: 6px 2px; align-content: start;
 }
 .food-card { border-radius: 16px; overflow: hidden; background: var(--card); border: 1px solid var(--card-line); display: flex; flex-direction: column; }
@@ -282,9 +313,12 @@ a { color: var(--accent); text-decoration: none; }
 .food-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 52px; }
 .food-info { padding: 12px 14px 2px; }
-.food-name { font-size: 18px; font-weight: 600; line-height: 1.3; }
+.food-name {
+  font-size: 18px; font-weight: 600; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .food-chip { font-size: 14px; color: var(--fg-dim); margin-top: 3px; }
-.food-actions { display: flex; gap: 8px; padding: 10px 14px 14px; }
+.food-actions { display: flex; gap: 8px; padding: 10px 14px 14px; margin-top: auto; }
 .food-actions .btn { flex: 1; justify-content: center; }
 
 /* food action sheet — tapping a meal image opens the two options */
@@ -315,13 +349,13 @@ a { color: var(--accent); text-decoration: none; }
   padding: 14px 10px; position: relative; overflow: hidden;
 }
 .sp-emblem { position: relative; width: 16vmin; height: 16vmin; min-width: 88px; min-height: 88px; }
+.sp-clocktext { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .sp-time {
-  font-size: clamp(60px, 22vmin, 220px); font-weight: 250; line-height: 1;
+  font-size: clamp(60px, 22vmin, 220px); font-weight: 500; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+  color: var(--fg); text-shadow: 0 2px 18px rgba(0,0,0,0.18);
 }
-/* seconds stay legible but clearly subordinate to hours/minutes */
-.sp-time .t-sec { font-size: 0.26em; color: var(--fg-dim); opacity: 0.85; margin-left: 0.16em; }
-.sp-time .t-mer { font-size: 0.3em; }
+.sp-time .t-mer { font-size: 0.3em; font-weight: 600; }
 .sp-date { font-size: 17px; color: var(--fg-dim); }
 .split-right { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
 .sp-track {
@@ -428,6 +462,40 @@ a { color: var(--accent); text-decoration: none; }
 .set-btns .btn { flex: 1; justify-content: center; }
 .fineprint { font-size: 14px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.85; }
 
+/* ================= small screens ================= */
+/* Food grid becomes compact horizontal cards so the recipe name stays the
+   star instead of fighting the image and buttons for space. The split view
+   stacks a clock banner over the carousel — side-by-side panes squeeze the
+   big time until it overflows on narrow screens. */
+@media (max-width: 700px) {
+  .food-grid { grid-template-columns: 1fr; gap: 10px; }
+  .food-card { flex-direction: row; align-items: stretch; min-height: 96px; }
+  .food-imgwrap { height: auto; width: 112px; flex: 0 0 112px; }
+  .food-info {
+    flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+    padding: 10px 12px;
+  }
+  .food-name { font-size: 17px; }
+  .food-chip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the buttons are redundant here: tapping the card opens the same
+     recipe / search options as a bottom sheet */
+  .food-actions { display: none; }
+}
+@media (max-width: 900px) {
+  .split-wrap { flex-direction: column; gap: 10px; padding: 8px 10px 4px; }
+  .split-left {
+    flex: 0 0 auto; flex-direction: row; justify-content: flex-start;
+    gap: 14px; padding: 10px 16px; border-radius: 18px;
+  }
+  .sp-emblem { width: 54px; height: 54px; min-width: 54px; min-height: 54px; }
+  .sp-clocktext { align-items: flex-start; }
+  .sp-time { font-size: clamp(38px, 10vw, 58px); }
+  .sp-date { font-size: 15px; }
+  .sp-food-name { font-size: clamp(18px, 5vw, 24px); }
+  .sp-food-chip { font-size: 14px; }
+  .sp-food-body { padding: 12px 14px; }
+}
+
 /* ================= toast ================= */
 #toast {
   position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%) translateY(20px);
@@ -442,10 +510,10 @@ a { color: var(--accent); text-decoration: none; }
 <canvas id="stars"></canvas>
 
 <div id="topbar">
-  <button id="loc-btn">📍 <span id="loc-label">Set location</span></button>
+  <button id="loc-btn"><span data-ic="pin"></span> <span id="loc-label">Set location</span></button>
   <div class="top-right">
-    <button id="bat-chip" class="lg" hidden><span id="bat-ic">🔋</span><span id="bat-pct">--</span></button>
-    <button id="gear-btn" title="Settings">⚙</button>
+    <button id="bat-chip" hidden><span id="bat-ic"></span><span id="bat-pct">--</span></button>
+    <button id="gear-btn" title="Settings"><span data-ic="gear"></span></button>
   </div>
 </div>
 
@@ -473,15 +541,17 @@ a { color: var(--accent); text-decoration: none; }
             <canvas class="moon-emblem" id="sp-moon" width="200" height="200"></canvas>
           </div>
         </div>
-        <div class="sp-time" id="sp-time"></div>
-        <div class="sp-date" id="sp-date"></div>
+        <div class="sp-clocktext">
+          <div class="sp-time" id="sp-time"></div>
+          <div class="sp-date" id="sp-date"></div>
+        </div>
       </div>
       <div class="split-right" id="sp-right">
         <div class="sp-track" id="sp-track">
           <div class="sp-slide">
             <div class="sp-head">
               <div class="view-title">Weather</div>
-              <button class="btn mini" id="sp-radar-btn">📡 Radar</button>
+              <button class="btn mini" id="sp-radar-btn"><span data-ic="radar"></span> Radar</button>
             </div>
             <div class="wx-now card sp-wx-now" id="sp-wx-now"><div class="loading">Loading weather…</div></div>
             <div class="hr-wrap" id="sp-hourly"></div>
@@ -492,7 +562,7 @@ a { color: var(--accent); text-decoration: none; }
             <div class="sp-news" id="sp-news"><div class="loading">Loading stories…</div></div>
           </div>
           <div class="sp-slide">
-            <div class="sp-head"><div class="view-title">Tonight's on 🍽️</div></div>
+            <div class="sp-head"><div class="view-title">Tonight's Dinner</div></div>
             <div class="sp-food" id="sp-food"><div class="loading">Finding dinner ideas…</div></div>
           </div>
         </div>
@@ -505,11 +575,11 @@ a { color: var(--accent); text-decoration: none; }
   <section class="view" id="view-weather">
     <div class="view-head">
       <div class="view-title">Weather</div>
-      <button class="btn mini" id="wx-radar-btn">📡 Radar</button>
+      <button class="btn mini" id="wx-radar-btn"><span data-ic="radar"></span> Radar</button>
     </div>
     <div class="tzwarn card" id="wx-tzwarn" hidden>
       <div id="wx-tzwarn-text"></div>
-      <button class="btn mini" id="wx-tz-fix">📍 Use device location</button>
+      <button class="btn mini" id="wx-tz-fix"><span data-ic="pin"></span> Use device location</button>
     </div>
     <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
     <div class="section-title">Rest of today</div>
@@ -520,10 +590,10 @@ a { color: var(--accent); text-decoration: none; }
       <div id="radar-root">
         <div id="radar-map"></div>
         <div class="radar-hud-title" id="rd-title">Radar</div>
-        <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener">ℹ Radar source</a>
+        <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener"><span data-ic="info"></span> Radar source</a>
         <div class="radar-frame" id="rd-frame"></div>
         <div class="radar-controls">
-          <button class="btn" id="rd-play" title="Animate frames">▶</button>
+          <button class="btn" id="rd-play" title="Animate frames"><span data-ic="play"></span></button>
           <button class="btn" id="rd-out" title="Zoom out">−</button>
           <span id="rd-z">6</span>
           <button class="btn" id="rd-in" title="Zoom in">+</button>
@@ -538,7 +608,7 @@ a { color: var(--accent); text-decoration: none; }
   <section class="view" id="view-news">
     <div class="view-head">
       <div class="view-title">Hacker News</div>
-      <button class="btn mini" id="hn-refresh">↻ Refresh</button>
+      <button class="btn mini" id="hn-refresh"><span data-ic="refresh"></span> Refresh</button>
     </div>
     <div class="news-list" id="hn-list"><div class="loading">Loading stories…</div></div>
   </section>
@@ -546,19 +616,19 @@ a { color: var(--accent); text-decoration: none; }
   <!-- ============ VIEW: FOOD ============ -->
   <section class="view" id="view-food">
     <div class="view-head">
-      <div class="view-title">Tonight's on 🍽️</div>
-      <button class="btn mini" id="fd-shuffle">🎲 Shuffle</button>
+      <div class="view-title">Tonight's Dinner</div>
+      <button class="btn mini" id="fd-shuffle"><span data-ic="shuffle"></span> Shuffle</button>
     </div>
     <div class="food-grid" id="fd-grid"><div class="loading">Finding dinner ideas…</div></div>
   </section>
 
 </div>
 
-<div id="tabbar" class="lg-refract"></div>
+<div id="tabbar" class="lg"></div>
 
 <!-- ============ SETTINGS ============ -->
 <div id="modal-backdrop">
-  <div id="settings" class="lg lg-refract">
+  <div id="settings" class="lg">
     <h2>Settings</h2>
     <div class="set-row">
       <label>LOCATION NAME</label>
@@ -575,7 +645,7 @@ a { color: var(--accent); text-decoration: none; }
       </div>
     </div>
     <div class="set-row">
-      <button class="btn" id="set-gps" style="width:100%;justify-content:center">📍 Use my location</button>
+      <button class="btn" id="set-gps" style="width:100%;justify-content:center"><span data-ic="pin"></span> Use my location</button>
     </div>
     <div class="set-row">
       <label>TIME FORMAT</label>
@@ -631,25 +701,15 @@ a { color: var(--accent); text-decoration: none; }
 <div id="fs-backdrop"></div>
 <div id="fs-sheet" class="lg">
   <div id="fs-name"></div>
-  <a class="btn" id="fs-recipe" href="#" target="_blank" rel="noopener">📖 View recipe</a>
-  <a class="btn" id="fs-search" href="#" target="_blank" rel="noopener">🔍 Search for recipes</a>
+  <a class="btn" id="fs-recipe" href="#" target="_blank" rel="noopener"><span data-ic="book"></span> View recipe</a>
+  <a class="btn" id="fs-search" href="#" target="_blank" rel="noopener"><span data-ic="search"></span> Search for recipes</a>
   <button class="btn fs-cancel" id="fs-cancel">Cancel</button>
 </div>
-
-<!-- liquid-glass refraction: rounded height-field displacement map (Chromium only;
-     other browsers drop the url() filter and keep the blur fallback) -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-  <filter id="lg-lens" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-    <feImage result="map" preserveAspectRatio="none" x="0%" y="0%" width="100%" height="100%"
-      href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128'><defs><radialGradient id='g' cx='50%25' cy='50%25' r='75%25'><stop offset='50%25' stop-color='rgb(128,128,128)'/><stop offset='100%25' stop-color='rgb(176,176,128)'/></radialGradient></defs><rect width='128' height='128' fill='url(%23g)'/></svg>"></feImage>
-    <feDisplacementMap in="SourceGraphic" in2="map" scale="16" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
-  </filter>
-</svg>
 
 <script>(function () {
 "use strict";
 
-var BUILD = "v9";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v10";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -707,6 +767,85 @@ function toast(msg, ms) {
   t.classList.add("show");
   clearTimeout(t._h);
   t._h = setTimeout(function () { t.classList.remove("show"); }, ms || 3400);
+}
+
+/* ================================================================
+   ICONS — inline SVGs replace emoji everywhere: crisper at any
+   size, tinted to match the theme, and no platform emoji font.
+   Stroke icons inherit currentColor; weather scenes use a small
+   fixed palette that reads on both dark and light skies.
+   ================================================================ */
+var IC = {
+  clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/>',
+  home:    '<path d="M3.6 10.6 12 3.8l8.4 6.8"/><path d="M5.6 9.4V20.2h12.8V9.4"/><path d="M10 20.2v-5.4h4v5.4"/>',
+  weather: '<circle cx="8" cy="6.8" r="2.9"/><path d="M18 11.2h-1.26A8 8 0 1 0 9 21.2h9a5 5 0 0 0 0-10z"/>',
+  news:    '<rect x="4" y="3.6" width="16" height="16.8" rx="2.2"/><path d="M8 8.4h8M8 12h8M8 15.6h4.6"/>',
+  food:    '<path d="M5.6 3.4v4.2a2.4 2.4 0 0 0 4.8 0V3.4"/><path d="M8 3.4v4.2"/><path d="M8 10v10.6"/><path d="M16.9 3c2.1 1.9 3.2 4.3 3.2 7 0 2.2-1.2 3.9-3.2 4.6v6"/>',
+  pin:     '<path d="M20 10.4c0 5.8-8 11.6-8 11.6s-8-5.8-8-11.6a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10.2" r="2.9"/>',
+  gear:    '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  radar:   '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.2"/><path d="m12 12 5.9-5.9"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+  shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+  search:  '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  book:    '<path d="M2.5 4.6h6a3.5 3.5 0 0 1 3.5 3.5v11.3a2.8 2.8 0 0 0-2.8-2.8H2.5Z"/><path d="M21.5 4.6h-6a3.5 3.5 0 0 0-3.5 3.5v11.3a2.8 2.8 0 0 1 2.8-2.8h6.7Z"/>',
+  ext:     '<path d="M7.5 16.5 16.5 7.5"/><path d="M9.5 7.5h7v7"/>',
+  x:       '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
+  info:    '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.2v5.2"/><circle cx="12" cy="7.9" r="1.1" fill="currentColor" stroke="none"/>',
+  drop:    '<path d="m12 2.7 5.66 5.66a8 8 0 1 1-11.32 0Z"/>',
+  play:    '<path d="M7.6 4.9v14.2L19.3 12Z" fill="currentColor" stroke="none"/>',
+  pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>'
+};
+function svgIcon(name, cls) {
+  return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (IC[name] || "") + "</svg>";
+}
+
+/* --- weather condition scenes (64×64, built from small parts) --- */
+var WX_CLOUD = '<g fill="#ccd6e8"><circle cx="8" cy="14" r="4.6"/><circle cx="13.4" cy="10.9" r="5.6"/><circle cx="17.6" cy="14.7" r="3.9"/><rect x="3.4" y="13.9" width="18.1" height="4.7" rx="2.35"/></g>';
+var WX_CLOUD_D = '<g fill="#9daac4"><circle cx="8" cy="14" r="4.6"/><circle cx="13.4" cy="10.9" r="5.6"/><circle cx="17.6" cy="14.7" r="3.9"/><rect x="3.4" y="13.9" width="18.1" height="4.7" rx="2.35"/></g>';
+var WX_SUN = '<circle cx="12" cy="12" r="4.7" fill="#ffc24d"/><g stroke="#ffc24d" stroke-width="2.9" stroke-linecap="round"><path d="M12 2.9v2.3M12 18.8v2.3M2.9 12h2.3M18.8 12h2.3M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></g>';
+var WX_MOON = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="#e9edf8"/>';
+var WX_RAIN = '<g stroke="#7fb0ff" stroke-width="2.3" stroke-linecap="round"><path d="M8.4 19.9 7 22.8M12.9 19.9l-1.4 3M17.4 19.9l-1.4 3"/></g>';
+var WX_RAIN2 = '<g stroke="#7fb0ff" stroke-width="2.3" stroke-linecap="round"><path d="M10.3 19.9 9 22.7M15.5 19.9l-1.3 2.8"/></g>';
+var WX_RAIN4 = '<g stroke="#7fb0ff" stroke-width="2.6" stroke-linecap="round"><path d="M6.8 19.7 5.2 23M10.6 19.7 9 23M14.4 19.7l-1.6 3.3M18.2 19.7l-1.6 3.3"/></g>';
+var WX_DRIZZLE = '<g fill="#7fb0ff"><circle cx="8.6" cy="21" r="1.45"/><circle cx="12.9" cy="21" r="1.45"/><circle cx="17.2" cy="21" r="1.45"/></g>';
+var WX_SNOW = '<g stroke="#dfe9ff" stroke-width="1.9" stroke-linecap="round"><path d="M7.2 19.9v3.4M5.65 20.8l3.1 1.7M8.75 20.8l-3.1 1.7"/><path d="M12.9 19.9v3.4M11.35 20.8l3.1 1.7M14.45 20.8l-3.1 1.7"/><path d="M18.6 19.9v3.4M17.05 20.8l3.1 1.7M20.15 20.8l-3.1 1.7"/></g>';
+var WX_FOG = '<g stroke="#b6c1d4" stroke-width="2.3" stroke-linecap="round"><path d="M5.6 20.7h12.8M8.6 23.1h8.4"/></g>';
+var WX_BOLT = '<path d="M13.4 2.6 5.4 13.6h5L9.6 21.4l8.4-11h-5l1.4-7.8Z" fill="#ffd166"/>';
+var WX_FREEZE = '<g stroke="#7fb0ff" stroke-width="2.2" stroke-linecap="round"><path d="M8.8 19.9 7.6 22.6M13.2 19.9l-1.2 2.7"/></g><g stroke="#dfe9ff" stroke-width="1.8" stroke-linecap="round"><path d="M18.2 20.2v3M16.9 20.95l2.6 1.5M19.5 20.95l-2.6 1.5"/></g>';
+var WX_HAIL = '<g fill="#dfe9ff"><circle cx="7.2" cy="21.2" r="1.5"/><circle cx="18.6" cy="21.2" r="1.5"/></g>';
+
+/* place a 24-unit design space centred on (cx,cy), scaled by s */
+function wxG(cx, cy, s, inner) {
+  return '<g transform="translate(' + (cx - 12 * s).toFixed(1) + "," + (cy - 12 * s).toFixed(1) + ") scale(" + s + ')">' + inner + "</g>";
+}
+function wmoIcon(code, isDay) {
+  var cel = isDay ? WX_SUN : WX_MOON;
+  var body;
+  switch (code) {
+    case 0:  body = wxG(32, 32, 2.05, cel); break;
+    case 1:  body = wxG(23, 21, 1.4, cel) + wxG(39, 40, 1.45, WX_CLOUD); break;
+    case 2:  body = wxG(21, 19, 1.55, cel) + wxG(38, 38, 1.8, WX_CLOUD); break;
+    case 3:  body = wxG(23, 23, 1.45, WX_CLOUD_D) + wxG(39, 39, 1.7, WX_CLOUD); break;
+    case 45: case 48:
+      body = wxG(32, 27, 1.75, WX_CLOUD + WX_FOG); break;
+    case 51: case 53: case 55:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_DRIZZLE); break;
+    case 56: case 57: case 66: case 67:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_FREEZE); break;
+    case 61: body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN2); break;
+    case 63: case 80: case 81:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN); break;
+    case 65: case 82:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN4); break;
+    case 71: case 73: case 75: case 77: case 85: case 86:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_SNOW); break;
+    case 95: body = wxG(32, 24, 1.7, WX_CLOUD) + wxG(33, 43, 1.3, WX_BOLT); break;
+    case 96: case 99:
+      body = wxG(32, 24, 1.7, WX_CLOUD) + wxG(33, 42, 1.25, WX_BOLT) + wxG(32, 30, 1.7, WX_HAIL); break;
+    default: body = wxG(32, 32, 1.9, WX_CLOUD);
+  }
+  return '<svg class="wxsvg" viewBox="0 0 64 64" aria-hidden="true">' + body + "</svg>";
 }
 
 /* ================================================================
@@ -906,15 +1045,15 @@ var Astro = {
    sun's altitude (day -> golden hour -> twilight -> night)
    ================================================================ */
 var SKY_STOPS = [
-  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#8b92a6", acc: "#7fb0ff", card: "#0d111b", cardA: 0.55, line: "#ffffff", lineA: 0.07 },
-  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#949cae", acc: "#86b4ff", card: "#0f131e", cardA: 0.55, line: "#ffffff", lineA: 0.08 },
-  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#9ba3b7", acc: "#8fbcff", card: "#131827", cardA: 0.52, line: "#ffffff", lineA: 0.09 },
-  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#a89ba6", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.50, line: "#ffffff", lineA: 0.10 },
-  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#c4ab97", acc: "#ffb377", card: "#262232", cardA: 0.48, line: "#ffffff", lineA: 0.12 },
-  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#d2b99f", acc: "#ffcb85", card: "#322f3e", cardA: 0.46, line: "#ffffff", lineA: 0.14 },
-  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#3a4a5c", acc: "#2c6cb0", card: "#ffffff", cardA: 0.50, line: "#14283c", lineA: 0.12 },
-  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.55, line: "#14283c", lineA: 0.12 },
-  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 }
+  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c9cdd9", dim: "#9aa1b5", acc: "#7fb0ff", card: "#0d111b", cardA: 0.63, line: "#ffffff", lineA: 0.08 },
+  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#cfd3df", dim: "#a3aabc", acc: "#86b4ff", card: "#0f131e", cardA: 0.63, line: "#ffffff", lineA: 0.09 },
+  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d6dae6", dim: "#adb5c8", acc: "#8fbcff", card: "#131827", cardA: 0.60, line: "#ffffff", lineA: 0.10 },
+  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e5dcdc", dim: "#b7aab5", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.58, line: "#ffffff", lineA: 0.11 },
+  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f6eadc", dim: "#d0b9a5", acc: "#ffb377", card: "#262232", cardA: 0.56, line: "#ffffff", lineA: 0.13 },
+  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#dcc5ac", acc: "#ffcb85", card: "#322f3e", cardA: 0.54, line: "#ffffff", lineA: 0.15 },
+  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#3a4a5c", acc: "#2c6cb0", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.63, line: "#14283c", lineA: 0.12 },
+  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.66, line: "#14283c", lineA: 0.12 }
 ];
 
 var Sky = {
@@ -973,7 +1112,11 @@ var Sky = {
     rs.setProperty("--accent", p.acc);
     rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
     rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
-    rs.setProperty("--star-op", clamp((-alt - 3) / 11, 0, 1).toFixed(2));
+    var starOp = clamp((-alt - 3) / 11, 0, 1);
+    rs.setProperty("--star-op", starOp.toFixed(2));
+    /* a fully transparent full-screen canvas still costs a composited
+       layer — drop it entirely while the sky is bright */
+    document.documentElement.classList.toggle("stars-off", starOp <= 0.01);
 
     /* liquid-glass variables: adaptive fill / rim / shadow (dark glass <-> light glass) */
     var d = clamp((alt + 12) / 24, 0, 1);   // 0 = night glass, 1 = day glass
@@ -985,6 +1128,7 @@ var Sky = {
     var fa = lerp(0.42, 0.30, d) + tint * 0.22;
     if (tint) { fr = mix(fr, acc[0], 0.14); fg = mix(fg, acc[1], 0.14); fb = mix(fb, acc[2], 0.14); }
     rs.setProperty("--glass-fill", rgba(fr, fg, fb, fa.toFixed(2)));
+    rs.setProperty("--ctl-fill", rgba(fr, fg, fb, Math.min(0.74, fa + 0.18).toFixed(2)));
     rs.setProperty("--glass-hi", rgba(255, 255, 255, lerp(0.26, 0.72, d).toFixed(2)));
     rs.setProperty("--glass-lo", rgba(255, 255, 255, lerp(0.05, 0.22, d).toFixed(2)));
     rs.setProperty("--glass-inset-top", rgba(255, 255, 255, lerp(0.20, 0.55, d).toFixed(2)));
@@ -1041,12 +1185,12 @@ var Time = {
     } catch (e) { return true; }
   },
   fmt: function (d) {
-    var h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+    var h = d.getHours(), m = d.getMinutes();
     if (this.is12()) {
       var h12 = h % 12; if (h12 === 0) h12 = 12;
-      return { main: h12 + ":" + pad(m), sec: pad(s), mer: (h < 12 ? "AM" : "PM") };
+      return { main: h12 + ":" + pad(m), mer: (h < 12 ? "AM" : "PM") };
     }
-    return { main: pad(h) + ":" + pad(m), sec: pad(s), mer: "" };
+    return { main: pad(h) + ":" + pad(m), mer: "" };
   },
   short: function (d) {
     var f = this.fmt(d);
@@ -1082,9 +1226,8 @@ var ClockView = {
     var now = new Date();
     var f = Time.fmt(now);
     this.els.time.innerHTML =
-      '<span class="t-main">' + f.main + '</span>' +
-      '<span class="t-sec">' + f.sec + '</span>' +
-      (f.mer ? '<span class="t-mer">' + f.mer + '</span>' : '');
+      '<span class="t-main">' + f.main + "</span>" +
+      (f.mer ? '<span class="t-mer">' + f.mer + "</span>" : "");
     this.els.date.textContent = Time.dateLong(now);
     document.title = f.main + (f.mer ? " " + f.mer : "") + " — Dashboard";
   },
@@ -1119,39 +1262,21 @@ var ClockView = {
    Current conditions + hourly strip for the rest of the day
    ================================================================ */
 var WMO = {
-  0:  ["Clear", "☀️", "🌙"],
-  1:  ["Mostly clear", "🌤️", "🌙"],
-  2:  ["Partly cloudy", "⛅", "☁️"],
-  3:  ["Overcast", "☁️", "☁️"],
-  45: ["Fog", "🌫️", "🌫️"],
-  48: ["Rime fog", "🌫️", "🌫️"],
-  51: ["Light drizzle", "🌦️", "🌧️"],
-  53: ["Drizzle", "🌦️", "🌧️"],
-  55: ["Heavy drizzle", "🌧️", "🌧️"],
-  56: ["Freezing drizzle", "🌧️", "🌧️"],
-  57: ["Freezing drizzle", "🌧️", "🌧️"],
-  61: ["Light rain", "🌦️", "🌧️"],
-  63: ["Rain", "🌧️", "🌧️"],
-  65: ["Heavy rain", "🌧️", "🌧️"],
-  66: ["Freezing rain", "🌧️", "🌧️"],
-  67: ["Freezing rain", "🌧️", "🌧️"],
-  71: ["Light snow", "🌨️", "🌨️"],
-  73: ["Snow", "🌨️", "🌨️"],
-  75: ["Heavy snow", "❄️", "❄️"],
-  77: ["Snow grains", "🌨️", "🌨️"],
-  80: ["Rain showers", "🌦️", "🌧️"],
-  81: ["Rain showers", "🌧️", "🌧️"],
-  82: ["Violent showers", "⛈️", "⛈️"],
-  85: ["Snow showers", "🌨️", "🌨️"],
-  86: ["Snow showers", "🌨️", "🌨️"],
-  95: ["Thunderstorm", "⛈️", "⛈️"],
-  96: ["Storm with hail", "⛈️", "⛈️"],
-  99: ["Storm with hail", "⛈️", "⛈️"]
+  0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+  45: "Fog", 48: "Rime fog",
+  51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+  56: "Freezing drizzle", 57: "Freezing drizzle",
+  61: "Light rain", 63: "Rain", 65: "Heavy rain",
+  66: "Freezing rain", 67: "Freezing rain",
+  71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+  80: "Rain showers", 81: "Rain showers", 82: "Violent showers",
+  85: "Snow showers", 86: "Snow showers",
+  95: "Thunderstorm", 96: "Storm with hail", 99: "Storm with hail"
 };
 function wmo(code, isDay) {
-  var w = WMO[code];
-  if (!w) return ["Unknown", "❓", "❓"];
-  return [w[0], isDay ? w[1] : w[2], w[0]];
+  var label = WMO[code];
+  if (!label) return ["Unknown", wmoIcon(null, isDay), "Unknown"];
+  return [label, wmoIcon(code, isDay), label];
 }
 
 var WeatherView = {
@@ -1161,7 +1286,7 @@ var WeatherView = {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
     $("#wx-tz-fix").onclick = function () {
-      if (!navigator.geolocation) { toast("Geolocation unavailable — set it in ⚙"); return; }
+      if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
       toast("Finding your location…", 8000);
       navigator.geolocation.getCurrentPosition(function (pos) {
         Store.settings.lat = Math.round(pos.coords.latitude * 10000) / 10000;
@@ -1172,13 +1297,13 @@ var WeatherView = {
         self.data = null; self.lastFetch = 0;
         self.refresh(true);
         ClockView.updateSkyDependents(true);
-      }, function () { toast("Couldn't get a fix — set it in ⚙"); }, { timeout: 10000, maximumAge: 300000 });
+      }, function () { toast("Couldn't get a fix — set it in Settings"); }, { timeout: 10000, maximumAge: 300000 });
     };
     $("#wx-radar-btn").onclick = function () {
       var slot = $("#wx-radar-slot");
       var open = !slot.classList.contains("open");
       slot.classList.toggle("open", open);
-      this.textContent = open ? "✕ Close" : "📡 Radar";
+      this.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
       if (open) {
         placeRadar("wx");
         self.refresh(false);
@@ -1221,8 +1346,8 @@ var WeatherView = {
     if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
     this.updateWarn();
     if (Store.settings.lat === null) {
-      this.els.now.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
-        '<div class="err-detail">Tap ⚙ in the top bar to set your location for weather.</div></div>';
+      this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
+        '<div class="err-detail">Set your location in Settings to see the weather.</div></div>';
       this.els.hourly.innerHTML = "";
       this.els.meta.textContent = "";
       return;
@@ -1269,7 +1394,7 @@ var WeatherView = {
             self.updateWarn();
             if (self.onData) self.onData();
           } else {
-            self.els.now.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Weather unavailable</div>' +
+            self.els.now.innerHTML = '<div class="error-card"><div class="err-title">Weather unavailable</div>' +
               '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
               '<button class="btn retry-btn">Try again</button></div>';
             var rb = self.els.now.querySelector(".retry-btn");
@@ -1316,8 +1441,8 @@ var WeatherView = {
           '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
           '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
         '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
-          '<span class="vsep"></span>💨 <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
-          '<span class="vsep"></span>💧 <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
+          '<span class="vsep"></span>Wind <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
+          '<span class="vsep"></span>Humidity <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
       "</div>";
     nowEl.innerHTML = heroHTML;
 
@@ -1386,7 +1511,7 @@ var WeatherView = {
           '<div class="hr-time">' + entries[e].label + "</div>" +
           '<div class="hr-icon">' + entries[e].icon + "</div>" +
           '<div class="hr-temp">' + entries[e].t + "°</div>" +
-          '<div class="hr-precip">' + (entries[e].pp > 0 ? "💧" + entries[e].pp + "%" : "&nbsp;") + "</div>" +
+          '<div class="hr-precip">' + (entries[e].pp > 0 ? svgIcon("drop", "drop-ic") + entries[e].pp + "%" : "&nbsp;") + "</div>" +
         "</div>";
     }
     if (entries.length > 1) {
@@ -1444,7 +1569,7 @@ var WeatherView = {
 };/* ================================================================
    VIEW: RADAR  (RainViewer public API — no key needed)
    Dependency-free slippy-map renderer: drag to pan, buttons/wheel
-   to zoom, double-tap to zoom in, ▶ animates the radar frames.
+   to zoom, double-tap to zoom in, the play button animates frames.
    ================================================================ */
 var RadarView = {
   els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
@@ -1472,7 +1597,7 @@ var RadarView = {
     if (Store.settings.lat === null) {
       this.els.map.innerHTML = "";
       this.els.frame.textContent = "";
-      this.els.note.textContent = "Set your location in ⚙ settings to see radar.";
+      this.els.note.textContent = "Set your location in Settings to see radar.";
       return;
     }
     this.lat = Store.settings.lat;
@@ -1689,7 +1814,7 @@ var RadarView = {
   startPlay: function () {
     if (this.frames.length < 2) return;
     this.playing = true;
-    this.els.play.textContent = "⏸";
+    this.els.play.innerHTML = svgIcon("pause");
     var self = this;
     this.timer = setInterval(function () {
       self.idx = (self.idx + 1) % self.frames.length;
@@ -1698,7 +1823,7 @@ var RadarView = {
   },
   stopPlay: function () {
     this.playing = false;
-    if (this.els.play) this.els.play.textContent = "▶";
+    if (this.els.play) this.els.play.innerHTML = svgIcon("play");
     clearInterval(this.timer);
   },
   setFrame: function (i) {
@@ -1907,7 +2032,7 @@ var NewsView = {
       if (self.onData) self.onData();
     }).catch(function (e) {
       if (!self.items) {
-        self.els.list.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Couldn\'t load the news feeds</div>' +
+        self.els.list.innerHTML = '<div class="error-card"><div class="err-title">Couldn\'t load the news feeds</div>' +
           '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
           '<button class="btn retry-btn">Try again</button></div>';
         var rb = self.els.list.querySelector(".retry-btn");
@@ -1953,13 +2078,13 @@ var NewsView = {
 
 /* ================================================================
    VIEW: FOOD  (TheMealDB random-meal API — free key "1")
-   Photo cards with recipe links; 🎲 shuffles; Google-search button
-   on every card. Hardcoded emoji fallback if the API is unreachable.
+   Photo cards with recipe links; the Shuffle button re-rolls; a
+   search button on every card. Hardcoded suggestions if the API is
+   unreachable.
    ================================================================ */
 var FALLBACK_FOODS = [
-  ["Pizza", "🍕"], ["Sushi", "🍣"], ["Tacos", "🌮"], ["Ramen", "🍜"],
-  ["Burger", "🍔"], ["Paella", "🥘"], ["Salad", "🥗"], ["Pasta", "🍝"],
-  ["Curry", "🍛"], ["Dumplings", "🥟"], ["Steak", "🥩"], ["Cake", "🍰"]
+  "Pizza", "Sushi", "Tacos", "Ramen", "Burger", "Paella",
+  "Salad", "Pasta", "Curry", "Dumplings", "Steak", "Cake"
 ];
 
 /* ================================================================
@@ -2059,16 +2184,16 @@ var FoodView = {
       html +=
         '<div class="food-card" data-i="' + i + '">' +
           '<div class="food-imgwrap">' +
-            '<img class="food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
-            '<div class="food-fallback">🍽️</div>' +
+            '<img class="food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '" loading="lazy">' +
+            '<div class="food-fallback">' + svgIcon("food") + "</div>" +
           "</div>" +
           '<div class="food-info">' +
             '<div class="food-name">' + esc(m.strMeal) + "</div>" +
             '<div class="food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
           "</div>" +
           '<div class="food-actions">' +
-            '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ↗</a>' +
-            '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">🔍</a>' +
+            '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ' + svgIcon("ext") + "</a>" +
+            '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">' + svgIcon("search") + "</a>" +
           "</div>" +
         "</div>";
     }
@@ -2085,14 +2210,14 @@ var FoodView = {
   renderFallback: function () {
     var html = "";
     for (var i = 0; i < FALLBACK_FOODS.length; i++) {
-      var name = FALLBACK_FOODS[i][0], emoji = FALLBACK_FOODS[i][1];
+      var name = FALLBACK_FOODS[i];
       var search = "https://www.google.com/search?q=" + encodeURIComponent(name + " recipe");
       html +=
         '<div class="food-card">' +
-          '<div class="food-imgwrap"><div class="food-fallback" style="display:flex">' + emoji + "</div></div>" +
+          '<div class="food-imgwrap"><div class="food-fallback" style="display:flex">' + svgIcon("food") + "</div></div>" +
           '<div class="food-info"><div class="food-name">' + name + "</div>" +
           '<div class="food-chip">offline suggestion</div></div>' +
-          '<div class="food-actions"><a class="btn mini" href="' + search + '" target="_blank" rel="noopener">Find recipe 🔍</a></div>' +
+          '<div class="food-actions"><a class="btn mini" href="' + search + '" target="_blank" rel="noopener">Find recipe ' + svgIcon("ext") + "</a></div>" +
         "</div>";
     }
     this.els.grid.innerHTML = html;
@@ -2165,6 +2290,7 @@ var SplitView = {
   show: function () {
     this.renderClock(true);
     this.renderSlide();
+    this.markDots();
     this.startTimers();
   },
 
@@ -2177,8 +2303,7 @@ var SplitView = {
   go: function (i) {
     this.idx = ((i % 3) + 3) % 3;
     this.els.track.style.transform = "translateX(" + (-this.idx * 100) + "%)";
-    var dots = this.els.dots.children;
-    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle("on", k === this.idx);
+    this.markDots();
     this.renderSlide();
     if (this.idx === 0 && this.els.radarSlot.classList.contains("open")) {
       placeRadar("sp");
@@ -2186,6 +2311,11 @@ var SplitView = {
     } else {
       placeRadar("wx");
     }
+  },
+
+  markDots: function () {
+    var dots = this.els.dots.children;
+    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle("on", k === this.idx);
   },
 
   renderSlide: function () {
@@ -2199,9 +2329,8 @@ var SplitView = {
     var now = new Date();
     var f = Time.fmt(now);
     this.els.time.innerHTML =
-      '<span class="t-main">' + f.main + '</span>' +
-      '<span class="t-sec">' + f.sec + '</span>' +
-      (f.mer ? '<span class="t-mer">' + f.mer + '</span>' : '');
+      '<span class="t-main">' + f.main + "</span>" +
+      (f.mer ? '<span class="t-mer">' + f.mer + "</span>" : "");
     this.els.date.textContent = Time.dateLong(now);
     var alt = Sky.currentAlt(now);
     var sunOp = clamp((alt + 6) / 8, 0, 1);
@@ -2209,7 +2338,11 @@ var SplitView = {
     this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
     var mp = Astro.moonPhase(now);
     if (1 - sunOp > 0.03 || force) {
-      var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.13);
+      /* keep the moon inside its emblem box on every layout (the stacked
+         small-screen banner has a much smaller emblem than vmin implies) */
+      var box = this.els.moonwrap.parentNode;
+      var size = Math.round(clamp((box.clientWidth || 96) * 1.25, 48,
+        Math.min(window.innerWidth, window.innerHeight) * 0.13));
       Astro.drawMoon(this.els.moon, mp.phase, {
         size: size,
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
@@ -2219,8 +2352,8 @@ var SplitView = {
 
   renderWeather: function () {
     if (Store.settings.lat === null) {
-      this.els.wxNow.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
-        '<div class="err-detail">Tap ⚙ to set your location.</div></div>';
+      this.els.wxNow.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
+        '<div class="err-detail">Set your location in Settings.</div></div>';
       this.els.wxHourly.innerHTML = "";
       return;
     }
@@ -2248,7 +2381,7 @@ var SplitView = {
     this.els.food.innerHTML =
       '<div class="sp-food-card">' +
         '<img class="sp-food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
-        '<div class="sp-food-fallback">🍽️</div>' +
+        '<div class="sp-food-fallback">' + svgIcon("food") + "</div>" +
         '<div class="sp-food-grad"></div>' +
         '<div class="sp-food-count">' + (i + 1) + " / " + meals.length + "</div>" +
         '<div class="sp-food-body">' +
@@ -2256,8 +2389,8 @@ var SplitView = {
             '<div class="sp-food-name">' + esc(m.strMeal) + "</div>" +
             '<div class="sp-food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
           "</div>" +
-          '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ↗</a>' +
-          '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">🔍</a>' +
+          '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ' + svgIcon("ext") + "</a>" +
+          '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">' + svgIcon("search") + "</a>" +
         "</div>" +
       "</div>";
     var img = this.els.food.querySelector(".sp-food-img");
@@ -2271,7 +2404,7 @@ var SplitView = {
   toggleRadar: function () {
     var open = !this.els.radarSlot.classList.contains("open");
     this.els.radarSlot.classList.toggle("open", open);
-    this.els.radarBtn.textContent = open ? "✕ Close" : "📡 Radar";
+    this.els.radarBtn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
     if (open) {
       placeRadar("sp");
       RadarView.show();
@@ -2311,10 +2444,21 @@ var Battery = {
     var chip = $("#bat-chip");
     if (!navigator.getBattery) { chip.hidden = true; return; }
     navigator.getBattery().then(function (b) {
+      /* horizontal battery: outline + fill bar sized by level;
+         green while charging, red when low */
+      function icon(pct, charging) {
+        var w = Math.max(1.6, 15.8 * pct / 100);
+        var fill = charging ? "#8fe0ae" : (pct <= 20 ? "#ff9d8a" : "currentColor");
+        return '<svg class="ic" viewBox="0 0 26 14" fill="none" aria-hidden="true">' +
+          '<rect x="1" y="1.6" width="20.5" height="10.8" rx="3" stroke="currentColor" stroke-width="1.7"/>' +
+          '<path d="M23.6 5.4v3.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>' +
+          '<rect x="3.4" y="4" width="' + w.toFixed(1) + '" height="6" rx="1.6" fill="' + fill + '"/>' +
+          "</svg>";
+      }
       function upd() {
         var pct = Math.round(b.level * 100);
         $("#bat-pct").textContent = pct + "%";
-        $("#bat-ic").textContent = b.charging ? "⚡" : "🔋";
+        $("#bat-ic").innerHTML = icon(pct, b.charging);
         chip.hidden = false;
         chip.classList.toggle("low", !b.charging && b.level <= 0.2);
       }
@@ -2331,11 +2475,11 @@ var Battery = {
 /* Each view module must implement init() and show(); hide() optional.
    The registry stores the module object so `this` stays bound correctly. */
 var VIEWS = [
-  { id: "clock",   icon: "🕐", label: "Clock",   mod: ClockView },
-  { id: "split",   icon: "🏠", label: "Split",   mod: SplitView },
-  { id: "weather", icon: "⛅", label: "Weather", mod: WeatherView },
-  { id: "news",    icon: "📰", label: "News",    mod: NewsView },
-  { id: "food",    icon: "🍽️", label: "Food",   mod: FoodView }
+  { id: "clock",   icon: svgIcon("clock"),   label: "Clock",   mod: ClockView },
+  { id: "split",   icon: svgIcon("home"),    label: "Split",   mod: SplitView },
+  { id: "weather", icon: svgIcon("weather"), label: "Weather", mod: WeatherView },
+  { id: "news",    icon: svgIcon("news"),    label: "News",    mod: NewsView },
+  { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
 ];
 
 var App = {
@@ -2458,6 +2602,8 @@ var App = {
       if (document.visibilityState === "visible") {
         self.requestWake();
         self.resurface();
+        clockTick();
+        scheduleNextMinute();
       }
     });
   },
@@ -2612,7 +2758,7 @@ function ensureLocation() {
   if (Store.settings.lat !== null) return;
   /* one quiet geolocation attempt so first run works out of the box */
   if (!navigator.geolocation) {
-    toast("Tap ⚙ to set your location for sun & weather");
+    toast("Set your location in Settings for sun & weather");
     return;
   }
   navigator.geolocation.getCurrentPosition(
@@ -2624,32 +2770,48 @@ function ensureLocation() {
       App.updateLocLabel();
       ClockView.updateSkyDependents(true);
       WeatherView.refresh(true);
-      toast("Using your device location 📍");
+      toast("Using your device location");
     },
     function () {
-      toast("Tap ⚙ to set your location for sun & weather", 5000);
+      toast("Set your location in Settings for sun & weather", 5000);
     },
     { timeout: 8000, maximumAge: 600000 }
   );
 }
 
-function tickSecond() {
-  ClockView.tick();
-  if (App.current === "split") SplitView.renderClock(false);
+/* The clock only changes when the minute changes, so instead of a 1 Hz
+   timer rewriting the DOM (and the tab title) every second, a single
+   timeout is aligned to each minute boundary. Nothing animates in JS —
+   the only CSS animations left are the compositor-friendly sun pulse
+   and view transitions. */
+var minuteTimer = null;
+
+function clockTick() {
+  try { ClockView.tick(); } catch (e) {}
+  try { if (App.current === "split") SplitView.renderClock(false); } catch (e) {}
 }
 
-function tickMinute() {
+function minuteTick() {
+  clockTick();
   /* every step isolated: one failing view must not freeze the theme */
   try { ClockView.updateSkyDependents(false); } catch (e) {}
-  try { if (App.current === "split") SplitView.renderClock(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
   try { NewsView.refresh(false); } catch (e) {}
   try { FoodView.refresh(false); } catch (e) {}
+  scheduleNextMinute();
+}
+
+function scheduleNextMinute() {
+  clearTimeout(minuteTimer);
+  var n = new Date();
+  minuteTimer = setTimeout(minuteTick, 60000 - (n.getSeconds() * 1000 + n.getMilliseconds()) + 60);
 }
 
 function boot() {
   Store.load();
   applyUrlParams();
+  /* swap [data-ic] placeholders for their inline SVG icons */
+  $$("[data-ic]").forEach(function (el) { el.outerHTML = svgIcon(el.getAttribute("data-ic")); });
   Stars.init();
   ClockView.init();
   WeatherView.init();
@@ -2668,9 +2830,8 @@ function boot() {
   placeRadar("wx");
   Battery.init();
   ClockView.updateSkyDependents(true);
-  tickSecond();
-  setInterval(tickSecond, 1000);
-  setInterval(tickMinute, 60000);
+  clockTick();
+  scheduleNextMinute();
   /* wake-from-sleep / tab-return: refresh the sky theme immediately */
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) ClockView.updateSkyDependents(true);

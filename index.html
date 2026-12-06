@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f1115">
+<title>Dashboard Clock</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --fg: #e8eaf0;
+    --dim: #8b91a0;
+    --accent: #5eb0ff;
+    --card: #181c24;
+    --card-border: #262c38;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2vh;
+    padding: 4vh 6vw;
+  }
+
+  .greeting {
+    font-size: clamp(18px, 3.2vmin, 32px);
+    color: var(--dim);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .time {
+    font-size: clamp(72px, 26vmin, 240px);
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 0.15em;
+  }
+
+  .seconds {
+    font-size: 0.28em;
+    font-weight: 300;
+    color: var(--dim);
+  }
+
+  .meridiem {
+    font-size: 0.22em;
+    font-weight: 400;
+    color: var(--accent);
+  }
+
+  .date {
+    font-size: clamp(20px, 4.5vmin, 44px);
+    font-weight: 300;
+    color: var(--fg);
+    opacity: 0.85;
+  }
+
+  .bottom {
+    position: fixed;
+    bottom: 2.5vh;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: clamp(13px, 2vmin, 17px);
+    color: var(--dim);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pill strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #4caf50;
+    flex-shrink: 0;
+  }
+
+  .dot.off { background: #666; }
+
+  /* Dim mode: tap anywhere to toggle a low-brightness night mode */
+  body.night {
+    --bg: #000;
+    --fg: #9aa0ac;
+    --dim: #565c68;
+    --card: #0a0c10;
+    --card-border: #1a1e26;
+  }
+
+  body.night .meridiem { color: #3d6d9e; }
+</style>
+</head>
+<body>
+  <div class="greeting" id="greeting">Good evening</div>
+
+  <div class="time">
+    <span id="time">--:--</span><span class="seconds" id="seconds">--</span><span class="meridiem" id="meridiem"></span>
+  </div>
+
+  <div class="date" id="date">&nbsp;</div>
+
+  <div class="bottom">
+    <div class="pill" id="battery-pill" style="display:none">
+      <span class="dot" id="battery-dot"></span>
+      <span>Battery <strong id="battery-level">--%</strong></span>
+    </div>
+    <div class="pill" id="clock-pill">
+      <span class="dot" id="clock-dot"></span>
+      <span id="clock-source">Time</span>
+    </div>
+  </div>
+
+<script>
+(function () {
+  var timeEl = document.getElementById("time");
+  var secEl = document.getElementById("seconds");
+  var merEl = document.getElementById("meridiem");
+  var dateEl = document.getElementById("date");
+  var greetEl = document.getElementById("greeting");
+  var clockDot = document.getElementById("clock-dot");
+  var clockSource = document.getElementById("clock-source");
+  var batteryPill = document.getElementById("battery-pill");
+  var batteryLevel = document.getElementById("battery-level");
+  var batteryDot = document.getElementById("battery-dot");
+
+  var use12Hour = null; // null = auto-detect from locale; set via URL ?fmt=12 or ?fmt=24
+
+  // --- Format preference from URL (?fmt=12 / ?fmt=24) ---
+  var params = new URLSearchParams(location.search);
+  var fmt = params.get("fmt");
+  if (fmt === "12") use12Hour = true;
+  else if (fmt === "24") use12Hour = false;
+
+  // --- Greeting ---
+  function greetingFor(hour) {
+    if (hour < 5) return "Good night";
+    if (hour < 12) return "Good morning";
+    if (hour < 18) return "Good afternoon";
+    return "Good evening";
+  }
+
+  // --- Clock ---
+  var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var MONTHS = ["January","February","March","April","May","June",
+                "July","August","September","October","November","December"];
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function render() {
+    var now = new Date();
+    var h = now.getHours();
+    var m = now.getMinutes();
+    var s = now.getSeconds();
+
+    var is12 = use12Hour !== null ? use12Hour : (h < 6 || h >= 18); // sensible default
+
+    if (is12) {
+      var h12 = h % 12; if (h12 === 0) h12 = 12;
+      timeEl.textContent = h12 + ":" + pad(m);
+      secEl.textContent = pad(s);
+      merEl.textContent = h < 12 ? "AM" : "PM";
+    } else {
+      timeEl.textContent = pad(h) + ":" + pad(m);
+      secEl.textContent = pad(s);
+      merEl.textContent = "";
+    }
+
+    dateEl.textContent = DAYS[now.getDay()] + ", " +
+      MONTHS[now.getMonth()] + " " + now.getDate();
+
+    greetEl.textContent = greetingFor(h);
+
+    document.title = timeEl.textContent + " — " + merEl.textContent;
+  }
+
+  render();
+  setInterval(render, 1000);
+
+  // --- Battery (best-effort; Fire tablets' Silk is Chromium-based) ---
+  if (navigator.getBattery) {
+    navigator.getBattery().then(function (battery) {
+      batteryPill.style.display = "flex";
+      function updateBattery() {
+        var pct = Math.round(battery.level * 100);
+        batteryLevel.textContent = pct + "%";
+        batteryDot.className = "dot" + (battery.charging ? " charging" : (pct <= 20 ? " off" : ""));
+        if (battery.charging) batteryDot.style.background = "#5eb0ff";
+        else if (pct <= 20) batteryDot.style.background = "#e05252";
+        else batteryDot.style.background = "#4caf50";
+      }
+      updateBattery();
+      battery.addEventListener("levelchange", updateBattery);
+      battery.addEventListener("chargingchange", updateBattery);
+    }).catch(function () {});
+  }
+
+  // --- Clock source indicator ---
+  function markClockSource(ok, label) {
+    clockDot.className = "dot" + (ok ? "" : " off");
+    clockSource.textContent = label;
+  }
+
+  // Use device clock; if it's wildly off (e.g. tablet set to epoch), show a warning.
+  var year = new Date().getFullYear();
+  if (year < 2020) {
+    markClockSource(false, "Clock not set");
+  } else {
+    markClockSource(true, "Device time");
+  }
+
+  // --- Screen wake lock (keep screen on while page is open) ---
+  var wakeLock = null;
+  async function requestWakeLock() {
+    try {
+      if ("wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", function () { wakeLock = null; });
+      }
+    } catch (e) { /* denied or unsupported — fine */ }
+  }
+  requestWakeLock();
+
+  // Re-acquire after returning to the page
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") requestWakeLock();
+  });
+
+  // --- Tap to toggle night (dim) mode ---
+  document.body.addEventListener("click", function () {
+    document.body.classList.toggle("night");
+  });
+
+  // --- Hide browser UI hints on Android ---
+  // (Full-screen is best achieved via browser menu -> Add to Home screen / Fullscreen)
+})();
+</script>
+</body>
+</html>

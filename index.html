@@ -185,26 +185,49 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ================= weather view ================= */
 #view-weather { padding: 0 16px 8px; }
-.wx-now { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px 22px; margin-top: 8px; }
-.wx-now-main { display: flex; align-items: center; gap: 16px; }
-.wx-icon { font-size: 50px; line-height: 1; }
-.wx-temp { font-size: 52px; font-weight: 200; line-height: 1; }
-.wx-desc { font-size: 15px; color: var(--fg-dim); margin-top: 4px; }
-.wx-now-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: var(--fg-dim); }
-.wx-now-meta b { color: var(--fg); font-weight: 600; }
+.wx-now { padding: 18px 22px 16px; margin-top: 8px; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.wx-hero-main { min-width: 0; }
+.wx-temp {
+  font-size: clamp(56px, 11vmin, 104px); font-weight: 200; line-height: 0.95;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.wx-mrows { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.wx-mrow { font-size: 14px; color: var(--fg-dim); display: flex; align-items: center; flex-wrap: wrap; }
+.wx-mrow b { color: var(--fg); font-weight: 600; margin: 0 4px 0 2px; }
+.vsep { display: inline-block; width: 1px; height: 12px; background: var(--card-line); margin: 0 10px; }
+.wx-hero-side { text-align: center; padding-top: 6px; flex: 0 0 auto; }
+.wx-icon { font-size: 54px; line-height: 1; }
+.wx-desc { font-size: 15px; color: var(--fg-dim); margin-top: 8px; }
 .section-title { font-size: 13px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+.hr-wrap { position: relative; }
 .scroll-x {
   display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden;
-  padding: 4px 2px 10px; -webkit-overflow-scrolling: touch;
+  padding: 4px 2px 10px; -webkit-overflow-scrolling: touch; position: relative;
 }
 .scroll-x::-webkit-scrollbar { height: 6px; }
 .scroll-x::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
-.hr-card { flex: 0 0 auto; width: 86px; padding: 12px 6px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
-.hr-card.now { border-color: var(--accent); }
+.hr-strip { padding-bottom: 58px; }   /* breathing room for the temp curve */
+.hr-card { flex: 0 0 auto; width: 78px; padding: 12px 6px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
+.hr-card.now { border-color: var(--accent); box-shadow: 0 8px 22px rgba(0,0,0,0.22); }
 .hr-time { font-size: 12px; color: var(--fg-dim); white-space: nowrap; }
 .hr-icon { font-size: 26px; margin: 6px 0; }
 .hr-temp { font-size: 17px; font-weight: 600; }
 .hr-precip { font-size: 11px; color: var(--fg-dim); margin-top: 3px; height: 14px; }
+.hr-curve { position: absolute; left: 2px; bottom: 4px; pointer-events: none; overflow: visible; }
+.hr-curve path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }
+.hr-curve circle { fill: var(--accent); }
+.daily-row {
+  display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden;
+  padding: 4px 2px 10px; -webkit-overflow-scrolling: touch;
+}
+.daily-row::-webkit-scrollbar { height: 6px; }
+.daily-row::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
+.day-card { flex: 0 0 auto; width: 76px; padding: 10px 4px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
+.day-card.today { border-color: var(--accent); }
+.day-dow { font-size: 12px; color: var(--fg-dim); }
+.day-ic { font-size: 26px; margin: 6px 0; }
+.day-hi { font-size: 15px; font-weight: 600; }
+.day-lo { font-size: 13px; color: var(--fg-dim); }
 .wx-meta { font-size: 12px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
 
 /* ================= radar (embedded in weather) ================= */
@@ -262,10 +285,10 @@ a { color: var(--accent); text-decoration: none; }
   gap: 4px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-line);
   padding: 14px 10px; position: relative; overflow: hidden;
 }
-.sp-emblem { position: relative; width: 22vmin; height: 22vmin; min-width: 110px; min-height: 110px; }
+.sp-emblem { position: relative; width: 16vmin; height: 16vmin; min-width: 88px; min-height: 88px; }
 .sp-time {
-  font-size: clamp(38px, 8vmin, 74px); font-weight: 250; line-height: 1.05;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+  font-size: clamp(52px, 13vmin, 120px); font-weight: 250; line-height: 1.02;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.015em;
 }
 .sp-time .t-sec { font-size: 0.32em; }
 .sp-time .t-mer { font-size: 0.24em; }
@@ -282,8 +305,10 @@ a { color: var(--accent); text-decoration: none; }
 .sp-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--card-line); transition: background 0.3s, width 0.3s; padding: 0; }
 .sp-dot.on { background: var(--accent); width: 20px; }
 .sp-wx-now { padding: 12px 16px; margin: 0 0 8px; }
-.sp-wx-now .wx-icon { font-size: 40px; }
-.sp-wx-now .wx-temp { font-size: 40px; }
+.sp-wx-now .wx-icon { font-size: 38px; }
+.sp-wx-now .wx-temp { font-size: clamp(38px, 6.5vmin, 58px); }
+.sp-wx-now .wx-mrow { font-size: 12px; }
+.sp-wx-now .vsep { margin: 0 6px; }
 /* radar lives inside the weather sections, expandable */
 .radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
 .radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
@@ -425,7 +450,7 @@ a { color: var(--accent); text-decoration: none; }
               <button class="btn mini" id="sp-radar-btn">📡 Radar</button>
             </div>
             <div class="wx-now card sp-wx-now" id="sp-wx-now"><div class="loading">Loading weather…</div></div>
-            <div class="scroll-x" id="sp-hourly"></div>
+            <div class="hr-wrap" id="sp-hourly"></div>
             <div class="radar-slot" id="sp-radar-slot"></div>
           </div>
           <div class="sp-slide">
@@ -450,7 +475,9 @@ a { color: var(--accent); text-decoration: none; }
     </div>
     <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
     <div class="section-title">Rest of today</div>
-    <div class="scroll-x" id="wx-hourly"></div>
+    <div class="hr-wrap" id="wx-hourly"></div>
+    <div class="section-title">Next days</div>
+    <div class="daily-row" id="wx-daily"></div>
     <div class="radar-slot" id="wx-radar-slot">
       <div id="radar-root">
         <div id="radar-map"></div>
@@ -1071,7 +1098,7 @@ var WeatherView = {
   els: {}, data: null, lastFetch: 0,
 
   init: function () {
-    this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), meta: $("#wx-meta") };
+    this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
     $("#wx-radar-btn").onclick = function () {
       var slot = $("#wx-radar-slot");
@@ -1111,8 +1138,8 @@ var WeatherView = {
     return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
       "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
-      "&daily=temperature_2m_max,temperature_2m_min" +
-      "&forecast_days=2&timezone=auto" +
+      "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
+      "&forecast_days=7&timezone=auto" +
       "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
   },
 
@@ -1151,10 +1178,11 @@ var WeatherView = {
 
   /* renders into the weather tab by default; the split view passes its
      own elements so both mounts share one fetch + one cache */
-  render: function (nowEl, hourlyEl) {
+  render: function (nowEl, hourlyEl, dailyEl) {
     if (!this.data) return;
     nowEl = nowEl || this.els.now;
     hourlyEl = hourlyEl || this.els.hourly;
+    dailyEl = dailyEl === undefined ? this.els.daily : dailyEl;
     var d = this.data;
     var s = Store.settings;
     var deg = s.units === "imperial" ? "°F" : "°C";
@@ -1170,31 +1198,34 @@ var WeatherView = {
     var w = wmo(c.weather_code, isDay);
     var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
     var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+    var start = this.startIndex();
+    var rain = (d.hourly && d.hourly.precipitation_probability && start >= 0)
+      ? d.hourly.precipitation_probability[start] : 0;
 
+    /* hero: giant temperature, pipe-separated meta rows, icon + label right */
     nowEl.innerHTML =
-      '<div class="wx-now-main">' +
-        '<div class="wx-icon">' + w[1] + "</div>" +
-        "<div>" +
-          '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
-          '<div class="wx-desc">' + w[0] + "</div>" +
+      '<div class="wx-hero-main">' +
+        '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+        '<div class="wx-mrows">' +
+          '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
+            '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
+            '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
+          '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
+            '<span class="vsep"></span>💨 <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
+            '<span class="vsep"></span>💧 <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
         "</div>" +
       "</div>" +
-      '<div class="wx-now-meta">' +
-        "<span>Feels <b>" + Math.round(c.apparent_temperature) + "°</b></span>" +
-        "<span>💨 <b>" + Math.round(c.wind_speed_10m) + "</b> " + windUnit + "</span>" +
-        "<span>💧 <b>" + Math.round(c.relative_humidity_2m) + "%</b></span>" +
-        (hi !== null ? "<span>High <b>" + hi + "°</b> · Low <b>" + lo + "°</b></span>" : "") +
-      "</div>";
+      '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>";
 
-    /* hourly strip: now -> midnight (extended to >=6 cards if early) */
+    /* hourly strip: now -> midnight, with a temperature curve threaded
+       under the columns (one visual instead of card + chart duplicates) */
     var times = d.hourly.time;
-    var start = this.startIndex();
-    if (start < 0) { hourlyEl.innerHTML = ""; return; }
+    if (start < 0) { hourlyEl.innerHTML = ""; if (dailyEl) dailyEl.innerHTML = ""; return; }
     var off = (d.utc_offset_seconds || 0) * 1000;
     var locNow = new Date(Date.now() + off);
     var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
 
-    var html = "";
+    var entries = [];
     var count = 0;
     for (var i = start; i < times.length && count < 18; i++, count++) {
       var t = times[i];
@@ -1210,17 +1241,64 @@ var WeatherView = {
         label = DAYS_SHORT[new Date(dow).getUTCDay()] + " " + (Time.is12() ? (hh % 12 || 12) + (hh < 12 ? "a" : "p") : pad(hh) + ":00");
       }
       var slotDay = d.hourly.is_day ? d.hourly.is_day[i] === 1 : true;
-      var sw = wmo(d.hourly.weather_code[i], slotDay);
-      var pp = d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0;
+      entries.push({
+        label: label,
+        icon: wmo(d.hourly.weather_code[i], slotDay)[1],
+        t: Math.round(d.hourly.temperature_2m[i]),
+        pp: d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0,
+        now: count === 0
+      });
+    }
+
+    var html = '<div class="scroll-x hr-strip">';
+    var e;
+    for (e = 0; e < entries.length; e++) {
       html +=
-        '<div class="hr-card' + (count === 0 ? " now" : "") + '">' +
-          '<div class="hr-time">' + label + "</div>" +
-          '<div class="hr-icon">' + sw[1] + "</div>" +
-          '<div class="hr-temp">' + Math.round(d.hourly.temperature_2m[i]) + "°</div>" +
-          '<div class="hr-precip">' + (pp > 0 ? "💧" + pp + "%" : "&nbsp;") + "</div>" +
+        '<div class="hr-card' + (entries[e].now ? " now" : "") + '">' +
+          '<div class="hr-time">' + entries[e].label + "</div>" +
+          '<div class="hr-icon">' + entries[e].icon + "</div>" +
+          '<div class="hr-temp">' + entries[e].t + "°</div>" +
+          '<div class="hr-precip">' + (entries[e].pp > 0 ? "💧" + entries[e].pp + "%" : "&nbsp;") + "</div>" +
         "</div>";
     }
+    if (entries.length > 1) {
+      var PITCH = 88;                       /* 78px card + 10px gap */
+      var tmin = entries[0].t, tmax = entries[0].t;
+      for (e = 1; e < entries.length; e++) {
+        if (entries[e].t < tmin) tmin = entries[e].t;
+        if (entries[e].t > tmax) tmax = entries[e].t;
+      }
+      var span = (tmax - tmin) || 1;
+      var cw = (entries.length - 1) * PITCH + 78;
+      var dPath = "", dots = "";
+      for (e = 0; e < entries.length; e++) {
+        var x = e * PITCH + 39;
+        var y = 8 + (tmax - entries[e].t) / span * 40;
+        dPath += (e ? " L" : "M") + x + "," + y.toFixed(1);
+        dots += '<circle cx="' + x + '" cy="' + y.toFixed(1) + '" r="' + (e === 0 ? 4 : 2.6) + '"></circle>';
+      }
+      html += '<svg class="hr-curve" width="' + cw + '" height="56" viewBox="0 0 ' + cw + ' 56" aria-hidden="true">' +
+        '<path d="' + dPath + '"></path>' + dots + "</svg>";
+    }
+    html += "</div>";
     hourlyEl.innerHTML = html;
+
+    /* next-days row (tab mount only; the split slide keeps it lean) */
+    if (dailyEl && d.daily && d.daily.time) {
+      var dh = "";
+      for (var k = 0; k < d.daily.time.length && k < 7; k++) {
+        var dw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
+        var dowLbl = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
+        dh +=
+          '<div class="day-card' + (k === 0 ? " today" : "") + '">' +
+            '<div class="day-dow">' + dowLbl + "</div>" +
+            '<div class="day-ic">' + dw[1] + "</div>" +
+            '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
+            '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
+          "</div>";
+      }
+      dailyEl.innerHTML = dh;
+    }
   },
 
   /* index of the first hourly slot >= current hour (in the location's timezone) */
@@ -1812,7 +1890,7 @@ var SplitView = {
       this.els.wxHourly.innerHTML = "";
       return;
     }
-    if (WeatherView.data) WeatherView.render(this.els.wxNow, this.els.wxHourly);
+    if (WeatherView.data) WeatherView.render(this.els.wxNow, this.els.wxHourly, null);
     else if (!WeatherView.lastFetch) WeatherView.refresh(false);
   },
 

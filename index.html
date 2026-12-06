@@ -107,7 +107,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 /* kiosk chrome: while idle the bars recede and the content reclaims
    their strips (Chrome module toggles body.chrome-off) */
-body.chrome-off #views { top: 0; bottom: 12px; }
+body.chrome-off #views { top: 0; bottom: 0; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   display: flex; flex-direction: column; overflow: hidden;
@@ -402,7 +402,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 }
 .sp-clocktext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sp-time {
-  font-size: clamp(72px, 19vmin, 200px); font-weight: 500; line-height: 1;
+  font-size: clamp(144px, 38vmin, 400px); font-weight: 500; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   color: var(--fg);
   /* sky-coloured halo lifts the glyphs off full-bleed photos, whose tone
@@ -433,6 +433,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
   .sp-slide-wx .hr-wrap { display: block; max-width: 960px; margin: 4px auto 0; }
 }
 .sp-slide-food { padding: 0; }
+.sp-slide-news { padding: 0; }
 /* the pager + radar float over the content instead of reserving a band:
    they surface on carousel transitions and pointer wake, then fade away */
 .sp-bar {
@@ -469,11 +470,11 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 #radar-map { border-radius: 20px; }
 /* showcase news: one headline at a time, food-card style — image when the
    source carries one, a designed fallback otherwise; the list lives in its tab */
-.sp-news { flex: 1; min-height: 0; display: flex; padding: 2px; }
+.sp-news { flex: 1; min-height: 0; display: flex; }
 .sp-news .loading, .sp-news .error-card { margin: auto; }
 .sp-news-card {
-  position: relative; flex: 1; border-radius: 24px; overflow: hidden;
-  background: var(--card); border: 1px solid var(--card-line);
+  position: relative; flex: 1; overflow: hidden;
+  background: var(--card);
   display: flex; flex-direction: column; animation: spfade 0.45s ease;
 }
 .sp-news-back {
@@ -496,10 +497,10 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 }
 .sp-news-meta { font-size: 15px; color: rgba(255,255,255,0.85); margin-top: 6px; text-shadow: 0 1px 8px rgba(0,0,0,0.5); }
 .sp-news-meta .news-src { color: var(--accent); }
-.sp-food { flex: 1; min-height: 0; display: flex; padding: 2px; }
+.sp-food { flex: 1; min-height: 0; display: flex; }
 .sp-food-card {
-  position: relative; flex: 1; border-radius: 24px; overflow: hidden;
-  background: var(--card); border: 1px solid var(--card-line);
+  position: relative; flex: 1; overflow: hidden;
+  background: var(--card);
   display: flex; flex-direction: column; animation: spfade 0.45s ease;
 }
 @keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
@@ -595,7 +596,7 @@ body.chrome-off #tabbar {
   #view-showcase { --hub-top: clamp(110px, 19vmin, 190px); }
   .hub-clock { gap: 12px; left: 14px; }
   .sp-emblem { width: min(13vw, 92px); height: min(13vw, 92px); min-width: 56px; min-height: 56px; }
-  .sp-time { font-size: clamp(52px, 14vw, 128px); }
+  .sp-time { font-size: clamp(104px, 28vw, 256px); }
   .sp-date { font-size: clamp(15px, 2.4vw, 21px); }
   .sp-food-name { font-size: clamp(18px, 5vw, 24px); }
   .sp-food-chip { font-size: 14px; }
@@ -606,7 +607,7 @@ body.chrome-off #tabbar {
 @media (max-height: 700px) {
   #view-showcase { --hub-top: clamp(96px, 21vmin, 140px); }
   .sp-emblem { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
-  .sp-time { font-size: clamp(48px, 14vmin, 104px); }
+  .sp-time { font-size: clamp(96px, 28vmin, 208px); }
   .sp-date { font-size: 15px; }
 }
 

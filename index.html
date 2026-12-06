@@ -609,6 +609,11 @@ a { color: var(--accent); text-decoration: none; }
         <button class="chip" data-v="gh">GitHub Trending</button>
         <button class="chip" data-v="ars">Ars Technica</button>
         <button class="chip" data-v="tc">TechCrunch</button>
+        <button class="chip" data-v="bbc">BBC World</button>
+        <button class="chip" data-v="npr">NPR</button>
+        <button class="chip" data-v="guardian">The Guardian</button>
+        <button class="chip" data-v="aj">Al Jazeera</button>
+        <button class="chip" data-v="scidaily">Science Daily</button>
       </div>
     </div>
     <p class="fineprint" id="set-diag"></p>
@@ -616,7 +621,7 @@ a { color: var(--accent); text-decoration: none; }
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · News: Hacker News, Dev.to, GitHub, Ars Technica, TechCrunch (last two via allorigins proxy) · Food: TheMealDB.<br>Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 
@@ -644,7 +649,7 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v5";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v6";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -708,7 +713,7 @@ function toast(msg, ms) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -1798,10 +1803,15 @@ var NEWS_SOURCES = {
   devto: { name: "Dev.to",          fetch: fetchDevTo },
   gh:    { name: "GitHub Trending", fetch: fetchGitHub },
   ars:   { name: "Ars Technica",    fetch: function (n) { return fetchRSS("https://feeds.arstechnica.com/arstechnica/index", n); } },
-  tc:    { name: "TechCrunch",      fetch: function (n) { return fetchRSS("https://techcrunch.com/feed/", n); } }
+  tc:    { name: "TechCrunch",      fetch: function (n) { return fetchRSS("https://techcrunch.com/feed/", n); } },
+  bbc:   { name: "BBC World",       fetch: function (n) { return fetchRSS("https://feeds.bbci.co.uk/news/world/rss.xml", n); } },
+  npr:   { name: "NPR",             fetch: function (n) { return fetchRSS("https://feeds.npr.org/1001/rss.xml", n); } },
+  guardian: { name: "The Guardian", fetch: function (n) { return fetchRSS("https://www.theguardian.com/world/rss", n); } },
+  aj:    { name: "Al Jazeera",      fetch: function (n) { return fetchRSS("https://www.aljazeera.com/xml/rss/all.xml", n); } },
+  scidaily: { name: "Science Daily", fetch: function (n) { return fetchRSS("https://www.sciencedaily.com/rss/top/science.xml", n); } }
 };
-var NEWS_ORDER = ["hn", "devto", "gh", "ars", "tc"];
-var NEWS_CAPS = { hn: 12, devto: 8, gh: 8, ars: 6, tc: 6 };
+var NEWS_ORDER = ["hn", "devto", "gh", "ars", "tc", "bbc", "npr", "guardian", "aj", "scidaily"];
+var NEWS_CAPS = { hn: 12, devto: 8, gh: 8, ars: 6, tc: 6, bbc: 6, npr: 6, guardian: 6, aj: 6, scidaily: 6 };
 
 var NewsView = {
   els: {}, items: null, lastFetch: 0,

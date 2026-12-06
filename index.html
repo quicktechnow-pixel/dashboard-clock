@@ -25,6 +25,7 @@
 
   DEBUG URL PARAMS: ?view=clock|weather|radar|news|food  ?fmt=12|24
                     ?units=metric|imperial  ?lat=..&lon=..&label=..  ?sunalt=-12 (palette preview)
+                    ?rain=1 (force the rain overlay on)
   ============================================================
 -->
 <style>
@@ -71,13 +72,26 @@ a { color: var(--accent); text-decoration: none; }
 }
 html.stars-off #stars { visibility: hidden; }
 
+/* ================= rain overlay ================= */
+/* faint slanted streaks over the scene while it's precipitating;
+   canvas only runs (and only exists visibly) when Rain says so */
+#rain {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  z-index: 10; pointer-events: none;
+  opacity: 0; transition: opacity 1.4s ease;
+}
+body.raining #rain { opacity: 1; }
+
 /* ================= top bar ================= */
 #topbar {
   position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 12px; opacity: 0.9;
+  transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
 }
 #topbar:hover { opacity: 1; }
+/* kiosk chrome: top bar recedes with the tab bar while idle */
+body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-events: none; }
 #loc-btn {
   font-size: 15px; color: var(--fg); padding: 9px 16px; border-radius: 999px;
   max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -85,7 +99,14 @@ html.stars-off #stars { visibility: hidden; }
 #gear-btn { font-size: 19px; width: 42px; height: 42px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--fg); }
 
 /* ================= views ================= */
-#views { position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1; }
+#views {
+  position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1;
+  transition: top 0.34s cubic-bezier(0.22, 0.9, 0.3, 1),
+              bottom 0.34s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+/* kiosk chrome: while idle the bars recede and the content reclaims
+   their strips (Chrome module toggles body.chrome-off) */
+body.chrome-off #views { top: 0; bottom: 12px; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   display: flex; flex-direction: column; overflow: hidden;
@@ -479,6 +500,10 @@ html.stars-off #stars { visibility: hidden; }
 #tabbar {
   position: fixed; bottom: 12px; left: 12px; right: 12px; height: 68px; z-index: 20;
   display: flex; border-radius: 30px; padding: 5px; gap: 4px;
+  transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
+}
+body.chrome-off #tabbar {
+  transform: translateY(130%); opacity: 0; pointer-events: none;
 }
 .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg-dim); border-radius: 24px; }
 .tab-ic { font-size: 26px; line-height: 1; }
@@ -559,6 +584,7 @@ html.stars-off #stars { visibility: hidden; }
 </style>
 </head><body>
 <canvas id="stars"></canvas>
+<canvas id="rain" aria-hidden="true"></canvas>
 
 <div id="topbar">
   <button id="loc-btn"><span data-ic="pin"></span> <span id="loc-label">Set location</span></button>
@@ -759,7 +785,7 @@ html.stars-off #stars { visibility: hidden; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v11";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v12";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1178,6 +1204,12 @@ var Sky = {
     var fr = mix(14, 255, d), fg = mix(18, 255, d), fb = mix(28, 255, d);
     var fa = lerp(0.42, 0.30, d) + tint * 0.22;
     if (tint) { fr = mix(fr, acc[0], 0.14); fg = mix(fg, acc[1], 0.14); fb = mix(fb, acc[2], 0.14); }
+    /* rain streak ink: light on dark skies, dark ink on bright ones */
+    var inkN = [168, 196, 255], inkD = [58, 82, 124];
+    var ink = [mix(inkN[0], inkD[0], d), mix(inkN[1], inkD[1], d), mix(inkN[2], inkD[2], d)]
+      .map(Math.round).join(",");
+    rs.setProperty("--rain-ink", ink);
+    Rain.ink = ink;
     rs.setProperty("--glass-fill", rgba(fr, fg, fb, fa.toFixed(2)));
     rs.setProperty("--ctl-fill", rgba(fr, fg, fb, Math.min(0.74, fa + 0.18).toFixed(2)));
     rs.setProperty("--glass-hi", rgba(255, 255, 255, lerp(0.26, 0.72, d).toFixed(2)));
@@ -1431,6 +1463,7 @@ var WeatherView = {
         self.lastFetch = Date.now();
         Store.cache("weather", data);
         self.render();
+        Rain.sync(data);
         self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
         self.updateWarn();
         if (self.onData) self.onData();
@@ -1441,6 +1474,7 @@ var WeatherView = {
           if (c) {
             self.data = c.d;
             self.render();
+            Rain.sync(self.data);
             self.els.meta.textContent = "Offline — showing cached data";
             self.updateWarn();
             if (self.onData) self.onData();
@@ -2847,6 +2881,150 @@ function ensureLocation() {
    timeout is aligned to each minute boundary. Nothing animates in JS —
    the only CSS animations left are the compositor-friendly sun pulse
    and view transitions. */
+/* ================================================================
+   CHROME — auto-hiding top bar + tab bar (kiosk style)
+   Both bars surface on pointer/key activity and recede once the
+   pointer goes idle; the content area reclaims their strips while
+   they're gone, so a mounted dashboard runs edge-to-edge.
+   ================================================================ */
+var Chrome = {
+  off: false, timer: null, idleMs: 2800,
+
+  init: function () {
+    var self = this;
+    function apply(off) {
+      if (self.off === off) return;
+      self.off = off;
+      document.body.classList.toggle("chrome-off", off);
+      /* once the layout settles, let size-aware layers re-measure */
+      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
+    }
+    function sleep() {
+      self.timer = null;
+      /* keep the bars up while a dialog is open — its controls live up there */
+      if ($("#modal-backdrop").classList.contains("show")) {
+        self.timer = setTimeout(sleep, 1000);
+        return;
+      }
+      apply(true);
+    }
+    function wake() {
+      apply(false);
+      clearTimeout(self.timer);
+      self.timer = setTimeout(sleep, self.idleMs);
+    }
+    window.addEventListener("mousemove", wake, { passive: true });
+    window.addEventListener("touchstart", wake, { passive: true });
+    window.addEventListener("keydown", wake);
+    wake();
+  }
+};
+
+/* ================================================================
+   RAIN — subtle animated streaks over the scene while it's wet
+   One fixed canvas, rAF only while raining (cancelled + cleared on
+   dry spells), streak count scaled to the viewport. Ink is a
+   mid-blue that reads on both night and day palettes.
+   ================================================================ */
+var Rain = {
+  canvas: null, ctx: null, drops: [], raf: null, on: false,
+  forced: false, last: 0, t: 0,
+  reduced: false, ink: "168,196,255",
+
+  /* WMO codes for drizzle / rain / showers / thunderstorms */
+  RAIN_CODES: [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99],
+
+  init: function () {
+    this.reduced = !!(window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.canvas = $("#rain");
+    this.ctx = this.canvas.getContext("2d");
+    this.resize();
+    var self = this;
+    window.addEventListener("resize", function () { self.resize(); });
+    if (new URLSearchParams(location.search).get("rain") === "1") this.forced = true;
+  },
+
+  resize: function () {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(window.innerWidth * dpr);
+    this.canvas.height = Math.round(window.innerHeight * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!this.drops.length) this.seed();
+  },
+
+  seed: function () {
+    var w = window.innerWidth, h = window.innerHeight;
+    var n = Math.round(clamp((w * h) / 26000, 18, 70));
+    this.drops = [];
+    for (var i = 0; i < n; i++) {
+      this.drops.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        len: 9 + Math.random() * 13,
+        sp: 420 + Math.random() * 380,     /* fall speed, px/s */
+        slant: 0.14 + Math.random() * 0.12,
+        ph: Math.random() * Math.PI * 2,   /* gust phase offset */
+        a: 0.10 + Math.random() * 0.13
+      });
+    }
+  },
+
+  /* called with fresh weather data; ?rain=1 forces it on for testing */
+  sync: function (d) {
+    var wet = this.forced;
+    if (!wet && d && d.current) wet = this.RAIN_CODES.indexOf(d.current.weather_code) !== -1;
+    this.setOn(wet);
+  },
+
+  setOn: function (on) {
+    if (on === this.on) return;
+    this.on = on;
+    document.body.classList.toggle("raining", on);
+    var self = this;
+    if (on) {
+      if (this.raf) return;
+      this.last = 0;
+      if (this.reduced) { this.draw(0.016); return; }   /* one static frame */
+      this.raf = requestAnimationFrame(function (ts) { self.step(ts); });
+    } else if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = null;
+      this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+  },
+
+  step: function (ts) {
+    var self = this;
+    var dt = this.last ? Math.min((ts - this.last) / 1000, 0.05) : 0.016;
+    this.last = ts;
+    this.draw(dt);
+    this.raf = requestAnimationFrame(function (t) { self.step(t); });
+  },
+
+  draw: function (dt) {
+    this.t += dt;
+    var ctx = this.ctx, w = window.innerWidth, h = window.innerHeight;
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = "round";
+    var gust = Math.sin(this.t * 0.6) * 26;   /* slow wind sway, px/s */
+    for (var i = 0; i < this.drops.length; i++) {
+      var d = this.drops[i];
+      var sway = Math.sin(this.t * 1.3 + d.ph) * 14;
+      d.y += d.sp * dt;
+      d.x += (gust + sway) * dt;
+      if (d.y - d.len > h) { d.y = -d.len - Math.random() * 40; d.x = Math.random() * w; }
+      if (d.x > w + 20) d.x -= w + 40; else if (d.x < -20) d.x += w + 40;
+      ctx.strokeStyle = "rgba(" + this.ink + "," + d.a.toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x + d.len * (d.slant + gust * 0.002), d.y + d.len);
+      ctx.stroke();
+    }
+  }
+};
+
 var minuteTimer = null;
 
 function clockTick() {
@@ -2876,6 +3054,7 @@ function boot() {
   /* swap [data-ic] placeholders for their inline SVG icons */
   $$("[data-ic]").forEach(function (el) { el.outerHTML = svgIcon(el.getAttribute("data-ic")); });
   Stars.init();
+  Rain.init();
   ClockView.init();
   WeatherView.init();
   RadarView.init();
@@ -2889,6 +3068,8 @@ function boot() {
   NewsView.onData = function () { if (App.current === "split" && SplitView.idx === 1) SplitView.renderNews(); };
   FoodView.onData = function () { if (App.current === "split" && SplitView.idx === 2) SplitView.renderFood(); };
   App.init();
+  Chrome.init();
+  Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
   App.updateLocLabel();
   placeRadar("wx");
   Battery.init();
@@ -2902,7 +3083,7 @@ function boot() {
   window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
   ensureLocation();
   /* expose for debugging */
-  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS };
+  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain };
 }
 
 if (document.readyState === "loading") {

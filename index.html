@@ -10,6 +10,8 @@
   ============================================================
   TABLET DASHBOARD — single-file app (v2)
   Views: clock · showcase · weather · news · food  (radar lives in weather)
+         showcase = clock + a corner weather card over one story/dish card,
+                    built by one card template, paged with the tap arrows
 
   TO ADD A NEW VIEW LATER:
     1. Add a <section class="view" id="view-xxx"> with its markup.
@@ -147,10 +149,10 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .radar-controls .btn .ic { width: 19px; height: 19px; }
 .radar-src .ic { width: 15px; height: 15px; }
 /* weather-condition icons: filled SVGs sized by the parent's font-size */
-.wx-icon svg, .hr-icon svg, .day-ic svg { width: 1em; height: 1em; display: block; margin: 0 auto; }
+.wx-icon svg, .wxh-icon svg, .hr-icon svg, .day-ic svg { width: 1em; height: 1em; display: block; margin: 0 auto; }
 .hr-icon svg, .day-ic svg { margin: 0 auto; }
 .drop-ic { width: 0.95em; height: 0.95em; color: var(--accent); }
-.food-fallback .ic, .sp-food-fallback .ic { width: 64px; height: 64px; color: var(--fg-dim); opacity: 0.8; }
+.food-fallback .ic { width: 64px; height: 64px; color: var(--fg-dim); opacity: 0.8; }
 
 /* ============ liquid glass ============ */
 /* Large glass surfaces: fill + specular rim + real backdrop blur.
@@ -193,7 +195,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
-  .lg, #tabbar, .hub-clock, .wx-now {
+  .lg, #tabbar, .hub-clock, .hub-wx, .wx-now {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -422,11 +424,17 @@ body.chrome-off #views { top: 0; bottom: 0; }
 
 /* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
-   surface and the clock floats over it (Echo Show / Nest Hub style). A
-   sky-tinted scrim dissolves the top of the content into the background,
-   so time and content read as a single surface — content slides under the
-   clock rather than sitting beside it. */
-#view-showcase { --hub-top: clamp(300px, 59vmin, 560px); }
+   surface, the clock floats over the top-left and a compact weather card
+   over the top-right (Echo Show / Nest Hub style). Weather is a standing
+   read-out now rather than a slide the carousel has to stop on, so the
+   stage alternates between the news story and the dish. A sky-tinted
+   scrim dissolves the top of the content into the background, so time,
+   weather and content read as a single surface. */
+#view-showcase {
+  --hub-top: clamp(280px, 52vmin, 520px);   /* scrim depth; ShowcaseView.fitHub measures it */
+  --wx-w: clamp(190px, 25vw, 360px);        /* weather card / radar column */
+  --hub-k: 1;                               /* clock shrink-to-fit, set by fitHub */
+}
 .hub-stage {
   flex: 1; min-width: 0; position: relative; overflow: hidden;
   display: flex; flex-direction: column;
@@ -460,50 +468,61 @@ body.chrome-off #views { top: 0; bottom: 0; }
   box-shadow: var(--glass-shadow),
               inset 0 1px 0 var(--glass-inset-top),
               inset 0 -1px 0 var(--glass-inset-bot);
+  /* the weather card owns the top-right strip, so the slab scales down
+     (from its own corner) whenever the two would collide */
+  transform-origin: top left;
+  transform: scale(var(--hub-k));
+  transition: transform 0.3s cubic-bezier(0.22, 0.9, 0.3, 1);
 }
-.sp-emblem { position: relative; width: 13vmin; height: 13vmin; min-width: 76px; min-height: 76px; flex: 0 0 auto; }
-/* the clock-view sun is sized in vmin for the big emblem zone — inside the
-   compact hub emblem it would overflow into the time, so fit it to the box */
-.sp-emblem .sun-emblem {
-  top: 5%; left: 5%; right: 5%; bottom: 5%; width: auto; height: auto;
-  box-shadow: 0 0 30px 9px rgba(255,190,90,0.32), 0 0 64px 22px rgba(255,170,80,0.13);
-}
+/* the slab is a column: time on top, then the date with its small
+   day/night emblem inline. Nothing else rides beside the type, which is
+   what kept this card wide before. */
 .sp-clocktext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sp-time {
-  font-size: clamp(144px, 38vmin, 400px); font-weight: 500; line-height: 1;
+  /* capped against the viewport width too: the slab shares the top strip
+     with the weather card, and vmin alone outruns narrow screens */
+  font-size: clamp(104px, min(33vmin, 30vw), 340px); font-weight: 500; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   color: var(--fg);
   /* sky-coloured halo lifts the glyphs off full-bleed photos, whose tone
-     the scrim alone can't guarantee (bright shot + light day palette) */
-  text-shadow: 0 2px 16px rgba(0,0,0,0.22),
-               0 0 14px rgba(var(--scrim-rgb), 0.9),
-               0 0 30px rgba(var(--scrim-rgb), 0.65);
+     the scrim alone can't guarantee (bright shot + light day palette).
+     Wide and low-alpha: a bloom, not an outline. */
+  text-shadow: 0 2px 18px rgba(0,0,0,0.18),
+               0 0 22px rgba(var(--scrim-rgb), 0.8),
+               0 0 46px rgba(var(--scrim-rgb), 0.52),
+               0 0 80px rgba(var(--scrim-rgb), 0.34);
 }
 .sp-time .t-mer { font-size: 0.3em; font-weight: 600; }
-.sp-date {
-  font-size: clamp(44px, 11vmin, 110px); color: var(--fg-dim);
-  text-shadow: 0 1px 10px rgba(0,0,0,0.25),
-               0 0 12px rgba(var(--scrim-rgb), 0.9),
-               0 0 26px rgba(var(--scrim-rgb), 0.65);
+/* date row + inline emblem. The emblem is sized in em off the date's own
+   type, so it lives inside the date line and costs the slab no width. */
+.sp-dateline {
+  display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); min-width: 0;
+  font-size: clamp(30px, min(9vmin, 8.4vw), 92px);
 }
-/* carousel: one full-width stage; slides clear the clock zone differently —
-   weather starts below it, news scrolls underneath it, food runs full-bleed */
+.sp-astro { position: relative; flex: 0 0 auto; width: 1em; height: 1em; }
+.sp-astro .sun-emblem {
+  top: 8%; left: 8%; right: 8%; bottom: 8%; width: auto; height: auto;
+  animation: none;   /* a breathing sun in the date line reads as a wobble */
+  box-shadow: 0 0 14px 4px rgba(255,190,90,0.35), 0 0 30px 10px rgba(255,170,80,0.14);
+}
+.sp-date {
+  font-size: inherit; color: var(--fg-dim); min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 10px rgba(0,0,0,0.22),
+               0 0 16px rgba(var(--scrim-rgb), 0.8),
+               0 0 34px rgba(var(--scrim-rgb), 0.5);
+}
+/* carousel: one full-width stage of two cards (news / food), full-bleed
+   under the scrim; the tap arrows and the pager ride on top of it */
 .sp-track {
   flex: 1; display: flex; min-height: 0; will-change: transform;
   transition: transform 0.46s cubic-bezier(0.22, 0.9, 0.3, 1);
 }
-.sp-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0 6px; }
-.sp-slide-wx { padding-top: var(--hub-top); justify-content: center; }
-/* leftover space splits above (inside the scrim, reads as sky) and below
-   the card; the hourly strip only earns its place with vertical room */
-.sp-slide-wx .hr-wrap { display: none; }
-@media (min-height: 901px) {
-  .sp-slide-wx .hr-wrap { display: block; max-width: 960px; margin: 4px auto 0; }
-}
-.sp-slide-food { padding: 0; }
-.sp-slide-news { padding: 0; }
-/* the pager + radar float over the content instead of reserving a band:
-   they surface on carousel transitions and pointer wake, then fade away */
+.sp-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+/* the section pager floats over the content instead of reserving a band:
+   it surfaces on carousel transitions and pointer wake, then fades away.
+   Labelled pills rather than dots — with weather off the carousel there are
+   only two cards to jump between, and a label is an easier target to hit. */
 .sp-bar {
   position: absolute; left: 0; right: 0; bottom: 8px; min-height: 40px; z-index: 6;
   display: flex; align-items: center; justify-content: center;
@@ -511,88 +530,170 @@ body.chrome-off #views { top: 0; bottom: 0; }
   transition: opacity 0.35s ease;
 }
 .sp-bar.live { opacity: 1; }
-.sp-bar.live .sp-dot, .sp-bar.live #sp-radar-btn { pointer-events: auto; }
-.sp-bar-r { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); }
-.sp-dots { display: flex; gap: 7px; align-items: center; }
-.sp-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--card-line); transition: background 0.3s, width 0.3s; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
-.sp-dot.on { background: var(--accent); width: 20px; }
-.sp-wx-now { margin: 0 auto 8px; max-width: 960px; width: 100%; }
-.sp-wx-now .wx-temp { font-size: clamp(80px, 16vmin, 150px); }
-.sp-wx-now .wx-icon { font-size: clamp(64px, 12vmin, 110px); }
-/* the slide keeps the glass hero; chips, 3-day row and hourly live in the
-   weather tab so nothing collides with the oversized clock panel */
-.sp-wx-now .wx-stats { display: none; }
-.sp-slide-wx .wx-mini { display: none; }
-.sp-wx-now .wx-stat .s-val { font-size: clamp(20px, 3.4vmin, 34px); }
-.sp-wx-now .wx-stat .s-label { font-size: clamp(12px, 2vmin, 17px); }
-/* compact showcase weather: 3-day mini row + hourly strip when tall enough */
-.wx-col { width: 100%; }
-.wx-mini { display: flex; gap: 10px; margin-top: 14px; }
-.wx-mini-day {
-  flex: 1; text-align: center; padding: 12px 6px; border-radius: 16px;
+.sp-bar.live .sp-seg { pointer-events: auto; }
+.sp-segs { display: flex; gap: 8px; align-items: center; }
+.sp-seg {
+  padding: 9px 22px; border-radius: 999px;
+  font-size: clamp(15px, 2.3vmin, 24px); letter-spacing: 0.05em; color: var(--fg);
   background:
     linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.06) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.22), inset 0 1px 0 var(--glass-inset-top);
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s;
+}
+.sp-seg:active { transform: scale(1.06); }
+.sp-seg.on { background: var(--accent); color: #0b1220; font-weight: 600; }
+/* tap arrows: page the stories / dishes on the card you're looking at.
+   Small circles hugging the edges — a tap target, not a panel. Faint while
+   idle so they're still findable, full strength with the pager. */
+.sp-nav {
+  position: absolute; top: calc(50% + var(--hub-top) / 2); transform: translateY(-50%); z-index: 7;
+  width: clamp(46px, 7.5vmin, 68px); height: clamp(46px, 7.5vmin, 68px);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  font-size: clamp(20px, 3.4vmin, 30px); color: #fff; opacity: 0.42;
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.06) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.3), inset 0 1px 0 var(--glass-inset-top);
+  transition: opacity 0.35s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.sp-nav .ic { width: 1.3em; height: 1.3em; }
+.sp-nav:active { transform: translateY(-50%) scale(1.12); opacity: 1; }
+.sp-nav-l { left: clamp(8px, 1.2vw, 18px); }
+.sp-nav-r { right: clamp(8px, 1.2vw, 18px); }
+.hub-stage.nav-live .sp-nav { opacity: 1; }
+/* nothing to page through (one story, feeds down) — stand down */
+.hub-stage.nav-off .sp-nav { opacity: 0; pointer-events: none; }
+/* compact weather read-out: same glass language as the clock slab, parked
+   top-right like the date. Radar expands in the column beneath it. */
+.hub-side {
+  position: absolute; top: clamp(12px, 2.2vmin, 26px); right: clamp(14px, 2.6vw, 32px); z-index: 6;
+  width: var(--wx-w); display: flex; flex-direction: column; gap: 10px;
+}
+.hub-wx {
+  padding: clamp(12px, 1.9vmin, 22px) clamp(14px, 2.2vmin, 26px);
+  border-radius: 24px; text-align: left;
+  background:
+    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
   border: 1px solid transparent;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
+  backdrop-filter: var(--lg-bf);
+  -webkit-backdrop-filter: var(--lg-bf);
+  box-shadow: var(--glass-shadow),
+              inset 0 1px 0 var(--glass-inset-top),
+              inset 0 -1px 0 var(--glass-inset-bot);
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
 }
-.wx-mini-day .day-dow { font-size: clamp(18px, 3.4vmin, 32px); }
-.wx-mini-day .day-ic { font-size: clamp(34px, 6vmin, 56px); margin: 8px 0; }
-.wx-mini-day .day-hi { font-size: clamp(24px, 4.6vmin, 46px); font-weight: 600; }
-.wx-mini-day .day-lo { font-size: clamp(20px, 4vmin, 40px); color: var(--fg-dim); }
-.wx-mini-day .day-range { margin: 9px 8px 0; }
+.hub-wx:active { transform: scale(1.04); filter: brightness(1.14); }
+.wxh-top { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
+.wxh-icon { font-size: clamp(36px, 6vmin, 64px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.32)); }
+.wxh-temp {
+  font-size: clamp(44px, 8.6vmin, 92px); font-weight: 600; line-height: 0.95;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);
+  margin-left: auto;
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .wxh-temp {
+    background: linear-gradient(180deg, var(--fg) 30%, rgba(var(--accent-rgb), 0.85) 140%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+}
+.wxh-desc {
+  font-size: clamp(16px, 2.5vmin, 28px); font-weight: 600; color: var(--fg-dim);
+  margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wxh-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  margin-top: clamp(6px, 1.1vmin, 12px);
+  font-size: clamp(14px, 2.1vmin, 22px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
+}
+.wxh-meta b { color: var(--fg); font-weight: 600; }
+.wxh-meta .drop-ic { width: 0.9em; height: 0.9em; }
+.wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
+.wxh-btns .btn {
+  flex: 1; justify-content: center; padding: 8px 10px;
+  font-size: clamp(14px, 2vmin, 20px); border-radius: 999px;
+}
+.wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
+.wxh-load { font-size: clamp(15px, 2.2vmin, 22px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
 /* radar lives inside the weather sections, expandable */
 .radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
 .radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
-.sp-slide .radar-slot.open { height: auto; flex: 1; margin-top: 8px; }
+/* showcase radar: a corner panel under the weather card, not a full slide */
+.hub-side .radar-slot { margin-top: 0; }
+.hub-side .radar-slot.open { height: clamp(170px, 34vh, 360px); }
 #radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
 #radar-map { border-radius: 20px; }
-/* showcase news: one headline at a time, food-card style — image when the
-   source carries one, a designed fallback otherwise; the list lives in its tab */
-.sp-news { flex: 1; min-height: 0; display: flex; }
-.sp-news .loading, .sp-news .error-card { margin: auto; }
-.sp-news-card {
-  position: relative; flex: 1; overflow: hidden;
+/* the hub panel is smaller than the tab's: trim the HUD to match */
+.hub-side .radar-hud-title { display: none; }
+.hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
+.hub-side .radar-src { display: none; }
+.hub-side .radar-frame, .hub-side .radar-note { font-size: 14px; padding: 6px 11px; }
+/* with the map unfolded that column is furniture, not backdrop: the
+   headline and dish name wrap out of it instead of running underneath */
+.hub-stage.radar-open .sp-card-body { padding-right: calc(var(--wx-w) + 3vw); }
+/* the showcase card — news and food are the same object: a full-bleed photo
+   (or a wash when the feed has none), one headline of type, one kicker line,
+   one hint. Only what they carry differs, not how they look. */
+.sp-slot { flex: 1; min-height: 0; display: flex; }
+.sp-slot .loading, .sp-slot .error-card { margin: auto; }
+.sp-card {
+  position: relative; flex: 1; overflow: hidden; cursor: pointer;
   background: var(--card);
   display: flex; flex-direction: column; animation: spfade 0.45s ease;
 }
-.sp-news-back {
+.sp-card:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+@keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+/* sits under the photo: a feed with no image, or an image that fails to
+   load, simply falls back to this wash. A centred logo would end up half
+   behind the clock slab, and the source is named in the kicker anyway. */
+.sp-card-wash {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   background:
-    radial-gradient(90% 70% at 50% 42%, rgba(var(--accent-rgb), 0.16), transparent 60%),
+    radial-gradient(62% 52% at 84% 74%, rgba(var(--accent-rgb), 0.20), transparent 62%),
     radial-gradient(130% 90% at 18% 0%, rgba(var(--scrim-rgb), 0.5), transparent 62%);
 }
-.sp-news-back .ic { width: 84px; height: 84px; color: var(--accent); opacity: 0.85; filter: drop-shadow(0 0 26px rgba(var(--accent-rgb), 0.55)); }
-.sp-news-back .nfb-src { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim); opacity: 0.8; }
-.sp-news-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
-.sp-news-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.10) 52%, rgba(0,0,0,0.02) 100%); }
-.sp-news-count { position: absolute; bottom: clamp(120px, 22vmin, 250px); right: clamp(16px, 2.6vmin, 30px); font-size: clamp(18px, 3.5vmin, 34px); color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 6px 16px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.sp-news-body { position: relative; margin-top: auto; padding: clamp(18px, 3vmin, 34px) clamp(20px, 3.4vmin, 40px); }
-.sp-news-title {
-  font-size: clamp(40px, 9vmin, 96px); font-weight: 600; color: #fff; line-height: 1.18;
+.sp-card-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.sp-card-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.10) 52%, rgba(0,0,0,0.02) 100%); }
+/* where you are in the stack: small, bottom-right, under the arrow column
+   and clear of the pager pills */
+.sp-count {
+  position: absolute; right: clamp(10px, 1.8vw, 24px); bottom: 10px; z-index: 6;
+  font-size: clamp(13px, 1.9vmin, 19px); letter-spacing: 0.05em;
+  color: rgba(255,255,255,0.9); background: rgba(0,0,0,0.5);
+  padding: 4px 12px; border-radius: 999px; font-variant-numeric: tabular-nums;
+  pointer-events: none; opacity: 0; transition: opacity 0.3s ease;
+}
+.sp-count.show { opacity: 1; }
+/* the type block: padded clear of the tap arrows and the pager */
+.sp-card-body {
+  position: relative; margin-top: auto; min-width: 0;
+  padding: clamp(18px, 3vmin, 34px) clamp(60px, 11vmin, 92px) clamp(56px, 9vmin, 92px);
+}
+.sp-card-title {
+  font-size: clamp(38px, 8.6vmin, 92px); font-weight: 600; color: #fff; line-height: 1.18;
   text-shadow: 0 2px 14px rgba(0,0,0,0.55);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.sp-news-meta { font-size: clamp(22px, 4.5vmin, 44px); color: rgba(255,255,255,0.85); margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5); }
-.sp-news-meta .news-src { color: var(--accent); }
-.sp-food { flex: 1; min-height: 0; display: flex; }
-.sp-food-card {
-  position: relative; flex: 1; overflow: hidden;
-  background: var(--card);
-  display: flex; flex-direction: column; animation: spfade 0.45s ease;
+.sp-card-kicker {
+  font-size: clamp(20px, 4.2vmin, 42px); color: rgba(255,255,255,0.85);
+  margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5);
 }
-@keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
-.sp-food-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
-.sp-food-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.74), rgba(0,0,0,0.06) 55%); }
-/* sits over the card's bottom gradient, not the top scrim — a light day
-   scrim would wash out white-on-dark text up there */
-.sp-food-count { position: absolute; bottom: clamp(130px, 24vmin, 270px); right: clamp(16px, 2.6vmin, 30px); font-size: clamp(18px, 3.5vmin, 34px); color: rgba(255,255,255,0.95); background: rgba(0,0,0,0.5); padding: 6px 16px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.sp-food-body { position: relative; margin-top: auto; padding: clamp(18px, 3vmin, 34px) clamp(20px, 3.4vmin, 40px); display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-.sp-food-body .btn { font-size: clamp(20px, 4vmin, 40px); padding: clamp(10px,1.8vmin,18px) clamp(16px,2.6vmin,28px); border-radius: 999px; }
-.sp-food-name { font-size: clamp(40px, 9vmin, 96px); font-weight: 600; color: #fff; line-height: 1.2; text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
-.sp-food-chip { font-size: clamp(24px, 5vmin, 48px); color: rgba(255,255,255,0.85); margin-top: 8px; }
-.sp-food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 74px; }
+.sp-card-kicker b { color: var(--accent); font-weight: 600; }
+/* one affordance on both cards: the whole card is the button, and the hint
+   says what it opens — a story on one, the recipe sheet on the other */
+.sp-card-hint {
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 12px;
+  font-size: clamp(14px, 2vmin, 21px); letter-spacing: 0.1em; text-transform: uppercase;
+  color: rgba(255,255,255,0.7);
+}
+.sp-card-hint .ic { width: 1.1em; height: 1.1em; opacity: 0.75; }
+/* the headline keeps to the room the clock slab leaves it: three lines on a
+   tall screen, two once that strip takes a bigger share of a shorter one */
+@media (max-height: 900px) { .sp-card-title { -webkit-line-clamp: 2; } }
 
 /* ================= battery chip ================= */
 .top-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
@@ -673,22 +774,29 @@ body.chrome-off #tabbar {
 }
 @media (max-width: 900px) {
   /* the hub overlay scales down as one piece — no separate stacked banner */
-  #view-showcase { --hub-top: clamp(220px, 40vmin, 400px); }
-  .hub-clock { gap: 12px; left: 14px; }
-  .sp-emblem { width: min(13vw, 92px); height: min(13vw, 92px); min-width: 56px; min-height: 56px; }
-  .sp-time { font-size: clamp(104px, 28vw, 256px); }
-  .sp-date { font-size: clamp(30px, 6vw, 60px); }
-  .sp-food-name { font-size: clamp(30px, 6.5vw, 64px); }
-  .sp-food-chip { font-size: clamp(18px, 4vw, 36px); }
-  .sp-food-body { padding: clamp(14px, 2.4vmin, 24px) clamp(16px, 2.8vmin, 28px); }
+  #view-showcase { --wx-w: clamp(176px, 30vw, 300px); }
+  .hub-clock { gap: 12px; left: 14px; padding: clamp(12px, 2.2vmin, 22px) clamp(16px, 2.8vmin, 30px); border-radius: 24px; }
+  .sp-time { font-size: clamp(96px, 26vw, 256px); }
+  .sp-dateline { font-size: clamp(28px, 6vw, 60px); }
+  .sp-card-title { font-size: clamp(30px, 6.5vw, 64px); }
+  .sp-card-kicker { font-size: clamp(18px, 4vw, 36px); }
+  .sp-card-body { padding: clamp(14px, 2.4vmin, 24px) clamp(50px, 13vmin, 76px) clamp(52px, 8vmin, 70px); }
+  .wxh-btns .btn { padding: 7px 8px; }
+}
+/* portrait (tablet stood up): the two top cards share a much narrower strip,
+   so the clock gives ground to the weather read-out */
+@media (orientation: portrait) {
+  #view-showcase { --wx-w: clamp(168px, 34vw, 280px); }
+  .sp-time { font-size: clamp(84px, min(26vmin, 22vw), 220px); }
+  .sp-dateline { font-size: clamp(24px, min(7vmin, 5.6vw), 60px); }
 }
 /* short landscape (netbook / split-screen tablet): keep the clock big but
    let the content keep a usable band */
 @media (max-height: 700px) {
-  #view-showcase { --hub-top: clamp(180px, 36vmin, 360px); }
-  .sp-emblem { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
-  .sp-time { font-size: clamp(96px, 28vmin, 208px); }
-  .sp-date { font-size: clamp(26px, 6vmin, 52px); }
+  .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
+  .sp-time { font-size: clamp(88px, 26vmin, 208px); }
+  .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
+  .hub-side .radar-slot.open { height: clamp(150px, 40vh, 260px); }
 }
 
 /* ================= toast ================= */
@@ -727,40 +835,47 @@ body.chrome-off #tabbar {
     <div class="date" id="ck-date"></div>
   </section>
 
-  <!-- ============ VIEW: SPLIT — hub: floating clock over a rotating stage ============ -->
+  <!-- ============ VIEW: SHOWCASE — clock + weather read-out over a news/food stage ============ -->
   <section class="view" id="view-showcase">
     <div class="hub-stage" id="sp-right">
       <div class="hub-scrim" aria-hidden="true"></div>
       <div class="hub-clock">
-        <div class="sp-emblem">
-          <div class="sun-emblem" id="sp-sun"></div>
-          <div class="moon-wrap" id="sp-moonwrap">
-            <canvas class="moon-emblem" id="sp-moon" width="200" height="200"></canvas>
-          </div>
-        </div>
         <div class="sp-clocktext">
           <div class="sp-time" id="sp-time"></div>
-          <div class="sp-date" id="sp-date"></div>
+          <div class="sp-dateline">
+            <span class="sp-astro" aria-hidden="true">
+              <span class="sun-emblem" id="sp-sun"></span>
+              <span class="moon-wrap" id="sp-moonwrap">
+                <canvas class="moon-emblem" id="sp-moon" width="72" height="72"></canvas>
+              </span>
+            </span>
+            <div class="sp-date" id="sp-date"></div>
+          </div>
         </div>
+      </div>
+      <!-- weather is a standing card, like the date: icon, temperature and
+           the day's numbers, with the radar panel unfolding beneath it -->
+      <div class="hub-side" id="sp-side">
+        <div class="hub-wx" id="sp-wx" role="button" tabindex="0"
+             title="Open the full weather view" aria-label="Current weather — open the weather view">
+          <div class="wxh-load">Loading weather…</div>
+        </div>
+        <div class="radar-slot" id="sp-radar-slot"></div>
       </div>
       <div class="sp-track" id="sp-track">
-        <div class="sp-slide sp-slide-wx">
-          <div class="wx-now card sp-wx-now" id="sp-wx-now"><div class="loading">Loading weather…</div></div>
-          <div class="hr-wrap" id="sp-hourly"></div>
-          <div class="radar-slot" id="sp-radar-slot"></div>
-        </div>
         <div class="sp-slide sp-slide-news">
-          <div class="sp-news" id="sp-news"><div class="loading">Loading stories…</div></div>
+          <div class="sp-slot" id="sp-news"><div class="loading">Loading stories…</div></div>
         </div>
         <div class="sp-slide sp-slide-food">
-          <div class="sp-food" id="sp-food"><div class="loading">Finding dinner ideas…</div></div>
+          <div class="sp-slot" id="sp-food"><div class="loading">Finding dinner ideas…</div></div>
         </div>
       </div>
+      <!-- tap arrows: page through the stories / dishes on the card in view -->
+      <button class="sp-nav sp-nav-l" id="sp-prev" aria-label="Previous story"><span data-ic="chevL"></span></button>
+      <button class="sp-nav sp-nav-r" id="sp-next" aria-label="Next story"><span data-ic="chevR"></span></button>
+      <div class="sp-count" id="sp-count"></div>
       <div class="sp-bar" id="sp-bar">
-        <div class="sp-dots" id="sp-dots"></div>
-        <div class="sp-bar-r">
-          <button class="btn mini" id="sp-radar-btn"><span data-ic="radar"></span> Radar</button>
-        </div>
+        <div class="sp-segs" id="sp-segs"></div>
       </div>
     </div>
   </section>
@@ -903,7 +1018,7 @@ body.chrome-off #tabbar {
 <script>(function () {
 "use strict";
 
-var BUILD = "v15";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v18";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -988,7 +1103,9 @@ var IC = {
   info:    '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.2v5.2"/><circle cx="12" cy="7.9" r="1.1" fill="currentColor" stroke="none"/>',
   drop:    '<path d="m12 2.7 5.66 5.66a8 8 0 1 1-11.32 0Z"/>',
   play:    '<path d="M7.6 4.9v14.2L19.3 12Z" fill="currentColor" stroke="none"/>',
-  pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>'
+  pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>',
+  chevL:   '<path d="M15 5.2 8.2 12 15 18.8"/>',
+  chevR:   '<path d="M9 5.2 15.8 12 9 18.8"/>'
 };
 function svgIcon(name, cls) {
   return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -1483,7 +1600,7 @@ function wmo(code, isDay) {
 }
 
 var WeatherView = {
-  els: {}, data: null, lastFetch: 0,
+  els: {}, data: null, lastFetch: 0, fetching: false,
 
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
@@ -1573,14 +1690,16 @@ var WeatherView = {
   },
 
   refresh: function (force) {
+    if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 15 * 60000) return;
     if (Store.settings.lat === null) return;
     var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
     fetch(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         self.data = data;
-        self.lastFetch = Date.now();
         Store.cache("weather", data);
         self.render();
         Rain.sync(data);
@@ -1606,14 +1725,13 @@ var WeatherView = {
             if (rb) rb.onclick = function () { WeatherView.refresh(true); };
           }
         }
-      });
+      })
+      .then(function () { self.fetching = false; });
   },
 
-  /* renders into the weather tab by default; the showcase passes its
-     own elements so both mounts share one fetch + one cache */
+  /* renders into the weather tab: hero + stat chips + hourly + 7-day row */
   /* hourly strip markup: now -> midnight with a temperature curve threaded
-     under the columns (one visual instead of card + chart duplicates).
-     Shared by the weather tab and the compact showcase slide. */
+     under the columns (one visual instead of card + chart duplicates). */
   hourlyHTML: function (d, start) {
     if (start < 0 || !d.hourly || !d.hourly.time) return "";
     var times = d.hourly.time;
@@ -1680,23 +1798,18 @@ var WeatherView = {
     return html;
   },
 
-  render: function (nowEl, hourlyEl, dailyEl, compact) {
+  render: function (nowEl, hourlyEl, dailyEl) {
     if (!this.data) return;
     nowEl = nowEl || this.els.now;
     hourlyEl = hourlyEl || this.els.hourly;
     dailyEl = dailyEl === undefined ? this.els.daily : dailyEl;
     var d = this.data;
     var s = Store.settings;
-    var deg = s.units === "imperial" ? "°F" : "°C";
     var windUnit = s.units === "imperial" ? "mph" : "km/h";
 
     /* current conditions */
     var c = d.current;
-    var isDay = true;
-    if (d.hourly && d.hourly.is_day && d.hourly.time) {
-      var idx = this.startIndex();
-      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) isDay = d.hourly.is_day[idx] === 1;
-    }
+    var isDay = this.isDayNow();
     var w = wmo(c.weather_code, isDay);
     var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
     var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
@@ -1729,59 +1842,29 @@ var WeatherView = {
       return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
     }
 
-    /* hero: glass slab, gradient temperature, glowing icon, stat chips.
-       The dedicated tab adds detail chips (UV + sunset) beyond the slide. */
+    /* hero: glass slab, gradient temperature, glowing icon, stat chips */
     var statsHTML =
       chip("Feels like", Math.round(c.apparent_temperature) + "°") +
       chip("High", hi === null ? "–" : hi + "°") +
       chip("Low", lo === null ? "–" : lo + "°") +
       chip("Rain", rain + "%") +
       chip("Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
-      chip("Humid", Math.round(c.relative_humidity_2m) + "%");
-    if (!compact && d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined) {
-      statsHTML += chip("UV", Math.round(d.daily.uv_index_max[0]));
-      if (d.daily.sunset) statsHTML += chip("Sunset", hm(d.daily.sunset[0]));
-    }
-    var heroHTML =
+      chip("Humid", Math.round(c.relative_humidity_2m) + "%") +
+      chip("UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
+        ? Math.round(d.daily.uv_index_max[0]) : "–") +
+      chip("Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
+    nowEl.innerHTML =
       '<div class="wx-top">' +
         '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
         '<div class="wx-desc">' + w[0] + "</div></div>" +
         '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + "</div></div>" +
       "</div>" +
       '<div class="wx-stats">' + statsHTML + "</div>";
-    nowEl.innerHTML = heroHTML;
-
-    /* compact mode (showcase slide): hero + 3-day mini row; the hourly strip
-       the pane is narrow and the type needs to stay readable from afar */
-    if (compact) {
-      var mini = '<div class="wx-mini">';
-      if (d.daily && d.daily.time) {
-        for (var k = 0; k < 3 && k < d.daily.time.length; k++) {
-          var mw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
-          var mdow = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
-          mini +=
-            '<div class="wx-mini-day">' +
-              '<div class="day-dow">' + mdow + "</div>" +
-              '<div class="day-ic">' + mw[1] + "</div>" +
-              '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
-              '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
-              band(k) +
-            "</div>";
-        }
-      }
-      mini += "</div>";
-      nowEl.innerHTML = '<div class="wx-col">' + heroHTML + mini + "</div>";
-      /* CSS decides whether the strip is visible on the slide (it needs
-         vertical room); one builder keeps both mounts identical */
-      if (hourlyEl) hourlyEl.innerHTML = this.hourlyHTML(d, start);
-      if (dailyEl) dailyEl.innerHTML = "";
-      return;
-    }
 
     if (start < 0) { hourlyEl.innerHTML = ""; if (dailyEl) dailyEl.innerHTML = ""; return; }
     hourlyEl.innerHTML = this.hourlyHTML(d, start);
 
-    /* next-days row (tab mount only; the showcase slide keeps it lean) */
+    /* next days */
     if (dailyEl && d.daily && d.daily.time) {
       var dh = "";
       for (var k = 0; k < d.daily.time.length && k < 7; k++) {
@@ -1801,6 +1884,17 @@ var WeatherView = {
       }
       dailyEl.innerHTML = dh;
     }
+  },
+
+  /* is it daylight at the location right now? (sun vs. moon icon) */
+  isDayNow: function () {
+    var d = this.data;
+    if (!d) return true;
+    if (d.hourly && d.hourly.is_day && d.hourly.time) {
+      var idx = this.startIndex();
+      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) return d.hourly.is_day[idx] === 1;
+    }
+    return true;
   },
 
   /* index of the first hourly slot >= current hour (in the location's timezone) */
@@ -2239,7 +2333,7 @@ var NEWS_ORDER = ["hn", "devto", "gh", "ars", "tc", "bbc", "npr", "guardian", "a
 var NEWS_CAPS = { hn: 8, devto: 6, gh: 6, ars: 5, tc: 5, bbc: 5, npr: 5, guardian: 5, aj: 5, scidaily: 5 };
 
 var NewsView = {
-  els: {}, items: null, lastFetch: 0,
+  els: {}, items: null, lastFetch: 0, fetching: false,
 
   init: function () {
     this.els = { list: $("#hn-list"), refresh: $("#hn-refresh") };
@@ -2284,10 +2378,15 @@ var NewsView = {
   },
 
   refresh: function (force) {
+    if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 10 * 60000) return;
     var self = this;
     var ids = this.enabled();
     if (!ids.length) { this.items = []; this.render(); return; }
+    /* the attempt is what gets stamped, not the win: a feed that fails
+       shouldn't be asked again every time the showcase paints a card */
+    this.fetching = true;
+    this.lastFetch = Date.now();
     if (!this.items) this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
     var jobs = ids.map(function (id) {
       return Promise.resolve()
@@ -2305,7 +2404,6 @@ var NewsView = {
       });
       if (!lists.length) throw new Error("no sources returned");
       self.items = self.merge(lists);
-      self.lastFetch = Date.now();
       self.render();
       if (self.onData) self.onData();
     }).catch(function (e) {
@@ -2316,7 +2414,7 @@ var NewsView = {
         var rb = self.els.list.querySelector(".retry-btn");
         if (rb) rb.onclick = function () { NewsView.refresh(true); };
       }
-    });
+    }).then(function () { self.fetching = false; });
   },
 
   render: function (listEl) {
@@ -2402,7 +2500,7 @@ var FoodSheet = {
 };
 
 var FoodView = {
-  els: {}, meals: null, lastFetch: 0,
+  els: {}, meals: null, lastFetch: 0, fetching: false,
 
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
@@ -2426,8 +2524,11 @@ var FoodView = {
   },
 
   refresh: function (force) {
+    if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
     var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();      /* the attempt, so a dead API isn't asked again per card */
     if (force || !this.meals) this.els.grid.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
     var reqs = [];
     for (var i = 0; i < 6; i++) {
@@ -2443,13 +2544,12 @@ var FoodView = {
       });
       if (!meals.length) throw new Error("no meals returned");
       self.meals = meals;
-      self.lastFetch = Date.now();
       Store.cache("food", meals);
       self.render();
       if (self.onData) self.onData();
     }).catch(function () {
       if (!self.meals) self.renderFallback();
-    });
+    }).then(function () { self.fetching = false; });
   },
 
   render: function () {
@@ -2503,10 +2603,11 @@ var FoodView = {
 };
 
 /* ================================================================
-   VIEW: SPLIT — clock pinned left, weather / news / food carousel
-   on the right. Swipe (or dots) moves the carousel; it also rotates
-   on an interval chosen in settings. Radar expands inside the
-   weather slide.
+   VIEW: SHOWCASE — clock + a compact weather card floating over a
+   two-card stage (news / food). Swipe or the labelled pills move the
+   carousel; the tap arrows page through the stories or the dishes
+   inside the card you're looking at. It also rotates on an interval
+   chosen in settings. Radar unfolds from the weather card.
    ================================================================ */
 /* the single radar map lives in whichever weather section is open */
 function placeRadar(where) {
@@ -2517,6 +2618,10 @@ function placeRadar(where) {
 }
 
 var ShowcaseView = {
+  /* what the carousel cycles through. Weather used to be the first of
+     three slides; it now sits in the top-right corner permanently. */
+  SEGS: [{ id: "news", label: "News", noun: "story" },
+         { id: "food", label: "Food", noun: "dish" }],
   els: {}, idx: 0, foodIdx: 0, newsIdx: 0, rotTimer: null, foodTimer: null, newsTimer: null, swipe: null,
 
   init: function () {
@@ -2524,19 +2629,20 @@ var ShowcaseView = {
     this.els = {
       time: $("#sp-time"), date: $("#sp-date"),
       sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
-      right: $("#sp-right"), track: $("#sp-track"), dots: $("#sp-dots"),
-      bar: $("#sp-bar"),
-      wxNow: $("#sp-wx-now"), wxHourly: $("#sp-hourly"), news: $("#sp-news"), food: $("#sp-food"),
-      radarBtn: $("#sp-radar-btn"), radarSlot: $("#sp-radar-slot")
+      right: $("#sp-right"), track: $("#sp-track"), segs: $("#sp-segs"), side: $("#sp-side"),
+      bar: $("#sp-bar"), prev: $("#sp-prev"), next: $("#sp-next"), count: $("#sp-count"),
+      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food"),
+      radarSlot: $("#sp-radar-slot")
     };
-    for (var i = 0; i < 3; i++) {
-      var d = document.createElement("button");
-      d.className = "sp-dot";
-      d.setAttribute("aria-label", "Section " + (i + 1));
-      (function (k) { d.onclick = function () { self.go(k); }; })(i);
-      this.els.dots.appendChild(d);
-    }
-    /* swipe on the right pane only — the clock side stays put */
+    this.SEGS.forEach(function (s, k) {
+      var b = document.createElement("button");
+      b.className = "sp-seg";
+      b.textContent = s.label;
+      b.setAttribute("aria-label", "Show the " + s.label.toLowerCase() + " card");
+      b.onclick = function () { self.go(k); };
+      self.els.segs.appendChild(b);
+    });
+    /* swipe on the stage — the clock and weather cards ride along with it */
     this.els.right.addEventListener("touchstart", function (e) {
       var t = e.touches[0];
       self.swipe = { x: t.clientX, y: t.clientY };
@@ -2551,31 +2657,51 @@ var ShowcaseView = {
       if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
       self.go(self.idx + (dx < 0 ? 1 : -1));
     }, { passive: true });
-    this.els.radarBtn.onclick = function () { self.toggleRadar(); };
-    /* tapping the food card opens the recipe options sheet (unless the
-       gesture was a carousel swipe, which just moved) */
-    this.els.food.addEventListener("click", function (e) {
-      if (e.target && e.target.closest && e.target.closest("a")) return;
-      if (e.target && e.target.closest && e.target.closest(".sp-food-card")) {
-        if (Date.now() - (self._swipedAt || 0) < 600) return;
-        var meals = FoodView.meals;
-        if (!meals || !meals.length) return;
-        var k = ((self.foodIdx % meals.length) + meals.length) % meals.length;
-        FoodSheet.open(meals[k]);
-      }
+    /* the tap arrows: previous / next story or dish */
+    this.els.prev.onclick = function () { self.stepItem(-1); };
+    this.els.next.onclick = function () { self.stepItem(1); };
+    /* weather card: its radar pill unfolds the corner map; a tap anywhere
+       else on the card opens the full weather view (a swipe never counts) */
+    this.els.wx.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxopen]")) { App.show("weather"); return; }
+      if (Date.now() - (self._swipedAt || 0) < 600) return;
+      App.show("weather");
     });
-    /* a swipe that ended over the news card shouldn't count as a tap */
-    this.els.news.addEventListener("click", function (e) {
-      if (Date.now() - (self._swipedAt || 0) < 660) e.preventDefault();
+    this.els.wx.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); App.show("weather"); }
     });
+    /* the two cards are tapped the same way, because they are the same card:
+       a swipe that only moved never counts as a tap, and a real tap opens
+       whatever the card holds — the story natively, the dish through the
+       recipe sheet the food tab uses */
+    this.els.right.addEventListener("click", function (e) {
+      var card = e.target.closest ? e.target.closest(".sp-card") : null;
+      if (!card) return;
+      if (Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
+      if (card.getAttribute("data-card") === "food") self.openFoodSheet();
+    });
+    /* the dish card is a button, so the keyboard gets it too */
+    this.els.right.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var card = e.target.closest ? e.target.closest(".sp-card") : null;
+      if (!card || card.getAttribute("data-card") !== "food") return;
+      e.preventDefault();
+      self.openFoodSheet();
+    });
+    window.addEventListener("resize", function () { self.fitHub(); });
   },
 
   show: function () {
     this.renderClock(true);
-    this.syncBar();
-    this.renderSlide();
-    this.markDots();
+    this.renderWeather();
+    this.markSegs();
     this.showBar(2200);
+    this.renderSlide();
+    if (this.els.radarSlot.classList.contains("open")) {
+      placeRadar("sp");
+      RadarView.show();
+    }
     this.startTimers();
   },
 
@@ -2585,50 +2711,96 @@ var ShowcaseView = {
     RadarView.hide();
   },
 
-  go: function (i) {
-    this.idx = ((i % 3) + 3) % 3;
+  /* move between the two cards. rearm === false is the rotation talking to
+     itself: it must not rebuild the interval it is standing in. */
+  go: function (i, rearm) {
+    var n = this.SEGS.length;
+    this.idx = ((i % n) + n) % n;
     this.els.track.style.transform = "translateX(" + (-this.idx * 100) + "%)";
-    this.markDots();
-    this.syncBar();
+    this.markSegs();
     /* the pager surfaces for a beat with every transition */
-    this.showBar(1500);
+    this.showBar(1800);
     this.renderSlide();
-    if (this.idx === 0 && this.els.radarSlot.classList.contains("open")) {
-      placeRadar("sp");
-      RadarView.show();
-    } else {
-      placeRadar("wx");
-    }
+    /* a card you moved to by hand gets the full interval before it moves on */
+    if (rearm !== false) this.startTimers();
   },
 
-  /* bottom bar follows the carousel: radar toggle only on the weather
-     slide (hidden, not removed — the bar's grid keeps the dots centered) */
-  syncBar: function () {
-    this.els.radarBtn.style.visibility = this.idx === 0 ? "visible" : "hidden";
+  /* the tap arrows: step through the list the current card is showing */
+  stepItem: function (dir) {
+    var list = this.listFor(this.idx);
+    if (!list || list.length < 2) return;
+    if (this.idx === 0) { this.newsIdx += dir; this.renderNews(); }
+    else { this.foodIdx += dir; this.renderFood(); }
+    this.showBar(1800);
+    /* re-arm the rotation so it doesn't move on a second after your tap */
+    this.startTimers();
   },
 
-  /* the floating pager: shown for `ms` (0 = stay until told otherwise),
-     then faded back out so the content keeps the whole surface */
+  /* which feed a card shows: 0 = stories, 1 = dishes */
+  listFor: function (i) { return i === 0 ? NewsView.items : FoodView.meals; },
+
+  /* the little "3 / 24" tucked under the right arrow */
+  setCount: function (text) {
+    var el = this.els.count;
+    if (!el) return;
+    if (text) { el.textContent = text; el.classList.add("show"); }
+    else el.classList.remove("show");
+  },
+
+  /* arrows name what they page through, and stand down when there's
+     nothing to page (feeds down, a single dish) */
+  syncNav: function () {
+    var seg = this.SEGS[this.idx];
+    var list = this.idx === 0 ? NewsView.items : FoodView.meals;
+    this.els.right.classList.toggle("nav-off", !list || list.length < 2);
+    [[this.els.prev, "Previous"], [this.els.next, "Next"]].forEach(function (p) {
+      var word = p[1] + " " + seg.noun;
+      p[0].setAttribute("aria-label", word);
+      p[0].title = word;
+    });
+  },
+
+  markSegs: function () {
+    var segs = this.els.segs.children;
+    for (var k = 0; k < segs.length; k++) segs[k].classList.toggle("on", k === this.idx);
+  },
+
+  /* the floating pager + arrows: shown for `ms` (0 = stay until told
+     otherwise), then faded back out so the content keeps the whole surface */
   showBar: function (ms) {
     var self = this;
     this.els.bar.classList.add("live");
+    this.els.right.classList.add("nav-live");
     clearTimeout(this.barTimer);
-    if (ms) this.barTimer = setTimeout(function () { self.els.bar.classList.remove("live"); }, ms);
+    if (ms) this.barTimer = setTimeout(function () {
+      self.els.bar.classList.remove("live");
+      self.els.right.classList.remove("nav-live");
+    }, ms);
   },
   hideBar: function () {
     clearTimeout(this.barTimer);
     this.barTimer = null;
     this.els.bar.classList.remove("live");
+    this.els.right.classList.remove("nav-live");
   },
 
-  markDots: function () {
-    var dots = this.els.dots.children;
-    for (var k = 0; k < dots.length; k++) dots[k].classList.toggle("on", k === this.idx);
+  /* The clock slab and the weather card share the top strip. Measure them
+     and scale the slab down from its own corner rather than let the two
+     collide; the scrim depth then follows the taller of the pair. */
+  fitHub: function () {
+    var stage = this.els.right, clock = $(".hub-clock");
+    if (!stage || !clock || !this.els.side) return;
+    var GAP = 12;
+    var room = this.els.side.offsetLeft - GAP - clock.offsetLeft;
+    var k = clock.offsetWidth > room ? Math.max(0.55, room / clock.offsetWidth) : 1;
+    stage.style.setProperty("--hub-k", k.toFixed(3));
+    var band = Math.max(clock.offsetHeight * k, this.els.wx.offsetHeight);
+    stage.style.setProperty("--hub-top",
+      Math.round(clamp(band, 120, stage.offsetHeight * 0.62)) + "px");
   },
 
   renderSlide: function () {
-    if (this.idx === 0) this.renderWeather();
-    else if (this.idx === 1) this.renderNews();
+    if (this.idx === 0) this.renderNews();
     else this.renderFood();
   },
 
@@ -2646,11 +2818,10 @@ var ShowcaseView = {
     this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
     var mp = Astro.moonPhase(now);
     if (1 - sunOp > 0.03 || force) {
-      /* keep the moon inside its emblem box on every layout (the stacked
-         small-screen banner has a much smaller emblem than vmin implies) */
-      var box = this.els.moonwrap.parentNode;
-      var size = Math.round(clamp((box.clientWidth || 96) * 1.25, 48,
-        Math.min(window.innerWidth, window.innerHeight) * 0.13));
+      /* the badge is inline in the date line: draw the moon at the size the
+         box actually has, whatever the date type scaled to */
+      var box = this.els.moonwrap;
+      var size = Math.round(clamp(box.clientWidth || 28, 18, 72));
       Astro.drawMoon(this.els.moon, mp.phase, {
         size: size,
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
@@ -2658,28 +2829,99 @@ var ShowcaseView = {
     }
   },
 
+  /* the corner read-out: condition icon, temperature, the day's numbers.
+     Everything richer (hourly strip, 7 days, UV, sunset) stays in the tab. */
   renderWeather: function () {
+    var el = this.els.wx;
+    if (!el) return;
     if (Store.settings.lat === null) {
-      this.els.wxNow.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
-        '<div class="err-detail">Set your location in Settings.</div></div>';
-      this.els.wxHourly.innerHTML = "";
+      el.innerHTML = '<div class="wxh-load">No location set</div>' +
+        '<div class="wxh-meta">Set it in Settings</div>';
+      this.fitHub();
       return;
     }
-    if (WeatherView.data) WeatherView.render(this.els.wxNow, this.els.wxHourly, null, true);
-    else if (!WeatherView.lastFetch) WeatherView.refresh(false);
+    var d = WeatherView.data;
+    if (!d || !d.current) {
+      if (!WeatherView.lastFetch) WeatherView.refresh(false);
+      el.innerHTML = '<div class="wxh-load">Loading weather…</div>';
+      this.fitHub();
+      return;
+    }
+    var c = d.current;
+    var w = wmo(c.weather_code, WeatherView.isDayNow());
+    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+    var st = WeatherView.startIndex();
+    var rain = (d.hourly && d.hourly.precipitation_probability && st >= 0)
+      ? d.hourly.precipitation_probability[st] : 0;
+    el.innerHTML =
+      '<div class="wxh-top">' +
+        '<div class="wxh-icon">' + w[1] + "</div>" +
+        '<div class="wxh-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+      "</div>" +
+      '<div class="wxh-desc">' + w[0] + "</div>" +
+      '<div class="wxh-meta">' +
+        "<span>H <b>" + (hi === null ? "–" : hi + "°") + "</b></span>" +
+        "<span>L <b>" + (lo === null ? "–" : lo + "°") + "</b></span>" +
+        "<span>" + svgIcon("drop", "drop-ic") + rain + "%</span>" +
+      "</div>" +
+      '<div class="wxh-btns">' +
+        '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
+        '<button class="btn" data-wxopen title="Open the full weather view">' +
+          svgIcon("weather") + " More</button>" +
+      "</div>";
+    this.syncRadarBtn();
+    this.fitHub();
   },
 
-  /* one headline at a time, food-card style: image when the source carries
-     one, designed fallback otherwise; cycles on the rotation interval.
+  /* the radar pill doubles as the map's close button while it's open */
+  syncRadarBtn: function () {
+    var btn = this.els.wx.querySelector("[data-wxradar]");
+    if (!btn) return;
+    var open = this.els.radarSlot.classList.contains("open");
+    btn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
+  },
+
+  /* both showcase cards are built by one function: photo over a wash, one
+     headline of type, one kicker, one hint. Only the content they carry — and
+     what the tap opens — is different. */
+  card: function (o) {
+    var open = o.href
+      ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
+      : '<div class="sp-card" role="button" tabindex="0" data-card="food">';
+    return open +
+      '<div class="sp-card-wash"></div>' +
+      (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
+      '<div class="sp-card-grad"></div>' +
+      '<div class="sp-card-body">' +
+        '<div class="sp-card-title">' + esc(o.title) + "</div>" +
+        '<div class="sp-card-kicker">' + o.kicker + "</div>" +
+        '<div class="sp-card-hint">' + esc(o.hint) + " " + svgIcon("ext") + "</div>" +
+      "</div>" +
+      (o.href ? "</a>" : "</div>");
+  },
+
+  /* a photo that fails to load just uncovers the wash already behind it */
+  wireImg: function (mount) {
+    var img = mount.querySelector(".sp-card-img");
+    if (img) img.addEventListener("error", function () { img.style.display = "none"; });
+  },
+
+  /* index into a feed that may have arrived shorter than last time */
+  slot: function (n, len) { return ((n % len) + len) % len; },
+
+  /* one headline at a time; cycles on the rotation interval.
      The full list lives in the News tab. */
   renderNews: function () {
     var items = NewsView.items;
     if (!items || !items.length) {
       if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
       this.els.news.innerHTML = '<div class="loading">Loading stories…</div>';
+      this.setCount(null);
+      this.syncNav();
       return;
     }
-    var i = ((this.newsIdx % items.length) + items.length) % items.length;
+    var i = this.slot(this.newsIdx, items.length);
     var it = items[i];
     var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
     var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
@@ -2687,21 +2929,16 @@ var ShowcaseView = {
     if (it.score) bits.push(scoreIcon + " " + it.score);
     if (it.author) bits.push(esc(it.author));
     if (it.t) bits.push(timeAgo(it.t));
-    this.els.news.innerHTML =
-      '<a class="sp-news-card" href="' + esc(it.url) + '" target="_blank" rel="noopener">' +
-        '<div class="sp-news-back">' + svgIcon("news") +
-          '<div class="nfb-src">' + esc(srcName) + "</div></div>" +
-        (it.img ? '<img class="sp-news-img" src="' + esc(it.img) + '" alt="" loading="lazy">' : "") +
-        '<div class="sp-news-grad"></div>' +
-        '<div class="sp-news-count">' + (i + 1) + " / " + items.length + "</div>" +
-        '<div class="sp-news-body">' +
-          '<div class="sp-news-title">' + esc(it.title) + "</div>" +
-          '<div class="sp-news-meta"><b class="news-src">' + esc(srcName) + "</b>" +
-            (bits.length ? " · " + bits.join(" · ") : "") + "</div>" +
-        "</div>" +
-      "</a>";
-    var img = this.els.news.querySelector(".sp-news-img");
-    if (img) img.addEventListener("error", function () { img.style.display = "none"; });
+    this.els.news.innerHTML = this.card({
+      href: it.url,
+      img: it.img,
+      title: it.title,
+      kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : ""),
+      hint: "Tap to read the story"
+    });
+    this.wireImg(this.els.news);
+    this.setCount((i + 1) + " / " + items.length);
+    this.syncNav();
   },
 
   /* one meal card at a time; cycles on the rotation interval */
@@ -2710,39 +2947,38 @@ var ShowcaseView = {
     if (!meals || !meals.length) {
       if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
       this.els.food.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+      this.setCount(null);
+      this.syncNav();
       return;
     }
-    var i = ((this.foodIdx % meals.length) + meals.length) % meals.length;
+    var i = this.slot(this.foodIdx, meals.length);
     var m = meals[i];
-    var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
-    var recipe = m.strSource || m.strYoutube || search;
-    this.els.food.innerHTML =
-      '<div class="sp-food-card">' +
-        '<img class="sp-food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
-        '<div class="sp-food-fallback">' + svgIcon("food") + "</div>" +
-        '<div class="sp-food-grad"></div>' +
-        '<div class="sp-food-count">' + (i + 1) + " / " + meals.length + "</div>" +
-        '<div class="sp-food-body">' +
-          "<div>" +
-            '<div class="sp-food-name">' + esc(m.strMeal) + "</div>" +
-            '<div class="sp-food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
-          "</div>" +
-          '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ' + svgIcon("ext") + "</a>" +
-          '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">' + svgIcon("search") + "</a>" +
-        "</div>" +
-      "</div>";
-    var img = this.els.food.querySelector(".sp-food-img");
-    if (img) img.addEventListener("error", function () {
-      img.style.display = "none";
-      var fb = img.parentNode.querySelector(".sp-food-fallback");
-      if (fb) fb.style.display = "flex";
+    var kicker = "<b>" + esc(m.strCategory || "Recipe") + "</b>";
+    if (m.strArea) kicker += " · " + esc(m.strArea);
+    this.els.food.innerHTML = this.card({
+      img: m.strMealThumb,
+      alt: m.strMeal,
+      title: m.strMeal,
+      kicker: kicker,
+      hint: "Tap for recipe options"
     });
+    this.wireImg(this.els.food);
+    this.setCount((i + 1) + " / " + meals.length);
+    this.syncNav();
+  },
+
+  /* the food card's tap: the same options sheet the food tab uses */
+  openFoodSheet: function () {
+    var meals = FoodView.meals;
+    if (!meals || !meals.length) return;
+    FoodSheet.open(meals[this.slot(this.foodIdx, meals.length)]);
   },
 
   toggleRadar: function () {
     var open = !this.els.radarSlot.classList.contains("open");
     this.els.radarSlot.classList.toggle("open", open);
-    this.els.radarBtn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
+    this.els.right.classList.toggle("radar-open", open);   /* keeps the type clear of the map */
+    this.syncRadarBtn();
     /* keep the pager up while the map is open so Close stays reachable */
     if (open) this.showBar(0); else this.showBar(1500);
     if (open) {
@@ -2755,31 +2991,37 @@ var ShowcaseView = {
     }
   },
 
+  /* One interval, not three: every beat hands the stage to the other card and
+     takes that card's next story or dish, so both lists get walked instead of
+     the same top item coming back round. (Three intervals used to rebuild each
+     other on every rotation, which quietly cancelled the item-advance timers —
+     the card swapped, the content inside it never did.) */
   startTimers: function () {
     this.stopTimers();
-    var self = this;
     var iv = Store.settings.splitInterval || 0;
-    if (iv > 0) {
-      this.rotTimer = setInterval(function () { self.go(self.idx + 1); }, iv * 1000);
-      this.foodTimer = setInterval(function () {
-        if (self.idx === 2 && FoodView.meals && FoodView.meals.length > 1) {
-          self.foodIdx++;
-          self.renderFood();
-        }
-      }, iv * 1000);
-      this.newsTimer = setInterval(function () {
-        if (self.idx === 1 && NewsView.items && NewsView.items.length > 1) {
-          self.newsIdx++;
-          self.renderNews();
-        }
-      }, iv * 1000);
+    if (iv <= 0) return;
+    var self = this;
+    this.rotTimer = setInterval(function () { self.beat(); }, iv * 1000);
+  },
+
+  /* one rotation step: the card you're leaving moves on to its next story or
+     dish, then the stage hands over to the other card — skipping one whose
+     feed is down. So each feed walks its own list, one item per appearance. */
+  beat: function () {
+    var n = this.SEGS.length;
+    var here = this.listFor(this.idx);
+    if (here && here.length > 1) { if (this.idx === 0) this.newsIdx++; else this.foodIdx++; }
+    var target = this.idx;
+    for (var k = 1; k <= n; k++) {
+      var cand = (this.idx + k) % n;
+      var list = this.listFor(cand);
+      if (list && list.length) { target = cand; break; }
     }
+    this.go(target, false);
   },
   stopTimers: function () {
     clearInterval(this.rotTimer);
-    clearInterval(this.foodTimer);
-    clearInterval(this.newsTimer);
-    this.rotTimer = this.foodTimer = this.newsTimer = null;
+    this.rotTimer = null;
   }
 };
 
@@ -3047,10 +3289,15 @@ var App = {
 
     /* react to the change */
     ClockView.updateSkyDependents(true);
-    if (this.current === "showcase") { ShowcaseView.renderClock(true); ShowcaseView.renderSlide(); ShowcaseView.startTimers(); }
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     if (this.current === "weather") WeatherView.show();
+    if (this.current === "showcase") {
+      ShowcaseView.renderClock(true);
+      ShowcaseView.renderWeather();   /* re-reads weather for the new location */
+      ShowcaseView.renderSlide();
+      ShowcaseView.startTimers();
+    }
     NewsView.lastFetch = 0;
     NewsView.loadFromCache();
     NewsView.refresh(this.current === "news" || this.current === "showcase");
@@ -3317,10 +3564,10 @@ function boot() {
   ShowcaseView.init();
   FoodSheet.init();
 
-  /* shared feeds re-render the showcase slides when fresh data lands */
-  WeatherView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderWeather(); };
-  NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderNews(); };
-  FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 2) ShowcaseView.renderFood(); };
+  /* shared feeds re-render the showcase card the fresh data belongs to */
+  WeatherView.onData = function () { if (App.current === "showcase") ShowcaseView.renderWeather(); };
+  NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderNews(); };
+  FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderFood(); };
   App.init();
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
@@ -3341,7 +3588,7 @@ function boot() {
   ensureLocation();
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
-                  News: NewsView, Food: FoodView, Weather: WeatherView };
+                  News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView };
 }
 
 if (document.readyState === "loading") {

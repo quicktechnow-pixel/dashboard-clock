@@ -559,6 +559,8 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
+var BUILD = "v3";   // shown in Settings ▸ fineprint; helps spot stale caches
+
 /* ================================================================
    HELPERS
    ================================================================ */
@@ -837,7 +839,21 @@ var Sky = {
   currentAlt: function (date) {
     if (this.debugAlt !== null) return this.debugAlt;
     var s = Store.settings;
-    if (s.lat !== null && s.lon !== null) return Astro.position(date, s.lat, s.lon).altitude;
+    if (s.lat !== null && s.lon !== null) {
+      var alt = Astro.position(date, s.lat, s.lon).altitude;
+      /* sanity: the theme should agree with the viewer's own clock.
+         If the saved location lives in a different timezone than the
+         device (stale or mis-set location), a "day" sun there would
+         paint the UI light while the device says midnight — trust the
+         device's local solar time in that case. */
+      var wd = WeatherView.data || (Store.getCached("weather") || {}).d;
+      if (wd && wd.utc_offset_seconds !== undefined) {
+        var locOff = wd.utc_offset_seconds / 3600;
+        var devOff = -date.getTimezoneOffset() / 60;
+        if (Math.abs(locOff - devOff) > 2) alt = this.fallbackAlt(date);
+      }
+      return alt;
+    }
     return this.fallbackAlt(date);
   },
 
@@ -2066,7 +2082,7 @@ var App = {
     var mp = Astro.moonPhase(new Date());
     $("#set-diag").textContent =
       "Sun " + alt.toFixed(0) + "° (" + (alt > 0 ? "day" : alt > -6 ? "twilight" : alt > -12 ? "dusk" : "night") +
-      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%";
+      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "% · build " + BUILD;
     $("#modal-backdrop").classList.add("show");
   },
 

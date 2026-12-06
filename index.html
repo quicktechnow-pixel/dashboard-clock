@@ -2,270 +2,1809 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#0f1115">
-<title>Dashboard Clock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a1124">
+<link rel="icon" href="data:,">
+<title>Dashboard</title>
+<!--
+  ============================================================
+  TABLET DASHBOARD — single-file app (v2)
+  Views: clock · weather · radar · news · food
+
+  TO ADD A NEW VIEW LATER:
+    1. Add a <section class="view" id="view-xxx"> with its markup.
+    2. Write a module object: var MyView = { init: function(){}, show: function(){}, hide: function(){} };
+    3. Add to the VIEWS array: { id:"xxx", icon:"🔔", label:"Alerts", mod: MyView }
+       That's it — tabs, swipe navigation and routing pick it up.
+
+  DATA SOURCES (all free, no API keys):
+    Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
+    News    : hacker-news.firebaseio.com Food : www.themealdb.com
+
+  DEBUG URL PARAMS: ?view=clock|weather|radar|news|food  ?fmt=12|24
+                    ?units=metric|imperial  ?lat=..&lon=..&label=..  ?sunalt=-12 (palette preview)
+  ============================================================
+-->
 <style>
-  :root {
-    --bg: #0f1115;
-    --fg: #e8eaf0;
-    --dim: #8b91a0;
-    --accent: #5eb0ff;
-    --card: #181c24;
-    --card-border: #262c38;
-  }
+/* ================= base & theme ================= */
+:root {
+  --sky-top: #0a1124;
+  --sky-bot: #1e2745;
+  --fg: #d3d7e3;
+  --fg-dim: #757d93;
+  --accent: #8fbcff;
+  --card: rgba(19,24,39,0.78);
+  --card-line: rgba(255,255,255,0.10);
+  --star-op: 0;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial,
+               "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bot) 100%);
+  color: var(--fg);
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+a { color: var(--accent); text-decoration: none; }
 
-  * { margin: 0; padding: 0; box-sizing: border-box; }
+/* ================= starfield ================= */
+#stars {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+  opacity: var(--star-op); transition: opacity 3s linear;
+}
 
-  html, body {
-    height: 100%;
-    overflow: hidden;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
+/* ================= top bar ================= */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 42px; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; opacity: 0.75;
+}
+#topbar:hover { opacity: 1; }
+#loc-btn {
+  font-size: 13px; color: var(--fg-dim); padding: 6px 10px; border-radius: 8px;
+  max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#loc-btn:active { background: var(--card); }
+#gear-btn { font-size: 18px; padding: 6px 10px; border-radius: 8px; color: var(--fg-dim); }
+#gear-btn:active { background: var(--card); }
 
-  body {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2vh;
-    padding: 4vh 6vw;
-  }
+/* ================= views ================= */
+#views { position: fixed; top: 42px; bottom: 62px; left: 0; right: 0; z-index: 1; }
+.view {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  display: none; flex-direction: column; overflow: hidden;
+}
+.view.active { display: flex; }
 
-  .greeting {
-    font-size: clamp(18px, 3.2vmin, 32px);
-    color: var(--dim);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
+/* generic bits */
+.card {
+  background: var(--card); border: 1px solid var(--card-line);
+  border-radius: 16px;
+}
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 16px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--card-line);
+  font-size: 14px; color: var(--fg);
+}
+.btn:active { transform: scale(0.97); }
+.btn.mini { padding: 6px 12px; font-size: 13px; }
+.loading, .error-card { margin: auto; text-align: center; color: var(--fg-dim); padding: 30px; }
+.error-card .err-title { font-size: 17px; color: var(--fg); margin-bottom: 6px; }
+.error-card .err-detail { font-size: 13px; margin-bottom: 14px; word-break: break-word; }
 
-  .time {
-    font-size: clamp(72px, 26vmin, 240px);
-    font-weight: 200;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    display: flex;
-    align-items: baseline;
-    gap: 0.15em;
-  }
+/* ================= clock view ================= */
+#view-clock { align-items: center; justify-content: center; gap: 1.4vmin; text-align: center; }
+.greeting {
+  font-size: 2.6vmin; color: var(--fg-dim);
+  letter-spacing: 0.12em; text-transform: uppercase;
+}
+.emblem-zone {
+  position: relative; width: 24vmin; height: 24vmin;
+  display: flex; align-items: center; justify-content: center;
+}
+.sun-emblem {
+  position: absolute; width: 14vmin; height: 14vmin; border-radius: 50%;
+  background: radial-gradient(circle at 42% 38%, #fffbe8 0%, #ffe27a 45%, #ffb84d 78%, rgba(255,170,60,0) 100%);
+  box-shadow: 0 0 55px 16px rgba(255,190,90,0.35), 0 0 110px 40px rgba(255,170,80,0.14);
+  animation: sunpulse 6s ease-in-out infinite;
+}
+@keyframes sunpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+.moon-emblem { position: absolute; }
+.time {
+  font-size: 19vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  display: flex; align-items: baseline; justify-content: center;
+}
+.t-sec { font-size: 0.3em; font-weight: 300; color: var(--fg-dim); margin-left: 0.12em; }
+.t-mer { font-size: 0.22em; font-weight: 400; color: var(--accent); margin-left: 0.18em; }
+.date { font-size: 4.2vmin; font-weight: 300; opacity: 0.9; }
+.statusline { font-size: 1.9vmin; color: var(--fg-dim); letter-spacing: 0.03em; padding: 0 4vw; }
 
-  .seconds {
-    font-size: 0.28em;
-    font-weight: 300;
-    color: var(--dim);
-  }
+/* ================= view header (mini clock) ================= */
+.view-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 4px; }
+.mini-clock { font-size: 34px; font-weight: 250; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.mini-sub { font-size: 13px; color: var(--fg-dim); }
+.view-title { font-size: 14px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
 
-  .meridiem {
-    font-size: 0.22em;
-    font-weight: 400;
-    color: var(--accent);
-  }
+/* ================= weather view ================= */
+#view-weather { padding: 0 16px 8px; }
+.wx-now { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px 22px; margin-top: 8px; }
+.wx-now-main { display: flex; align-items: center; gap: 16px; }
+.wx-icon { font-size: 50px; line-height: 1; }
+.wx-temp { font-size: 52px; font-weight: 200; line-height: 1; }
+.wx-desc { font-size: 15px; color: var(--fg-dim); margin-top: 4px; }
+.wx-now-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; color: var(--fg-dim); }
+.wx-now-meta b { color: var(--fg); font-weight: 600; }
+.section-title { font-size: 13px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+.scroll-x {
+  display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden;
+  padding: 4px 2px 10px; -webkit-overflow-scrolling: touch;
+}
+.scroll-x::-webkit-scrollbar { height: 6px; }
+.scroll-x::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
+.hr-card { flex: 0 0 auto; width: 86px; padding: 12px 6px; text-align: center; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); }
+.hr-card.now { border-color: var(--accent); }
+.hr-time { font-size: 12px; color: var(--fg-dim); white-space: nowrap; }
+.hr-icon { font-size: 26px; margin: 6px 0; }
+.hr-temp { font-size: 17px; font-weight: 600; }
+.hr-precip { font-size: 11px; color: var(--fg-dim); margin-top: 3px; height: 14px; }
+.wx-meta { font-size: 12px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
 
-  .date {
-    font-size: clamp(20px, 4.5vmin, 44px);
-    font-weight: 300;
-    color: var(--fg);
-    opacity: 0.85;
-  }
+/* ================= radar view ================= */
+#view-radar { padding: 0; }
+#radar-map {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  overflow: hidden; touch-action: none; cursor: grab;
+  background: rgba(0,0,0,0.25);
+}
+#radar-map:active { cursor: grabbing; }
+.radar-layer { position: absolute; top: 0; left: 0; transition: opacity 0.25s linear; }
+.radar-tile { position: absolute; width: 256px; height: 256px; pointer-events: none; }
+.radar-hud-title { position: absolute; top: 10px; left: 12px; font-size: 14px; padding: 7px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); }
+.radar-frame { position: absolute; top: 10px; right: 12px; font-size: 14px; padding: 7px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); font-variant-numeric: tabular-nums; }
+.radar-frame:empty { display: none; }
+.radar-controls { position: absolute; bottom: 14px; right: 12px; display: flex; align-items: center; gap: 8px; }
+.radar-controls .btn { width: 42px; height: 42px; justify-content: center; font-size: 18px; padding: 0; }
+#rd-z { min-width: 30px; text-align: center; font-size: 14px; color: var(--fg-dim); }
+.radar-note {
+  position: absolute; bottom: 14px; left: 12px; font-size: 13px; color: var(--fg-dim);
+  padding: 7px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); max-width: 60%;
+}
+.radar-note:empty { display: none; }
 
-  .bottom {
-    position: fixed;
-    bottom: 2.5vh;
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
+/* ================= news view ================= */
+#view-news { padding: 0 16px 8px; }
+.news-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; max-width: 900px; width: 100%; margin: 0 auto; padding: 6px 2px; }
+.news-item { display: flex; gap: 12px; padding: 12px 14px; border-radius: 12px; margin-bottom: 6px; background: var(--card); border: 1px solid var(--card-line); }
+.news-rank { font-size: 15px; color: var(--fg-dim); font-weight: 600; min-width: 22px; text-align: right; padding-top: 2px; }
+.news-title { font-size: 16px; line-height: 1.35; color: var(--fg); }
+.news-title:active { opacity: 0.7; }
+.news-meta { font-size: 12px; color: var(--fg-dim); margin-top: 5px; }
+.news-meta a { color: var(--accent); }
 
-  .pill {
-    background: var(--card);
-    border: 1px solid var(--card-border);
-    border-radius: 999px;
-    padding: 8px 18px;
-    font-size: clamp(13px, 2vmin, 17px);
-    color: var(--dim);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
+/* ================= food view ================= */
+#view-food { padding: 0 16px 8px; }
+.food-grid {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px; padding: 6px 2px; align-content: start;
+}
+.food-card { border-radius: 16px; overflow: hidden; background: var(--card); border: 1px solid var(--card-line); display: flex; flex-direction: column; }
+.food-imgwrap { position: relative; height: 150px; background: rgba(0,0,0,0.2); }
+.food-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.food-fallback { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: none; align-items: center; justify-content: center; font-size: 52px; }
+.food-info { padding: 10px 12px 2px; }
+.food-name { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.food-chip { font-size: 12px; color: var(--fg-dim); margin-top: 3px; }
+.food-actions { display: flex; gap: 8px; padding: 8px 12px 12px; }
+.food-actions .btn { flex: 1; justify-content: center; }
 
-  .pill strong {
-    color: var(--fg);
-    font-weight: 600;
-  }
+/* ================= tab bar ================= */
+#tabbar {
+  position: fixed; bottom: 0; left: 0; right: 0; height: 62px; z-index: 20;
+  display: flex; background: var(--card); border-top: 1px solid var(--card-line);
+}
+.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg-dim); }
+.tab-ic { font-size: 21px; line-height: 1; }
+.tab-lb { font-size: 11px; letter-spacing: 0.03em; }
+.tab.active { color: var(--accent); }
+.tab.active .tab-lb { font-weight: 600; }
 
-  .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #4caf50;
-    flex-shrink: 0;
-  }
+/* ================= settings modal ================= */
+#modal-backdrop {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 50;
+  background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; padding: 20px;
+}
+#modal-backdrop.show { display: flex; }
+#settings { width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; padding: 22px; }
+#settings h2 { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+.set-row { margin-bottom: 14px; }
+.set-row > label { display: block; font-size: 12px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
+.set-row input[type=text], .set-row input[type=number] {
+  width: 100%; padding: 10px 12px; font-size: 15px; border-radius: 10px;
+  border: 1px solid var(--card-line); background: rgba(0,0,0,0.25); color: var(--fg); font-family: inherit;
+}
+.set-cols { display: flex; gap: 10px; }
+.set-cols .set-row { flex: 1; }
+.seg { display: flex; border: 1px solid var(--card-line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; padding: 10px; font-size: 14px; color: var(--fg-dim); }
+.seg button.on { background: var(--accent); color: #0b1220; font-weight: 600; }
+.set-btns { display: flex; gap: 10px; margin-top: 18px; }
+.set-btns .btn { flex: 1; justify-content: center; }
+.fineprint { font-size: 11px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.8; }
 
-  .dot.off { background: #666; }
-
-  /* Dim mode: tap anywhere to toggle a low-brightness night mode */
-  body.night {
-    --bg: #000;
-    --fg: #9aa0ac;
-    --dim: #565c68;
-    --card: #0a0c10;
-    --card-border: #1a1e26;
-  }
-
-  body.night .meridiem { color: #3d6d9e; }
+/* ================= toast ================= */
+#toast {
+  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%) translateY(20px);
+  z-index: 60; background: var(--card); border: 1px solid var(--card-line); color: var(--fg);
+  font-size: 14px; padding: 11px 20px; border-radius: 12px;
+  opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s;
+  max-width: 86vw; text-align: center;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
-</head>
-<body>
-  <div class="greeting" id="greeting">Good evening</div>
+</head><body>
+<canvas id="stars"></canvas>
 
-  <div class="time">
-    <span id="time">--:--</span><span class="seconds" id="seconds">--</span><span class="meridiem" id="meridiem"></span>
-  </div>
+<div id="topbar">
+  <button id="loc-btn">📍 <span id="loc-label">Set location</span></button>
+  <button id="gear-btn" title="Settings">⚙</button>
+</div>
 
-  <div class="date" id="date">&nbsp;</div>
+<div id="views">
 
-  <div class="bottom">
-    <div class="pill" id="battery-pill" style="display:none">
-      <span class="dot" id="battery-dot"></span>
-      <span>Battery <strong id="battery-level">--%</strong></span>
+  <!-- ============ VIEW: CLOCK ============ -->
+  <section class="view" id="view-clock">
+    <div class="greeting" id="ck-greeting"></div>
+    <div class="emblem-zone">
+      <div class="sun-emblem" id="ck-sun"></div>
+      <canvas class="moon-emblem" id="ck-moon" width="240" height="240"></canvas>
     </div>
-    <div class="pill" id="clock-pill">
-      <span class="dot" id="clock-dot"></span>
-      <span id="clock-source">Time</span>
+    <div class="time" id="ck-time"></div>
+    <div class="date" id="ck-date"></div>
+    <div class="statusline" id="ck-status"></div>
+  </section>
+
+  <!-- ============ VIEW: WEATHER ============ -->
+  <section class="view" id="view-weather">
+    <div class="view-head">
+      <div>
+        <div class="mini-clock" id="wx-clock"></div>
+        <div class="mini-sub" id="wx-date"></div>
+      </div>
+      <div class="view-title">Weather</div>
     </div>
+    <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
+    <div class="section-title">Rest of today</div>
+    <div class="scroll-x" id="wx-hourly"></div>
+    <div class="wx-meta" id="wx-meta"></div>
+  </section>
+
+  <!-- ============ VIEW: RADAR ============ -->
+  <section class="view" id="view-radar">
+    <div id="radar-map"></div>
+    <div class="radar-hud-title" id="rd-title">Radar</div>
+    <div class="radar-frame" id="rd-frame"></div>
+    <div class="radar-controls">
+      <button class="btn" id="rd-play" title="Animate frames">▶</button>
+      <button class="btn" id="rd-out" title="Zoom out">−</button>
+      <span id="rd-z">8</span>
+      <button class="btn" id="rd-in" title="Zoom in">+</button>
+    </div>
+    <div class="radar-note" id="rd-note"></div>
+  </section>
+
+  <!-- ============ VIEW: NEWS ============ -->
+  <section class="view" id="view-news">
+    <div class="view-head">
+      <div>
+        <div class="mini-clock" id="hn-clock"></div>
+        <div class="mini-sub" id="hn-date"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="view-title">Hacker News</div>
+        <button class="btn mini" id="hn-refresh">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="news-list" id="hn-list"><div class="loading">Loading stories…</div></div>
+  </section>
+
+  <!-- ============ VIEW: FOOD ============ -->
+  <section class="view" id="view-food">
+    <div class="view-head">
+      <div>
+        <div class="mini-clock" id="fd-clock"></div>
+        <div class="mini-sub" id="fd-date"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="view-title">Tonight's on 🍽️</div>
+        <button class="btn mini" id="fd-shuffle">🎲 Shuffle</button>
+      </div>
+    </div>
+    <div class="food-grid" id="fd-grid"><div class="loading">Finding dinner ideas…</div></div>
+  </section>
+
+</div>
+
+<div id="tabbar"></div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="modal-backdrop">
+  <div id="settings" class="card">
+    <h2>Settings</h2>
+    <div class="set-row">
+      <label>LOCATION NAME</label>
+      <input type="text" id="set-label" placeholder="e.g. Berlin">
+    </div>
+    <div class="set-cols">
+      <div class="set-row">
+        <label>LATITUDE</label>
+        <input type="number" id="set-lat" step="0.0001" placeholder="52.52">
+      </div>
+      <div class="set-row">
+        <label>LONGITUDE</label>
+        <input type="number" id="set-lon" step="0.0001" placeholder="13.405">
+      </div>
+    </div>
+    <div class="set-row">
+      <button class="btn" id="set-gps" style="width:100%;justify-content:center">📍 Use my location</button>
+    </div>
+    <div class="set-row">
+      <label>TIME FORMAT</label>
+      <div class="seg" id="set-fmt">
+        <button data-v="auto">Auto</button><button data-v="12">12-hour</button><button data-v="24">24-hour</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <label>UNITS</label>
+      <div class="seg" id="set-units">
+        <button data-v="metric">°C · km/h</button><button data-v="imperial">°F · mph</button>
+      </div>
+    </div>
+    <div class="set-btns">
+      <button class="btn" id="set-cancel">Cancel</button>
+      <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
+    </div>
+    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · News: Hacker News · Food: TheMealDB.<br>Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
+</div>
 
-<script>
-(function () {
-  var timeEl = document.getElementById("time");
-  var secEl = document.getElementById("seconds");
-  var merEl = document.getElementById("meridiem");
-  var dateEl = document.getElementById("date");
-  var greetEl = document.getElementById("greeting");
-  var clockDot = document.getElementById("clock-dot");
-  var clockSource = document.getElementById("clock-source");
-  var batteryPill = document.getElementById("battery-pill");
-  var batteryLevel = document.getElementById("battery-level");
-  var batteryDot = document.getElementById("battery-dot");
+<div id="toast"></div>
 
-  var use12Hour = null; // null = auto-detect from locale; set via URL ?fmt=12 or ?fmt=24
+<script>(function () {
+"use strict";
 
-  // --- Format preference from URL (?fmt=12 / ?fmt=24) ---
-  var params = new URLSearchParams(location.search);
-  var fmt = params.get("fmt");
-  if (fmt === "12") use12Hour = true;
-  else if (fmt === "24") use12Hour = false;
+/* ================================================================
+   HELPERS
+   ================================================================ */
+var RAD = Math.PI / 180;
+var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+var DAYS_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+var MONTHS = ["January","February","March","April","May","June",
+              "July","August","September","October","November","December"];
 
-  // --- Greeting ---
-  function greetingFor(hour) {
-    if (hour < 5) return "Good night";
-    if (hour < 12) return "Good morning";
-    if (hour < 18) return "Good afternoon";
-    return "Good evening";
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function hexToRgb(h) {
+  h = h.replace("#", "");
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  var n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r, g, b) {
+  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+function lerpHex(a, b, t) {
+  var pa = hexToRgb(a), pb = hexToRgb(b);
+  return rgbToHex(
+    Math.round(lerp(pa[0], pb[0], t)),
+    Math.round(lerp(pa[1], pb[1], t)),
+    Math.round(lerp(pa[2], pb[2], t))
+  );
+}
+/* Promise.allSettled for older engines (e.g. older Silk on Fire tablets) */
+function allSettled(ps) {
+  return Promise.all(ps.map(function (p) {
+    return Promise.resolve(p).then(
+      function (value) { return { status: "fulfilled", value: value }; },
+      function (reason) { return { status: "rejected", reason: reason }; }
+    );
+  }));
+}
+function timeAgo(ts) {
+  var s = Date.now() / 1000 - ts;
+  if (s < 3600) return Math.max(1, Math.floor(s / 60)) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function toast(msg, ms) {
+  var t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(function () { t.classList.remove("show"); }, ms || 3400);
+}
+
+/* ================================================================
+   STORE — settings + offline cache (localStorage)
+   ================================================================ */
+var Store = {
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "metric", radarZoom: 8 },
+  KEY: "dash.settings.v1",
+  load: function () {
+    try {
+      var s = JSON.parse(localStorage.getItem(this.KEY));
+      if (s) for (var k in this.settings) if (s[k] !== undefined) this.settings[k] = s[k];
+    } catch (e) {}
+  },
+  save: function () {
+    try { localStorage.setItem(this.KEY, JSON.stringify(this.settings)); } catch (e) {}
+  },
+  cache: function (name, val) {
+    try { localStorage.setItem("dash.cache." + name + ".v1", JSON.stringify({ t: Date.now(), d: val })); } catch (e) {}
+  },
+  getCached: function (name) {
+    try { return JSON.parse(localStorage.getItem("dash.cache." + name + ".v1")); } catch (e) { return null; }
   }
+};
 
-  // --- Clock ---
-  var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  var MONTHS = ["January","February","March","April","May","June",
-                "July","August","September","October","November","December"];
+/* ================================================================
+   ASTRO — sun position, sunrise/sunset, moon phase & drawing
+   (simplified NOAA algorithms; accurate to ~1-2 minutes)
+   ================================================================ */
+var Astro = {
+  SYNODIC: 29.530588853,                 // synodic month, days
+  NEW_MOON: Date.UTC(2000, 0, 6, 18, 14), // reference new moon
 
-  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  jd: function (date) { return date.getTime() / 86400000 + 2440587.5; },
 
-  function render() {
-    var now = new Date();
-    var h = now.getHours();
-    var m = now.getMinutes();
-    var s = now.getSeconds();
+  params: function (date) {
+    var n = this.jd(date) - 2451545.0;
+    var mL = (280.460 + 0.9856474 * n) % 360;          // mean longitude
+    var mA = (357.528 + 0.9856003 * n) % 360;          // mean anomaly
+    var eL = mL + 1.915 * Math.sin(mA * RAD) + 0.020 * Math.sin(2 * mA * RAD); // ecliptic longitude
+    var ob = 23.439 - 0.0000004 * n;                    // obliquity
+    var decl = Math.asin(Math.sin(ob * RAD) * Math.sin(eL * RAD)) / RAD;
+    var ra = Math.atan2(Math.cos(ob * RAD) * Math.sin(eL * RAD), Math.cos(eL * RAD)) / RAD;
+    var y0 = Date.UTC(date.getUTCFullYear(), 0, 1);
+    var doy = (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - y0) / 86400000 + 1;
+    var B = 2 * Math.PI * (doy - 1) / 365;
+    var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(B) - 0.032071 * Math.sin(B)
+              - 0.014615 * Math.cos(2 * B) - 0.040849 * Math.sin(2 * B)); // equation of time, minutes
+    return { n: n, decl: decl, ra: ra, eot: eot };
+  },
 
-    var is12 = use12Hour !== null ? use12Hour : (h < 6 || h >= 18); // sensible default
+  /* returns { altitude, azimuth, hourAngle } in degrees; azimuth from North, clockwise */
+  position: function (date, lat, lon) {
+    var p = this.params(date);
+    var gmst = (18.697374558 + 24.06570982441908 * p.n) % 24;
+    var lst = ((gmst + lon / 15) % 24 + 24) % 24;
+    var H = ((lst * 15 - p.ra + 540) % 360) - 180;
+    var sinAlt = Math.sin(lat * RAD) * Math.sin(p.decl * RAD) +
+                 Math.cos(lat * RAD) * Math.cos(p.decl * RAD) * Math.cos(H * RAD);
+    var alt = Math.asin(clamp(sinAlt, -1, 1)) / RAD;
+    var cosAz = 0;
+    var cosAlt = Math.cos(alt * RAD);
+    if (Math.abs(cosAlt) > 1e-6) {
+      cosAz = (Math.sin(p.decl * RAD) - Math.sin(lat * RAD) * sinAlt) / (Math.cos(lat * RAD) * cosAlt);
+    }
+    var az = Math.acos(clamp(cosAz, -1, 1)) / RAD;
+    if (H > 0) az = 360 - az; // afternoon -> west
+    return { altitude: alt, azimuth: az, hourAngle: H };
+  },
 
-    if (is12) {
+  /* sunrise/sunset for the local calendar day of `date` (official -0.833° zenith) */
+  sunriseSunset: function (date, lat, lon) {
+    var p = this.params(date);
+    var cosH0 = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(p.decl * RAD)) /
+                (Math.cos(lat * RAD) * Math.cos(p.decl * RAD));
+    if (cosH0 < -1) return { polarDay: true };
+    if (cosH0 > 1) return { polarNight: true };
+    var H0 = Math.acos(cosH0) / RAD;               // hour angle, degrees
+    var noonUTC = 12 - lon / 15 - p.eot / 60;      // solar noon in UTC hours
+    var mid = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    return {
+      sunrise: new Date(mid + (noonUTC - H0 / 15) * 3600000),
+      sunset:  new Date(mid + (noonUTC + H0 / 15) * 3600000)
+    };
+  },
+
+  /* moon phase: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter */
+  moonPhase: function (date) {
+    var days = (date.getTime() - this.NEW_MOON) / 86400000;
+    var phase = (((days % this.SYNODIC) + this.SYNODIC) % this.SYNODIC) / this.SYNODIC;
+    var illum = (1 - Math.cos(2 * Math.PI * phase)) / 2;
+    return { phase: phase, illum: illum, name: this.moonName(phase) };
+  },
+
+  moonName: function (p) {
+    if (p < 0.02 || p > 0.98) return "New Moon";
+    if (p < 0.23) return "Waxing Crescent";
+    if (p < 0.27) return "First Quarter";
+    if (p < 0.48) return "Waxing Gibbous";
+    if (p < 0.52) return "Full Moon";
+    if (p < 0.73) return "Waning Gibbous";
+    if (p < 0.77) return "Last Quarter";
+    return "Waning Crescent";
+  },
+
+  /* Draw the moon with an accurate terminator (ellipse) + subtle craters.
+     Northern-hemisphere orientation: waxing lit on the right.
+     opts: { size, mirror } — mirror=true flips for southern hemisphere. */
+  drawMoon: function (canvas, phase, opts) {
+    opts = opts || {};
+    var size = opts.size || 200;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = size + "px";
+    canvas.style.height = size + "px";
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    if (opts.mirror) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+
+    var cx = size / 2, cy = size / 2, r = size * 0.34;
+
+    /* halo */
+    var halo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.45);
+    halo.addColorStop(0, "rgba(240,238,218,0.22)");
+    halo.addColorStop(1, "rgba(240,238,218,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, size, size);
+
+    /* dark side */
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.fillStyle = "#1b2130";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    /* lit region path: limb semicircle + terminator half-ellipse */
+    var c = Math.cos(phase * 2 * Math.PI);   // +1 new, 0 quarter, -1 full
+    var rx = r * Math.abs(c);
+    var waxing = phase < 0.5;
+    var litPath = function () {
+      ctx.beginPath();
+      if (waxing) {
+        ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);            // right limb
+        if (c > 0) ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, true);   // crescent: bulge right
+        else       ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, 3 * Math.PI / 2, false); // gibbous: bulge left
+      } else {
+        ctx.arc(cx, cy, r, Math.PI / 2, 3 * Math.PI / 2, false);         // left limb
+        if (c > 0) ctx.ellipse(cx, cy, rx, r, 0, 3 * Math.PI / 2, Math.PI / 2, true);  // waning crescent
+        else       ctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, false);    // waning gibbous
+      }
+      ctx.closePath();
+    };
+
+    litPath();
+    ctx.fillStyle = "#f2eeda";
+    ctx.shadowColor = "rgba(242,238,218,0.45)";
+    ctx.shadowBlur = r * 0.3;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    /* craters + maria, clipped to the lit part */
+    ctx.save();
+    litPath();
+    ctx.clip();
+    var MARIA = [
+      { x: -0.18, y: -0.12, r: 0.24 }, { x: 0.22, y: 0.24, r: 0.18 }, { x: 0.05, y: -0.35, r: 0.14 }
+    ];
+    var CRATERS = [
+      { x: -0.30, y: -0.28, r: 0.10 }, { x: 0.12, y: -0.42, r: 0.07 }, { x: 0.38, y: 0.10, r: 0.09 },
+      { x: -0.08, y: 0.34, r: 0.06 },  { x: 0.28, y: -0.12, r: 0.05 }, { x: -0.46, y: 0.20, r: 0.05 },
+      { x: 0.02, y: 0.02, r: 0.04 },   { x: 0.44, y: -0.34, r: 0.04 }, { x: -0.22, y: -0.52, r: 0.035 },
+      { x: -0.40, y: 0.44, r: 0.04 },  { x: 0.20, y: 0.44, r: 0.045 }
+    ];
+    var i;
+    ctx.fillStyle = "rgba(150,143,120,0.14)";
+    for (i = 0; i < MARIA.length; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + MARIA[i].x * r, cy + MARIA[i].y * r, MARIA[i].r * r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(140,133,110,0.22)";
+    for (i = 0; i < CRATERS.length; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + CRATERS[i].x * r, cy + CRATERS[i].y * r, CRATERS[i].r * r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+};
+
+/* ================================================================
+   SKY — palette engine: interpolates the whole UI theme from the
+   sun's altitude (day -> golden hour -> twilight -> night)
+   ================================================================ */
+var SKY_STOPS = [
+  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c6cad6", dim: "#5f6678", acc: "#7fb0ff", card: "#0d111b", cardA: 0.80, line: "#ffffff", lineA: 0.07 },
+  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#ccd0dc", dim: "#687083", acc: "#86b4ff", card: "#0f131e", cardA: 0.80, line: "#ffffff", lineA: 0.08 },
+  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d3d7e3", dim: "#757d93", acc: "#8fbcff", card: "#131827", cardA: 0.78, line: "#ffffff", lineA: 0.09 },
+  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e2d9d8", dim: "#8f8490", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.78, line: "#ffffff", lineA: 0.10 },
+  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f4e8da", dim: "#ab9384", acc: "#ffb377", card: "#262232", cardA: 0.76, line: "#ffffff", lineA: 0.12 },
+  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#bfa88f", acc: "#ffcb85", card: "#322f3e", cardA: 0.74, line: "#ffffff", lineA: 0.14 },
+  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#4c5c6e", acc: "#2c6cb0", card: "#ffffff", cardA: 0.62, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#435364", acc: "#1f6ab0", card: "#ffffff", cardA: 0.70, line: "#14283c", lineA: 0.12 },
+  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#3e4e60", acc: "#1a62a8", card: "#ffffff", cardA: 0.74, line: "#14283c", lineA: 0.12 }
+];
+
+var Sky = {
+  debugAlt: null,   // set via ?sunalt= for palette preview
+
+  /* rough sun altitude when no location is set (time-of-day approximation) */
+  fallbackAlt: function (date) {
+    var h = date.getHours() + date.getMinutes() / 60;
+    return 75 * Math.sin(Math.PI * (h - 6) / 12.5);
+  },
+
+  currentAlt: function (date) {
+    if (this.debugAlt !== null) return this.debugAlt;
+    var s = Store.settings;
+    if (s.lat !== null && s.lon !== null) return Astro.position(date, s.lat, s.lon).altitude;
+    return this.fallbackAlt(date);
+  },
+
+  palette: function (alt) {
+    var stops = SKY_STOPS;
+    alt = clamp(alt, stops[0].alt, stops[stops.length - 1].alt);
+    var i = 0;
+    while (i < stops.length - 2 && alt > stops[i + 1].alt) i++;
+    var a = stops[i], b = stops[i + 1];
+    var t = (alt - a.alt) / (b.alt - a.alt);
+    return {
+      top: lerpHex(a.top, b.top, t), bot: lerpHex(a.bot, b.bot, t),
+      txt: lerpHex(a.txt, b.txt, t), dim: lerpHex(a.dim, b.dim, t),
+      acc: lerpHex(a.acc, b.acc, t), card: lerpHex(a.card, b.card, t),
+      cardA: lerp(a.cardA, b.cardA, t),
+      line: lerpHex(a.line, b.line, t), lineA: lerp(a.lineA, b.lineA, t)
+    };
+  },
+
+  apply: function (alt) {
+    var p = this.palette(alt);
+    var rs = document.documentElement.style;
+    rs.setProperty("--sky-top", p.top);
+    rs.setProperty("--sky-bot", p.bot);
+    rs.setProperty("--fg", p.txt);
+    rs.setProperty("--fg-dim", p.dim);
+    rs.setProperty("--accent", p.acc);
+    rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
+    rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
+    rs.setProperty("--star-op", clamp((-alt - 3) / 11, 0, 1).toFixed(2));
+    var meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", p.top);
+  }
+};
+
+/* ================================================================
+   STARS — static starfield canvas, faded by --star-op
+   ================================================================ */
+var Stars = {
+  canvas: null,
+  init: function () {
+    this.canvas = $("#stars");
+    this.resize();
+    window.addEventListener("resize", function () { Stars.resize(); });
+  },
+  resize: function () {
+    var c = this.canvas;
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+    this.draw();
+  },
+  draw: function () {
+    var c = this.canvas, ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    var seed = 42;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var count = Math.round(c.width * c.height / 8500);
+    for (var i = 0; i < count; i++) {
+      var x = rnd() * c.width, y = rnd() * c.height;
+      var r = 0.4 + rnd() * 1.1, a = 0.25 + rnd() * 0.65;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = "rgba(255,255,255," + a.toFixed(2) + ")";
+      ctx.fill();
+    }
+  }
+};/* ================================================================
+   TIME — formatting shared by all views
+   ================================================================ */
+var Time = {
+  is12: function () {
+    var f = Store.settings.timeFmt;
+    if (f === "24") return false;
+    if (f === "12") return true;
+    try {
+      var o = Intl.DateTimeFormat().resolvedOptions();
+      return o.hour12 !== false;   // respect device locale; default 12h
+    } catch (e) { return true; }
+  },
+  fmt: function (d) {
+    var h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+    if (this.is12()) {
       var h12 = h % 12; if (h12 === 0) h12 = 12;
-      timeEl.textContent = h12 + ":" + pad(m);
-      secEl.textContent = pad(s);
-      merEl.textContent = h < 12 ? "AM" : "PM";
-    } else {
-      timeEl.textContent = pad(h) + ":" + pad(m);
-      secEl.textContent = pad(s);
-      merEl.textContent = "";
+      return { main: h12 + ":" + pad(m), sec: pad(s), mer: (h < 12 ? "AM" : "PM") };
+    }
+    return { main: pad(h) + ":" + pad(m), sec: pad(s), mer: "" };
+  },
+  short: function (d) {
+    var f = this.fmt(d);
+    return f.main + (f.mer ? " " + f.mer : "");
+  },
+  dateLong: function (d) {
+    return DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+  },
+  dateShort: function (d) {
+    return DAYS_SHORT[d.getDay()] + ", " + MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate();
+  }
+};
+
+function greetingFor(hour) {
+  if (hour < 5) return "Good night";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/* ================================================================
+   VIEW: CLOCK
+   Sky-driven theme + sun/moon emblem + sunrise/sunset & moon status
+   ================================================================ */
+var ClockView = {
+  els: {},
+
+  init: function () {
+    this.els = {
+      greeting: $("#ck-greeting"), time: $("#ck-time"), date: $("#ck-date"),
+      status: $("#ck-status"), sun: $("#ck-sun"), moon: $("#ck-moon")
+    };
+  },
+
+  show: function () { this.tick(); this.updateSkyDependents(true); },
+
+  tick: function () {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.time.innerHTML =
+      '<span class="t-main">' + f.main + '</span>' +
+      '<span class="t-sec">' + f.sec + '</span>' +
+      (f.mer ? '<span class="t-mer">' + f.mer + '</span>' : '');
+    this.els.date.textContent = Time.dateLong(now);
+    this.els.greeting.textContent = greetingFor(now.getHours());
+    document.title = f.main + (f.mer ? " " + f.mer : "") + " — Dashboard";
+  },
+
+  /* called once a minute (and on show): sky, emblem crossfade, status line */
+  updateSkyDependents: function (force) {
+    var now = new Date();
+    var alt = Sky.currentAlt(now);
+    Sky.apply(alt);
+
+    /* sun/moon emblem crossfade around the horizon */
+    var sunOp = clamp((alt + 6) / 8, 0, 1);
+    this.els.sun.style.opacity = sunOp.toFixed(2);
+    this.els.moon.style.opacity = (1 - sunOp).toFixed(2);
+
+    /* moon with accurate phase (mirror in southern hemisphere) */
+    if (1 - sunOp > 0.03 || force) {
+      var mp = Astro.moonPhase(now);
+      var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.24);
+      Astro.drawMoon(this.els.moon, mp.phase, {
+        size: size,
+        mirror: Store.settings.lat !== null && Store.settings.lat < 0
+      });
     }
 
-    dateEl.textContent = DAYS[now.getDay()] + ", " +
-      MONTHS[now.getMonth()] + " " + now.getDate();
-
-    greetEl.textContent = greetingFor(h);
-
-    document.title = timeEl.textContent + " — " + merEl.textContent;
+    /* status line: sunrise/sunset + moon phase */
+    var s = Store.settings;
+    if (s.lat !== null && s.lon !== null) {
+      var parts = [];
+      var ss = Astro.sunriseSunset(now, s.lat, s.lon);
+      if (ss.polarDay) parts.push("Midnight sun");
+      else if (ss.polarNight) parts.push("Polar night");
+      else parts.push("Sunrise " + Time.short(ss.sunrise) + "  ·  Sunset " + Time.short(ss.sunset));
+      parts.push(mp.name + " " + Math.round(mp.illum * 100) + "%");
+      this.els.status.textContent = parts.join("   ·   ");
+    } else {
+      this.els.status.textContent = "Tap ⚙ to set your location for sun & weather";
+    }
   }
+};
 
-  render();
-  setInterval(render, 1000);
+/* ================================================================
+   VIEW: WEATHER  (Open-Meteo, no API key)
+   Current conditions + hourly strip for the rest of the day
+   ================================================================ */
+var WMO = {
+  0:  ["Clear", "☀️", "🌙"],
+  1:  ["Mostly clear", "🌤️", "🌙"],
+  2:  ["Partly cloudy", "⛅", "☁️"],
+  3:  ["Overcast", "☁️", "☁️"],
+  45: ["Fog", "🌫️", "🌫️"],
+  48: ["Rime fog", "🌫️", "🌫️"],
+  51: ["Light drizzle", "🌦️", "🌧️"],
+  53: ["Drizzle", "🌦️", "🌧️"],
+  55: ["Heavy drizzle", "🌧️", "🌧️"],
+  56: ["Freezing drizzle", "🌧️", "🌧️"],
+  57: ["Freezing drizzle", "🌧️", "🌧️"],
+  61: ["Light rain", "🌦️", "🌧️"],
+  63: ["Rain", "🌧️", "🌧️"],
+  65: ["Heavy rain", "🌧️", "🌧️"],
+  66: ["Freezing rain", "🌧️", "🌧️"],
+  67: ["Freezing rain", "🌧️", "🌧️"],
+  71: ["Light snow", "🌨️", "🌨️"],
+  73: ["Snow", "🌨️", "🌨️"],
+  75: ["Heavy snow", "❄️", "❄️"],
+  77: ["Snow grains", "🌨️", "🌨️"],
+  80: ["Rain showers", "🌦️", "🌧️"],
+  81: ["Rain showers", "🌧️", "🌧️"],
+  82: ["Violent showers", "⛈️", "⛈️"],
+  85: ["Snow showers", "🌨️", "🌨️"],
+  86: ["Snow showers", "🌨️", "🌨️"],
+  95: ["Thunderstorm", "⛈️", "⛈️"],
+  96: ["Storm with hail", "⛈️", "⛈️"],
+  99: ["Storm with hail", "⛈️", "⛈️"]
+};
+function wmo(code, isDay) {
+  var w = WMO[code];
+  if (!w) return ["Unknown", "❓", "❓"];
+  return [w[0], isDay ? w[1] : w[2], w[0]];
+}
 
-  // --- Battery (best-effort; Fire tablets' Silk is Chromium-based) ---
-  if (navigator.getBattery) {
-    navigator.getBattery().then(function (battery) {
-      batteryPill.style.display = "flex";
-      function updateBattery() {
-        var pct = Math.round(battery.level * 100);
-        batteryLevel.textContent = pct + "%";
-        batteryDot.className = "dot" + (battery.charging ? " charging" : (pct <= 20 ? " off" : ""));
-        if (battery.charging) batteryDot.style.background = "#5eb0ff";
-        else if (pct <= 20) batteryDot.style.background = "#e05252";
-        else batteryDot.style.background = "#4caf50";
+var WeatherView = {
+  els: {}, data: null, lastFetch: 0,
+
+  init: function () {
+    this.els = {
+      now: $("#wx-now"), hourly: $("#wx-hourly"), meta: $("#wx-meta"),
+      clock: $("#wx-clock"), date: $("#wx-date")
+    };
+  },
+
+  show: function () {
+    this.tickMini();
+    if (Store.settings.lat === null) {
+      this.els.now.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
+        '<div class="err-detail">Tap ⚙ in the top bar to set your location for weather.</div></div>';
+      this.els.hourly.innerHTML = "";
+      this.els.meta.textContent = "";
+      return;
+    }
+    var cached = Store.getCached("weather");
+    if (!this.data && cached) { this.data = cached.d; this.render(); }
+    this.refresh(false);
+  },
+
+  tickMini: function () {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
+    this.els.date.textContent = Time.dateShort(now);
+  },
+
+  url: function () {
+    var s = Store.settings;
+    var temp = s.units === "imperial" ? "fahrenheit" : "celsius";
+    var wind = s.units === "imperial" ? "mph" : "kmh";
+    return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+      "&daily=temperature_2m_max,temperature_2m_min" +
+      "&forecast_days=2&timezone=auto" +
+      "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
+  },
+
+  refresh: function (force) {
+    if (!force && Date.now() - this.lastFetch < 15 * 60000) return;
+    if (Store.settings.lat === null) return;
+    var self = this;
+    fetch(this.url())
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        self.data = data;
+        self.lastFetch = Date.now();
+        Store.cache("weather", data);
+        self.render();
+        self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
+      })
+      .catch(function (e) {
+        if (!self.data) {
+          var c = Store.getCached("weather");
+          if (c) {
+            self.data = c.d;
+            self.render();
+            self.els.meta.textContent = "Offline — showing cached data";
+          } else {
+            self.els.now.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Weather unavailable</div>' +
+              '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
+              '<button class="btn retry-btn">Try again</button></div>';
+            var rb = self.els.now.querySelector(".retry-btn");
+            if (rb) rb.onclick = function () { WeatherView.refresh(true); };
+          }
+        }
+      });
+  },
+
+  render: function () {
+    if (!this.data) return;
+    var d = this.data;
+    var s = Store.settings;
+    var deg = s.units === "imperial" ? "°F" : "°C";
+    var windUnit = s.units === "imperial" ? "mph" : "km/h";
+
+    /* current conditions */
+    var c = d.current;
+    var isDay = true;
+    if (d.hourly && d.hourly.is_day && d.hourly.time) {
+      var idx = this.startIndex();
+      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) isDay = d.hourly.is_day[idx] === 1;
+    }
+    var w = wmo(c.weather_code, isDay);
+    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+
+    this.els.now.innerHTML =
+      '<div class="wx-now-main">' +
+        '<div class="wx-icon">' + w[1] + "</div>" +
+        "<div>" +
+          '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+          '<div class="wx-desc">' + w[0] + "</div>" +
+        "</div>" +
+      "</div>" +
+      '<div class="wx-now-meta">' +
+        "<span>Feels <b>" + Math.round(c.apparent_temperature) + "°</b></span>" +
+        "<span>💨 <b>" + Math.round(c.wind_speed_10m) + "</b> " + windUnit + "</span>" +
+        "<span>💧 <b>" + Math.round(c.relative_humidity_2m) + "%</b></span>" +
+        (hi !== null ? "<span>High <b>" + hi + "°</b> · Low <b>" + lo + "°</b></span>" : "") +
+      "</div>";
+
+    /* hourly strip: now -> midnight (extended to >=6 cards if early) */
+    var times = d.hourly.time;
+    var start = this.startIndex();
+    if (start < 0) { this.els.hourly.innerHTML = ""; return; }
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+
+    var html = "";
+    var count = 0;
+    for (var i = start; i < times.length && count < 18; i++, count++) {
+      var t = times[i];
+      var dayStr = t.slice(0, 10);
+      var isToday = dayStr === todayStr;
+      if (!isToday && count >= 6) break;
+      var hh = parseInt(t.slice(11, 13), 10);
+      var label;
+      if (count === 0) label = "Now";
+      else if (isToday) label = Time.is12() ? ((hh % 12 || 12) + (hh < 12 ? "a" : "p")) : pad(hh) + ":00";
+      else {
+        var dow = Date.parse(t + "Z");
+        label = DAYS_SHORT[new Date(dow).getUTCDay()] + " " + (Time.is12() ? (hh % 12 || 12) + (hh < 12 ? "a" : "p") : pad(hh) + ":00");
       }
-      updateBattery();
-      battery.addEventListener("levelchange", updateBattery);
-      battery.addEventListener("chargingchange", updateBattery);
-    }).catch(function () {});
-  }
+      var slotDay = d.hourly.is_day ? d.hourly.is_day[i] === 1 : true;
+      var sw = wmo(d.hourly.weather_code[i], slotDay);
+      var pp = d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0;
+      html +=
+        '<div class="hr-card' + (count === 0 ? " now" : "") + '">' +
+          '<div class="hr-time">' + label + "</div>" +
+          '<div class="hr-icon">' + sw[1] + "</div>" +
+          '<div class="hr-temp">' + Math.round(d.hourly.temperature_2m[i]) + "°</div>" +
+          '<div class="hr-precip">' + (pp > 0 ? "💧" + pp + "%" : "&nbsp;") + "</div>" +
+        "</div>";
+    }
+    this.els.hourly.innerHTML = html;
+  },
 
-  // --- Clock source indicator ---
-  function markClockSource(ok, label) {
-    clockDot.className = "dot" + (ok ? "" : " off");
-    clockSource.textContent = label;
+  /* index of the first hourly slot >= current hour (in the location's timezone) */
+  startIndex: function () {
+    if (!this.data || !this.data.hourly || !this.data.hourly.time) return -1;
+    var off = (this.data.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var nowHourMs = Date.UTC(locNow.getUTCFullYear(), locNow.getUTCMonth(), locNow.getUTCDate(), locNow.getUTCHours());
+    var times = this.data.hourly.time;
+    for (var i = 0; i < times.length; i++) {
+      if (Date.parse(times[i] + "Z") >= nowHourMs) return i;
+    }
+    return -1;
   }
+};/* ================================================================
+   VIEW: RADAR  (RainViewer public API — no key needed)
+   Dependency-free slippy-map renderer: drag to pan, buttons/wheel
+   to zoom, double-tap to zoom in, ▶ animates the radar frames.
+   ================================================================ */
+var RadarView = {
+  els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
+  playing: false, timer: null, refreshTimer: null,
+  z: 8, lat: null, lon: null,
+  TILE_HOST: "https://tilecache.rainviewer.com",
+  TILE_COLOR: "2",      // colour scheme — verified against live API
+  TILE_OPTS: "1_1",     // smoothing options
 
-  // Use device clock; if it's wildly off (e.g. tablet set to epoch), show a warning.
-  var year = new Date().getFullYear();
-  if (year < 2020) {
-    markClockSource(false, "Clock not set");
-  } else {
-    markClockSource(true, "Device time");
+  init: function () {
+    this.els = {
+      map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
+      note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
+    };
+    this.z = clamp(Store.settings.radarZoom || 8, 4, 12);
+    this.els.z.textContent = this.z;
+    var self = this;
+    $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
+    $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
+    this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
+    this.bindGestures();
+  },
+
+  show: function () {
+    if (Store.settings.lat === null) {
+      this.els.map.innerHTML = "";
+      this.els.frame.textContent = "";
+      this.els.note.textContent = "Set your location in ⚙ settings to see radar.";
+      return;
+    }
+    this.lat = Store.settings.lat;
+    this.lon = Store.settings.lon;
+    this.els.title.textContent = "Radar" + (Store.settings.label ? " · " + Store.settings.label : "");
+    this.els.note.textContent = this.frames.length ? "" : "Loading radar…";
+    if (!this.frames.length) this.fetchFrames();
+    else { this.layout(); this.setFrame(this.idx); }
+    var self = this;
+    requestAnimationFrame(function () { self.layout(); });
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(function () {
+      RadarView.frames = [];
+      RadarView.fetchFrames();
+    }, 10 * 60000);
+  },
+
+  hide: function () {
+    this.stopPlay();
+    clearTimeout(this.refreshTimer);
+  },
+
+  fetchFrames: function () {
+    var self = this;
+    fetch("https://api.rainviewer.com/public/weather-maps.json")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (m) {
+        var past = (m.radar && m.radar.past) || [];
+        var nowc = (m.radar && m.radar.nowcast) || [];
+        self.frames = past.slice(-4).concat(nowc);
+        self.nowcastStart = Math.min(past.length, 4);
+        if (!self.frames.length) {
+          self.els.note.textContent = "No radar frames available right now.";
+          return;
+        }
+        self.idx = self.frames.length - 1;
+        self.buildLayers();
+        self.layout();
+        self.setFrame(self.idx);
+        self.els.note.textContent = "";
+        self.checkCoverage();
+      })
+      .catch(function (e) {
+        self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+      });
+  },
+
+  buildLayers: function () {
+    var map = this.els.map;
+    map.innerHTML = "";
+    this.layers = [];
+    for (var i = 0; i < this.frames.length; i++) {
+      var d = document.createElement("div");
+      d.className = "radar-layer";
+      d.style.opacity = (i === this.frames.length - 1) ? "1" : "0";
+      d._tiles = {};
+      map.appendChild(d);
+      this.layers.push(d);
+    }
+  },
+
+  /* ---- web-mercator projection ---- */
+  project: function (lat, lon, z) {
+    var n = Math.pow(2, z);
+    var x = (lon + 180) / 360 * n;
+    var s = clamp(Math.sin(lat * RAD), -0.9999, 0.9999);
+    var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+    return { x: x, y: y };
+  },
+  unproject: function (x, y, z) {
+    var n = Math.pow(2, z);
+    var lon = x / n * 360 - 180;
+    var q = Math.PI * (1 - 2 * y / n);
+    var lat = Math.atan(0.5 * (Math.exp(q) - Math.exp(-q))) / RAD;
+    return { lat: lat, lon: lon };
+  },
+
+  tileUrl: function (frame, z, tx, ty) {
+    var n = Math.pow(2, z);
+    var wx = ((tx % n) + n) % n;
+    return this.TILE_HOST + frame.path + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
+  },
+
+  layout: function () {
+    var map = this.els.map;
+    var w = map.clientWidth, h = map.clientHeight;
+    if (!w || !h || this.lat === null || !this.frames.length) return;
+    var c = this.project(this.lat, this.lon, this.z);
+    var cx = c.x * 256, cy = c.y * 256;
+    var n = Math.pow(2, this.z);
+    var x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256) + 1;
+    var y0 = Math.floor((cy - h / 2) / 256), y1 = Math.floor((cy + h / 2) / 256) + 1;
+
+    for (var li = 0; li < this.layers.length; li++) {
+      var layer = this.layers[li];
+      var frame = this.frames[li];
+      var need = {};
+      for (var tx = x0; tx <= x1; tx++) {
+        for (var ty = y0; ty <= y1; ty++) {
+          if (ty < 0 || ty >= n) continue;
+          var key = tx + "," + ty;
+          need[key] = [tx, ty];
+        }
+      }
+      for (var k in layer._tiles) {
+        if (!need[k]) { layer._tiles[k].remove(); delete layer._tiles[k]; }
+      }
+      for (var key2 in need) {
+        var pos = need[key2];
+        var img = layer._tiles[key2];
+        if (!img) {
+          img = document.createElement("img");
+          img.className = "radar-tile";
+          img.onerror = function () { this.style.display = "none"; };
+          img.src = this.tileUrl(frame, this.z, pos[0], pos[1]);
+          layer.appendChild(img);
+          layer._tiles[key2] = img;
+        }
+        img.style.left = (pos[0] * 256 - cx + w / 2) + "px";
+        img.style.top = (pos[1] * 256 - cy + h / 2) + "px";
+      }
+    }
+  },
+
+  /* if nearly all tiles 404, RainViewer has no coverage here */
+  checkCoverage: function () {
+    var self = this;
+    setTimeout(function () {
+      if (self.idx !== self.frames.length - 1) return;
+      var layer = self.layers[self.idx];
+      if (!layer) return;
+      var imgs = layer.querySelectorAll("img");
+      if (!imgs.length) return;
+      var broken = 0;
+      for (var i = 0; i < imgs.length; i++) if (imgs[i].style.display === "none") broken++;
+      if (broken >= imgs.length * 0.8) {
+        self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      }
+    }, 2500);
+  },
+
+  setZoom: function (nz, evt) {
+    nz = clamp(Math.round(nz), 4, 12);
+    if (nz === this.z) return;
+    var map = this.els.map;
+    var rect = map.getBoundingClientRect();
+    var w = rect.width, h = rect.height;
+    var px = w / 2, py = h / 2;
+    if (evt && typeof evt.clientX === "number") {
+      px = evt.clientX - rect.left;
+      py = evt.clientY - rect.top;
+    }
+    var c = this.project(this.lat, this.lon, this.z);
+    var ratio = Math.pow(2, nz - this.z);
+    var wpx = (c.x * 256 - w / 2 + px) * ratio;
+    var wpy = (c.y * 256 - h / 2 + py) * ratio;
+    this.z = nz;
+    var n = Math.pow(2, nz);
+    var p = this.unproject(
+      clamp(wpx - (px - w / 2), 0, n * 256) / 256,
+      clamp(wpy - (py - h / 2), 0, n * 256) / 256,
+      nz
+    );
+    this.lat = clamp(p.lat, -85, 85);
+    this.lon = ((p.lon + 180) % 360 + 360) % 360 - 180;
+    Store.settings.radarZoom = this.z;
+    Store.save();
+    this.els.z.textContent = this.z;
+    this.layout();
+  },
+
+  bindGestures: function () {
+    var map = this.els.map, self = this, drag = null;
+    map.addEventListener("pointerdown", function (e) {
+      drag = { x: e.clientX, y: e.clientY, lat: self.lat, lon: self.lon };
+      try { map.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    map.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      var c = self.project(drag.lat, drag.lon, self.z);
+      var n = Math.pow(2, self.z);
+      var nx = c.x - dx / 256;
+      var ny = clamp(c.y - dy / 256, 0, n);
+      var p = self.unproject(nx, ny, self.z);
+      self.lat = clamp(p.lat, -85, 85);
+      self.lon = p.lon;
+      self.layout();
+    });
+    map.addEventListener("pointerup", function () { drag = null; });
+    map.addEventListener("pointercancel", function () { drag = null; });
+    map.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
+    }, { passive: false });
+    map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
+    window.addEventListener("resize", function () { if (App.current === "radar") self.layout(); });
+  },
+
+  /* ---- frame animation ---- */
+  startPlay: function () {
+    if (this.frames.length < 2) return;
+    this.playing = true;
+    this.els.play.textContent = "⏸";
+    var self = this;
+    this.timer = setInterval(function () {
+      self.idx = (self.idx + 1) % self.frames.length;
+      self.setFrame(self.idx);
+    }, 450);
+  },
+  stopPlay: function () {
+    this.playing = false;
+    if (this.els.play) this.els.play.textContent = "▶";
+    clearInterval(this.timer);
+  },
+  setFrame: function (i) {
+    for (var j = 0; j < this.layers.length; j++) {
+      this.layers[j].style.opacity = (j === i) ? "1" : "0";
+    }
+    var f = this.frames[i];
+    if (!f) return;
+    var label = Time.short(new Date(f.time * 1000));
+    if (i >= this.nowcastStart && this.frames.length) {
+      var base = this.frames[Math.max(0, this.nowcastStart - 1)];
+      var diff = Math.round((f.time - base.time) / 60);
+      label += "  (+" + diff + "m forecast)";
+    }
+    this.els.frame.textContent = label;
   }
+};
 
-  // --- Screen wake lock (keep screen on while page is open) ---
-  var wakeLock = null;
-  async function requestWakeLock() {
+/* ================================================================
+   VIEW: NEWS  (Hacker News official Firebase API — no key)
+   ================================================================ */
+var NewsView = {
+  els: {}, items: null, lastFetch: 0,
+
+  init: function () {
+    this.els = { list: $("#hn-list"), refresh: $("#hn-refresh"), clock: $("#hn-clock"), date: $("#hn-date") };
+    this.els.refresh.onclick = function () { NewsView.refresh(true); };
+  },
+
+  show: function () {
+    this.tickMini();
+    if (!this.items) {
+      var c = Store.getCached("news");
+      if (c && c.d && c.d.length) { this.items = c.d; this.render(); }
+    }
+    this.refresh(false);
+  },
+
+  tickMini: function () {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
+    this.els.date.textContent = Time.dateShort(now);
+  },
+
+  refresh: function (force) {
+    if (!force && Date.now() - this.lastFetch < 10 * 60000) return;
+    var self = this;
+    this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
+    fetch("https://hacker-news.firebaseio.com/v0/topstories.json")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (ids) {
+        var top = ids.slice(0, 15);
+        return allSettled(top.map(function (id) {
+          return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
+            .then(function (r) { return r.json(); });
+        }));
+      })
+      .then(function (res) {
+        var items = [];
+        res.forEach(function (r) {
+          if (r.status === "fulfilled" && r.value && r.value.title) items.push(r.value);
+        });
+        if (!items.length) throw new Error("no stories returned");
+        self.items = items;
+        self.lastFetch = Date.now();
+        Store.cache("news", items);
+        self.render();
+      })
+      .catch(function (e) {
+        if (!self.items) {
+          self.els.list.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Couldn\'t load Hacker News</div>' +
+            '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
+            '<button class="btn retry-btn">Try again</button></div>';
+          var rb = self.els.list.querySelector(".retry-btn");
+          if (rb) rb.onclick = function () { NewsView.refresh(true); };
+        }
+      });
+  },
+
+  render: function () {
+    if (!this.items) return;
+    var html = "";
+    for (var i = 0; i < this.items.length; i++) {
+      var it = this.items[i];
+      var hnUrl = "https://news.ycombinator.com/item?id=" + it.id;
+      var url = it.url || hnUrl;
+      var domain = "";
+      if (it.url) {
+        try { domain = new URL(it.url).hostname.replace(/^www\./, ""); } catch (e) {}
+      }
+      html +=
+        '<div class="news-item">' +
+          '<div class="news-rank">' + (i + 1) + "</div>" +
+          '<div class="news-body">' +
+            '<a class="news-title" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
+            '<div class="news-meta">▲ ' + (it.score || 0) + " · " + esc(it.by || "") + " · " + timeAgo(it.time) +
+              (domain ? " · " + esc(domain) : "") +
+              ' · <a href="' + hnUrl + '" target="_blank" rel="noopener">comments</a>' +
+            "</div>" +
+          "</div>" +
+        "</div>";
+    }
+    this.els.list.innerHTML = html;
+  }
+};
+
+/* ================================================================
+   VIEW: FOOD  (TheMealDB random-meal API — free key "1")
+   Photo cards with recipe links; 🎲 shuffles; Google-search button
+   on every card. Hardcoded emoji fallback if the API is unreachable.
+   ================================================================ */
+var FALLBACK_FOODS = [
+  ["Pizza", "🍕"], ["Sushi", "🍣"], ["Tacos", "🌮"], ["Ramen", "🍜"],
+  ["Burger", "🍔"], ["Paella", "🥘"], ["Salad", "🥗"], ["Pasta", "🍝"],
+  ["Curry", "🍛"], ["Dumplings", "🥟"], ["Steak", "🥩"], ["Cake", "🍰"]
+];
+
+var FoodView = {
+  els: {}, meals: null, lastFetch: 0,
+
+  init: function () {
+    this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle"), clock: $("#fd-clock"), date: $("#fd-date") };
+    this.els.shuffle.onclick = function () { FoodView.refresh(true); };
+  },
+
+  show: function () {
+    this.tickMini();
+    if (!this.meals) {
+      var c = Store.getCached("food");
+      if (c && c.d && c.d.length) { this.meals = c.d; this.render(); }
+    }
+    this.refresh(false);
+  },
+
+  tickMini: function () {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.clock.textContent = f.main + (f.mer ? " " + f.mer : "");
+    this.els.date.textContent = Time.dateShort(now);
+  },
+
+  refresh: function (force) {
+    if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
+    var self = this;
+    if (force || !this.meals) this.els.grid.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+    var reqs = [];
+    for (var i = 0; i < 8; i++) {
+      reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php").then(function (r) { return r.json(); }));
+    }
+    allSettled(reqs).then(function (res) {
+      var meals = [], seen = {};
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.meals && r.value.meals[0]) {
+          var m = r.value.meals[0];
+          if (!seen[m.idMeal]) { seen[m.idMeal] = 1; meals.push(m); }
+        }
+      });
+      if (!meals.length) throw new Error("no meals returned");
+      self.meals = meals;
+      self.lastFetch = Date.now();
+      Store.cache("food", meals);
+      self.render();
+    }).catch(function () {
+      if (!self.meals) self.renderFallback();
+    });
+  },
+
+  render: function () {
+    if (!this.meals) return;
+    var html = "";
+    for (var i = 0; i < this.meals.length; i++) {
+      var m = this.meals[i];
+      var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
+      var recipe = m.strSource || m.strYoutube || search;
+      html +=
+        '<div class="food-card">' +
+          '<div class="food-imgwrap">' +
+            '<img class="food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
+            '<div class="food-fallback">🍽️</div>' +
+          "</div>" +
+          '<div class="food-info">' +
+            '<div class="food-name">' + esc(m.strMeal) + "</div>" +
+            '<div class="food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
+          "</div>" +
+          '<div class="food-actions">' +
+            '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ↗</a>' +
+            '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">🔍</a>' +
+          "</div>" +
+        "</div>";
+    }
+    this.els.grid.innerHTML = html;
+    /* image load failure -> emoji placeholder */
+    $$("#fd-grid .food-img").forEach(function (img) {
+      img.addEventListener("error", function () {
+        img.style.display = "none";
+        img.parentNode.querySelector(".food-fallback").style.display = "flex";
+      });
+    });
+  },
+
+  renderFallback: function () {
+    var html = "";
+    for (var i = 0; i < FALLBACK_FOODS.length; i++) {
+      var name = FALLBACK_FOODS[i][0], emoji = FALLBACK_FOODS[i][1];
+      var search = "https://www.google.com/search?q=" + encodeURIComponent(name + " recipe");
+      html +=
+        '<div class="food-card">' +
+          '<div class="food-imgwrap"><div class="food-fallback" style="display:flex">' + emoji + "</div></div>" +
+          '<div class="food-info"><div class="food-name">' + name + "</div>" +
+          '<div class="food-chip">offline suggestion</div></div>' +
+          '<div class="food-actions"><a class="btn mini" href="' + search + '" target="_blank" rel="noopener">Find recipe 🔍</a></div>' +
+        "</div>";
+    }
+    this.els.grid.innerHTML = html;
+  }
+};/* ================================================================
+   APP — view registry, tab bar, swipe navigation, settings, init
+   ================================================================ */
+/* Each view module must implement init() and show(); hide() optional.
+   The registry stores the module object so `this` stays bound correctly. */
+var VIEWS = [
+  { id: "clock",   icon: "🕐", label: "Clock",   mod: ClockView },
+  { id: "weather", icon: "⛅", label: "Weather", mod: WeatherView },
+  { id: "radar",   icon: "📡", label: "Radar",   mod: RadarView },
+  { id: "news",    icon: "📰", label: "News",    mod: NewsView },
+  { id: "food",    icon: "🍽️", label: "Food",   mod: FoodView }
+];
+
+var App = {
+  current: "clock",
+
+  init: function () {
+    this.buildTabs();
+    this.bindGlobal();
+    var start = (location.hash || "").replace("#", "");
+    if (!start) {
+      var qp = new URLSearchParams(location.search).get("view");
+      if (qp) start = qp;
+    }
+    var valid = VIEWS.some(function (v) { return v.id === start; });
+    this.show(valid ? start : "clock");
+  },
+
+  buildTabs: function () {
+    var bar = $("#tabbar");
+    var self = this;
+    VIEWS.forEach(function (v) {
+      var b = document.createElement("button");
+      b.className = "tab";
+      b.id = "tab-" + v.id;
+      b.innerHTML = '<span class="tab-ic">' + v.icon + '</span><span class="tab-lb">' + v.label + "</span>";
+      b.onclick = function () { self.show(v.id); };
+      bar.appendChild(b);
+    });
+  },
+
+  show: function (id) {
+    var prev = null;
+    for (var i = 0; i < VIEWS.length; i++) if (VIEWS[i].id === this.current) prev = VIEWS[i];
+    if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
+
+    this.current = id;
+    VIEWS.forEach(function (v) {
+      var el = $("#view-" + v.id);
+      var tab = $("#tab-" + v.id);
+      if (v.id === id) { el.classList.add("active"); tab.classList.add("active"); }
+      else { el.classList.remove("active"); tab.classList.remove("active"); }
+    });
+    var v = null;
+    for (var j = 0; j < VIEWS.length; j++) if (VIEWS[j].id === id) v = VIEWS[j];
+    if (v && v.mod && v.mod.show) v.mod.show();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+  },
+
+  step: function (dir) {
+    var i = -1;
+    for (var j = 0; j < VIEWS.length; j++) if (VIEWS[j].id === this.current) i = j;
+    var ni = i + dir;
+    if (ni >= 0 && ni < VIEWS.length) this.show(VIEWS[ni].id);
+  },
+
+  bindGlobal: function () {
+    var self = this;
+
+    /* settings modal */
+    $("#gear-btn").onclick = function () { self.openSettings(); };
+    $("#loc-btn").onclick = function () { self.openSettings(); };
+    $("#set-cancel").onclick = function () { $("#modal-backdrop").classList.remove("show"); };
+    $("#modal-backdrop").onclick = function (e) {
+      if (e.target === $("#modal-backdrop")) $("#modal-backdrop").classList.remove("show");
+    };
+    $("#set-save").onclick = function () { self.saveSettings(); };
+    $("#set-gps").onclick = function () { self.useGPS(); };
+
+    /* segmented controls */
+    $$("#set-fmt button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-fmt", b); };
+    });
+    $$("#set-units button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-units", b); };
+    });
+
+    /* swipe navigation (disabled on radar — it pans there) */
+    var viewsEl = $("#views"), tx = 0, ty = 0;
+    viewsEl.addEventListener("touchstart", function (e) {
+      var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
+    }, { passive: true });
+    viewsEl.addEventListener("touchend", function (e) {
+      if (self.current === "radar") return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - tx, dy = t.clientY - ty;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 90) {
+        if (e.target.closest && e.target.closest(".scroll-x")) return; // let strips scroll
+        self.step(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    /* keyboard (desktop testing) */
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") self.step(1);
+      if (e.key === "ArrowLeft") self.step(-1);
+    });
+
+    /* deep links: #weather etc. switch views without a reload */
+    window.addEventListener("hashchange", function () {
+      var id = (location.hash || "").replace("#", "");
+      for (var i = 0; i < VIEWS.length; i++) {
+        if (VIEWS[i].id === id && id !== self.current) self.show(id);
+      }
+    });
+
+    /* wake lock: keep the screen on while the dashboard is open */
+    this.requestWake();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") {
+        self.requestWake();
+        self.resurface();
+      }
+    });
+  },
+
+  requestWake: function () {
     try {
-      if ("wakeLock" in navigator) {
-        wakeLock = await navigator.wakeLock.request("screen");
-        wakeLock.addEventListener("release", function () { wakeLock = null; });
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request("screen").then(function (w) {
+          App._wake = w;
+        }).catch(function () {});
       }
-    } catch (e) { /* denied or unsupported — fine */ }
+    } catch (e) {}
+  },
+
+  /* refresh the visible view when returning to the page */
+  resurface: function () {
+    var v = null;
+    for (var i = 0; i < VIEWS.length; i++) if (VIEWS[i].id === this.current) v = VIEWS[i];
+    if (!v) return;
+    if (v.id === "weather") WeatherView.refresh(false);
+    if (v.id === "news") NewsView.refresh(false);
+    if (v.id === "food") FoodView.refresh(false);
+    if (v.id === "radar") RadarView.layout();
+  },
+
+  /* ---------------- settings ---------------- */
+  openSettings: function () {
+    var s = Store.settings;
+    $("#set-label").value = s.label || "";
+    $("#set-lat").value = s.lat !== null ? s.lat : "";
+    $("#set-lon").value = s.lon !== null ? s.lon : "";
+    this.segMark("#set-fmt", s.timeFmt);
+    this.segMark("#set-units", s.units);
+    $("#modal-backdrop").classList.add("show");
+  },
+
+  segPick: function (sel, btn) {
+    $$(sel + " button").forEach(function (b) { b.classList.remove("on"); });
+    btn.classList.add("on");
+  },
+  segMark: function (sel, val) {
+    $$(sel + " button").forEach(function (b) {
+      if (b.getAttribute("data-v") === val) b.classList.add("on");
+      else b.classList.remove("on");
+    });
+  },
+  segValue: function (sel) {
+    var on = $(sel + " button.on");
+    return on ? on.getAttribute("data-v") : null;
+  },
+
+  saveSettings: function () {
+    var s = Store.settings;
+    var lat = parseFloat($("#set-lat").value);
+    var lon = parseFloat($("#set-lon").value);
+    if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lon) || lon < -180 || lon > 180) {
+      toast("Please enter a valid latitude (-90..90) and longitude (-180..180)");
+      return;
+    }
+    s.lat = Math.round(lat * 10000) / 10000;
+    s.lon = Math.round(lon * 10000) / 10000;
+    s.label = $("#set-label").value.trim();
+    s.timeFmt = this.segValue("#set-fmt") || "auto";
+    s.units = this.segValue("#set-units") || "metric";
+    Store.save();
+    $("#modal-backdrop").classList.remove("show");
+    this.updateLocLabel();
+    toast("Settings saved");
+
+    /* react to the change */
+    ClockView.updateSkyDependents(true);
+    WeatherView.data = null;
+    WeatherView.lastFetch = 0;
+    if (this.current === "weather") WeatherView.show();
+    RadarView.frames = [];
+    RadarView.layers = [];
+    if (this.current === "radar") RadarView.show();
+  },
+
+  useGPS: function () {
+    var self = this;
+    if (!navigator.geolocation) {
+      toast("Geolocation is not available in this browser — enter coordinates manually.");
+      return;
+    }
+    toast("Finding your location…", 8000);
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        $("#set-lat").value = Math.round(pos.coords.latitude * 10000) / 10000;
+        $("#set-lon").value = Math.round(pos.coords.longitude * 10000) / 10000;
+        if (!$("#set-label").value) $("#set-label").value = "My location";
+        toast("Location found — press Save");
+      },
+      function (err) {
+        toast("Couldn't get your location (" + (err.message || "denied") + ") — enter it manually.");
+      },
+      { timeout: 10000, maximumAge: 300000 }
+    );
+  },
+
+  updateLocLabel: function () {
+    var s = Store.settings;
+    var el = $("#loc-label");
+    if (s.lat !== null) el.textContent = s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2));
+    else el.textContent = "Set location";
   }
-  requestWakeLock();
+};
 
-  // Re-acquire after returning to the page
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") requestWakeLock();
-  });
+/* ================================================================
+   BOOT
+   ================================================================ */
+function applyUrlParams() {
+  var qp = new URLSearchParams(location.search);
+  var s = Store.settings;
+  var lat = parseFloat(qp.get("lat")), lon = parseFloat(qp.get("lon"));
+  if (!isNaN(lat) && !isNaN(lon)) { s.lat = lat; s.lon = lon; }
+  var label = qp.get("label"); if (label !== null) s.label = label;
+  var fmt = qp.get("fmt"); if (fmt === "12" || fmt === "24") s.timeFmt = fmt;
+  var units = qp.get("units"); if (units === "metric" || units === "imperial") s.units = units;
+  var sunalt = parseFloat(qp.get("sunalt"));
+  if (!isNaN(sunalt)) Sky.debugAlt = sunalt;
+}
 
-  // --- Tap to toggle night (dim) mode ---
-  document.body.addEventListener("click", function () {
-    document.body.classList.toggle("night");
-  });
+function ensureLocation() {
+  if (Store.settings.lat !== null) return;
+  /* one quiet geolocation attempt so first run works out of the box */
+  if (!navigator.geolocation) {
+    toast("Tap ⚙ to set your location for sun & weather");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      Store.settings.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+      Store.settings.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+      if (!Store.settings.label) Store.settings.label = "My location";
+      Store.save();
+      App.updateLocLabel();
+      ClockView.updateSkyDependents(true);
+      WeatherView.refresh(true);
+      toast("Using your device location 📍");
+    },
+    function () {
+      toast("Tap ⚙ to set your location for sun & weather", 5000);
+    },
+    { timeout: 8000, maximumAge: 600000 }
+  );
+}
 
-  // --- Hide browser UI hints on Android ---
-  // (Full-screen is best achieved via browser menu -> Add to Home screen / Fullscreen)
+function tickSecond() {
+  ClockView.tick();
+  /* mini clocks in the other views */
+  var now = new Date();
+  var f = Time.fmt(now);
+  var txt = f.main + (f.mer ? " " + f.mer : "");
+  var wl = $("#wx-clock"); if (wl) wl.textContent = txt;
+  var hl = $("#hn-clock"); if (hl) hl.textContent = txt;
+  var fl = $("#fd-clock"); if (fl) fl.textContent = txt;
+  var wd = $("#wx-date"); if (wd) wd.textContent = Time.dateShort(now);
+  var hd = $("#hn-date"); if (hd) hd.textContent = Time.dateShort(now);
+  var fd = $("#fd-date"); if (fd) fd.textContent = Time.dateShort(now);
+}
+
+function tickMinute() {
+  ClockView.updateSkyDependents(false);
+  WeatherView.refresh(false);
+  NewsView.refresh(false);
+  FoodView.refresh(false);
+}
+
+function boot() {
+  Store.load();
+  applyUrlParams();
+  Stars.init();
+  ClockView.init();
+  WeatherView.init();
+  RadarView.init();
+  NewsView.init();
+  FoodView.init();
+  App.init();
+  App.updateLocLabel();
+  ClockView.updateSkyDependents(true);
+  tickSecond();
+  setInterval(tickSecond, 1000);
+  setInterval(tickMinute, 60000);
+  ensureLocation();
+  /* expose for debugging */
+  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS };
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", boot);
+} else {
+  boot();
+}
+
 })();
 </script>
 </body>

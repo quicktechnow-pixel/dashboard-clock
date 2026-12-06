@@ -369,7 +369,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
    sky-tinted scrim dissolves the top of the content into the background,
    so time and content read as a single surface — content slides under the
    clock rather than sitting beside it. */
-#view-split { --hub-top: clamp(120px, 18vmin, 170px); }
+#view-split { --hub-top: clamp(150px, 25vmin, 250px); }
 .hub-stage {
   flex: 1; min-width: 0; position: relative; overflow: hidden;
   display: flex; flex-direction: column;
@@ -392,7 +392,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
   display: flex; align-items: center; gap: clamp(12px, 2.2vmin, 22px);
   pointer-events: none;   /* swipes pass through to the carousel */
 }
-.sp-emblem { position: relative; width: 10.5vmin; height: 10.5vmin; min-width: 62px; min-height: 62px; flex: 0 0 auto; }
+.sp-emblem { position: relative; width: 13vmin; height: 13vmin; min-width: 76px; min-height: 76px; flex: 0 0 auto; }
 /* the clock-view sun is sized in vmin for the big emblem zone — inside the
    compact hub emblem it would overflow into the time, so fit it to the box */
 .sp-emblem .sun-emblem {
@@ -401,7 +401,7 @@ body.chrome-off #views { top: 0; bottom: 12px; }
 }
 .sp-clocktext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sp-time {
-  font-size: clamp(52px, 12.5vmin, 122px); font-weight: 500; line-height: 1;
+  font-size: clamp(72px, 19vmin, 200px); font-weight: 500; line-height: 1;
   font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
   color: var(--fg);
   /* sky-coloured halo lifts the glyphs off full-bleed photos, whose tone
@@ -410,9 +410,9 @@ body.chrome-off #views { top: 0; bottom: 12px; }
                0 0 14px rgba(var(--scrim-rgb), 0.9),
                0 0 30px rgba(var(--scrim-rgb), 0.65);
 }
-.sp-time .t-mer { font-size: 0.28em; font-weight: 600; }
+.sp-time .t-mer { font-size: 0.3em; font-weight: 600; }
 .sp-date {
-  font-size: clamp(15px, 2.4vmin, 22px); color: var(--fg-dim);
+  font-size: clamp(17px, 3vmin, 28px); color: var(--fg-dim);
   text-shadow: 0 1px 10px rgba(0,0,0,0.25),
                0 0 12px rgba(var(--scrim-rgb), 0.9),
                0 0 26px rgba(var(--scrim-rgb), 0.65);
@@ -424,7 +424,13 @@ body.chrome-off #views { top: 0; bottom: 12px; }
   transition: transform 0.46s cubic-bezier(0.22, 0.9, 0.3, 1);
 }
 .sp-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0 6px; }
-.sp-slide-wx { padding-top: var(--hub-top); }
+.sp-slide-wx { padding-top: var(--hub-top); justify-content: center; }
+/* leftover space splits above (inside the scrim, reads as sky) and below
+   the card; the hourly strip only earns its place with vertical room */
+.sp-slide-wx .hr-wrap { display: none; }
+@media (min-height: 901px) {
+  .sp-slide-wx .hr-wrap { display: block; max-width: 960px; margin: 4px auto 0; }
+}
 .sp-slide-food { padding: 0; }
 /* bottom control bar: section title · dots · radar */
 .sp-bar {
@@ -562,14 +568,22 @@ body.chrome-off #tabbar {
 }
 @media (max-width: 900px) {
   /* the hub overlay scales down as one piece — no separate stacked banner */
-  #view-split { --hub-top: clamp(98px, 15vmin, 128px); }
+  #view-split { --hub-top: clamp(110px, 19vmin, 190px); }
   .hub-clock { gap: 12px; left: 14px; }
-  .sp-emblem { width: 60px; height: 60px; min-width: 60px; min-height: 60px; }
-  .sp-time { font-size: clamp(42px, 10.5vw, 74px); }
-  .sp-date { font-size: 14px; }
+  .sp-emblem { width: min(13vw, 92px); height: min(13vw, 92px); min-width: 56px; min-height: 56px; }
+  .sp-time { font-size: clamp(52px, 14vw, 128px); }
+  .sp-date { font-size: clamp(15px, 2.4vw, 21px); }
   .sp-food-name { font-size: clamp(18px, 5vw, 24px); }
   .sp-food-chip { font-size: 14px; }
   .sp-food-body { padding: 12px 14px; }
+}
+/* short landscape (netbook / split-screen tablet): keep the clock big but
+   let the content keep a usable band */
+@media (max-height: 700px) {
+  #view-split { --hub-top: clamp(96px, 21vmin, 140px); }
+  .sp-emblem { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
+  .sp-time { font-size: clamp(48px, 14vmin, 104px); }
+  .sp-date { font-size: 15px; }
 }
 
 /* ================= toast ================= */
@@ -638,7 +652,7 @@ body.chrome-off #tabbar {
         </div>
       </div>
       <div class="sp-bar">
-        <div class="sp-bar-l"><div class="view-title" id="sp-bar-title">Weather</div></div>
+        <div class="sp-bar-l" aria-hidden="true"></div>
         <div class="sp-dots" id="sp-dots"></div>
         <div class="sp-bar-r">
           <button class="btn mini" id="sp-radar-btn"><span data-ic="radar"></span> Radar</button>
@@ -785,7 +799,7 @@ body.chrome-off #tabbar {
 <script>(function () {
 "use strict";
 
-var BUILD = "v12";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v13";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1491,74 +1505,12 @@ var WeatherView = {
 
   /* renders into the weather tab by default; the split view passes its
      own elements so both mounts share one fetch + one cache */
-  render: function (nowEl, hourlyEl, dailyEl, compact) {
-    if (!this.data) return;
-    nowEl = nowEl || this.els.now;
-    hourlyEl = hourlyEl || this.els.hourly;
-    dailyEl = dailyEl === undefined ? this.els.daily : dailyEl;
-    var d = this.data;
-    var s = Store.settings;
-    var deg = s.units === "imperial" ? "°F" : "°C";
-    var windUnit = s.units === "imperial" ? "mph" : "km/h";
-
-    /* current conditions */
-    var c = d.current;
-    var isDay = true;
-    if (d.hourly && d.hourly.is_day && d.hourly.time) {
-      var idx = this.startIndex();
-      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) isDay = d.hourly.is_day[idx] === 1;
-    }
-    var w = wmo(c.weather_code, isDay);
-    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
-    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
-    var start = this.startIndex();
-    var rain = (d.hourly && d.hourly.precipitation_probability && start >= 0)
-      ? d.hourly.precipitation_probability[start] : 0;
-
-    /* hero: giant temperature, pipe-separated meta rows, icon + label right */
-    var heroHTML =
-      '<div class="wx-top">' +
-        '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
-        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>" +
-      "</div>" +
-      '<div class="wx-mrows">' +
-        '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
-          '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
-          '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
-        '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
-          '<span class="vsep"></span>Wind <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
-          '<span class="vsep"></span>Humidity <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
-      "</div>";
-    nowEl.innerHTML = heroHTML;
-
-    /* compact mode (split slide): hero + 3-day mini row, no hourly strip —
-       the pane is narrow and the type needs to stay readable from afar */
-    if (compact) {
-      var mini = '<div class="wx-mini">';
-      if (d.daily && d.daily.time) {
-        for (var k = 0; k < 3 && k < d.daily.time.length; k++) {
-          var mw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
-          var mdow = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
-          mini +=
-            '<div class="wx-mini-day">' +
-              '<div class="day-dow">' + mdow + "</div>" +
-              '<div class="day-ic">' + mw[1] + "</div>" +
-              '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
-              '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
-            "</div>";
-        }
-      }
-      mini += "</div>";
-      nowEl.innerHTML = '<div class="wx-col">' + heroHTML + mini + "</div>";
-      if (hourlyEl) hourlyEl.innerHTML = "";
-      if (dailyEl) dailyEl.innerHTML = "";
-      return;
-    }
-
-    /* hourly strip: now -> midnight, with a temperature curve threaded
-       under the columns (one visual instead of card + chart duplicates) */
+  /* hourly strip markup: now -> midnight with a temperature curve threaded
+     under the columns (one visual instead of card + chart duplicates).
+     Shared by the weather tab and the compact split slide. */
+  hourlyHTML: function (d, start) {
+    if (start < 0 || !d.hourly || !d.hourly.time) return "";
     var times = d.hourly.time;
-    if (start < 0) { hourlyEl.innerHTML = ""; if (dailyEl) dailyEl.innerHTML = ""; return; }
     var off = (d.utc_offset_seconds || 0) * 1000;
     var locNow = new Date(Date.now() + off);
     var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
@@ -1619,7 +1571,77 @@ var WeatherView = {
         '<path d="' + dPath + '"></path>' + dots + "</svg>";
     }
     html += "</div>";
-    hourlyEl.innerHTML = html;
+    return html;
+  },
+
+  render: function (nowEl, hourlyEl, dailyEl, compact) {
+    if (!this.data) return;
+    nowEl = nowEl || this.els.now;
+    hourlyEl = hourlyEl || this.els.hourly;
+    dailyEl = dailyEl === undefined ? this.els.daily : dailyEl;
+    var d = this.data;
+    var s = Store.settings;
+    var deg = s.units === "imperial" ? "°F" : "°C";
+    var windUnit = s.units === "imperial" ? "mph" : "km/h";
+
+    /* current conditions */
+    var c = d.current;
+    var isDay = true;
+    if (d.hourly && d.hourly.is_day && d.hourly.time) {
+      var idx = this.startIndex();
+      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) isDay = d.hourly.is_day[idx] === 1;
+    }
+    var w = wmo(c.weather_code, isDay);
+    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+    var start = this.startIndex();
+    var rain = (d.hourly && d.hourly.precipitation_probability && start >= 0)
+      ? d.hourly.precipitation_probability[start] : 0;
+
+    /* hero: giant temperature, pipe-separated meta rows, icon + label right */
+    var heroHTML =
+      '<div class="wx-top">' +
+        '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + '</div><div class="wx-desc">' + w[0] + "</div></div>" +
+      "</div>" +
+      '<div class="wx-mrows">' +
+        '<div class="wx-mrow">Feels like <b>' + Math.round(c.apparent_temperature) + "°</b>" +
+          '<span class="vsep"></span>High <b>' + (hi === null ? "–" : hi + "°") + "</b>" +
+          '<span class="vsep"></span>Low <b>' + (lo === null ? "–" : lo + "°") + "</b></div>" +
+        '<div class="wx-mrow">Rain <b>' + rain + "%</b>" +
+          '<span class="vsep"></span>Wind <b>' + Math.round(c.wind_speed_10m) + "</b> " + windUnit +
+          '<span class="vsep"></span>Humidity <b>' + Math.round(c.relative_humidity_2m) + "%</b></div>" +
+      "</div>";
+    nowEl.innerHTML = heroHTML;
+
+    /* compact mode (split slide): hero + 3-day mini row, no hourly strip —
+       the pane is narrow and the type needs to stay readable from afar */
+    if (compact) {
+      var mini = '<div class="wx-mini">';
+      if (d.daily && d.daily.time) {
+        for (var k = 0; k < 3 && k < d.daily.time.length; k++) {
+          var mw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
+          var mdow = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
+          mini +=
+            '<div class="wx-mini-day">' +
+              '<div class="day-dow">' + mdow + "</div>" +
+              '<div class="day-ic">' + mw[1] + "</div>" +
+              '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
+              '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
+            "</div>";
+        }
+      }
+      mini += "</div>";
+      nowEl.innerHTML = '<div class="wx-col">' + heroHTML + mini + "</div>";
+      /* CSS decides whether the strip is visible on the slide (it needs
+         vertical room); one builder keeps both mounts identical */
+      if (hourlyEl) hourlyEl.innerHTML = this.hourlyHTML(d, start);
+      if (dailyEl) dailyEl.innerHTML = "";
+      return;
+    }
+
+    if (start < 0) { hourlyEl.innerHTML = ""; if (dailyEl) dailyEl.innerHTML = ""; return; }
+    hourlyEl.innerHTML = this.hourlyHTML(d, start);
 
     /* next-days row (tab mount only; the split slide keeps it lean) */
     if (dailyEl && d.daily && d.daily.time) {
@@ -2325,7 +2347,6 @@ function placeRadar(where) {
 
 var SplitView = {
   els: {}, idx: 0, foodIdx: 0, rotTimer: null, foodTimer: null, swipe: null,
-  titles: ["Weather", "Hacker News", "Tonight's Dinner"],
 
   init: function () {
     var self = this;
@@ -2333,7 +2354,6 @@ var SplitView = {
       time: $("#sp-time"), date: $("#sp-date"),
       sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
       right: $("#sp-right"), track: $("#sp-track"), dots: $("#sp-dots"),
-      barTitle: $("#sp-bar-title"),
       wxNow: $("#sp-wx-now"), wxHourly: $("#sp-hourly"), news: $("#sp-news"), food: $("#sp-food"),
       radarBtn: $("#sp-radar-btn"), radarSlot: $("#sp-radar-slot")
     };
@@ -2402,11 +2422,9 @@ var SplitView = {
     }
   },
 
-  /* bottom bar follows the carousel: section title on the left, radar
-     toggle only on the weather slide (hidden, not removed — the bar's
-     grid keeps the dots centered) */
+  /* bottom bar follows the carousel: radar toggle only on the weather
+     slide (hidden, not removed — the bar's grid keeps the dots centered) */
   syncBar: function () {
-    this.els.barTitle.textContent = this.titles[this.idx];
     this.els.radarBtn.style.visibility = this.idx === 0 ? "visible" : "hidden";
   },
 
@@ -3070,6 +3088,9 @@ function boot() {
   App.init();
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
+  /* kiosk longevity: a fresh load every 30 min clears slow leaks and
+     picks up any published change without touching anything */
+  setTimeout(function () { location.reload(); }, 30 * 60 * 1000);
   App.updateLocLabel();
   placeRadar("wx");
   Battery.init();

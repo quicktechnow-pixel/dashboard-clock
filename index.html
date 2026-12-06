@@ -229,6 +229,13 @@ a { color: var(--accent); text-decoration: none; }
 .day-hi { font-size: 15px; font-weight: 600; }
 .day-lo { font-size: 13px; color: var(--fg-dim); }
 .wx-meta { font-size: 12px; color: var(--fg-dim); text-align: center; padding-bottom: 4px; }
+.tzwarn {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 10px; padding: 10px 16px; border-color: var(--accent);
+  font-size: 13px; color: var(--fg-dim); line-height: 1.45;
+}
+.tzwarn[hidden] { display: none; }
+.tzwarn #wx-tzwarn-text b { color: var(--fg); }
 
 /* ================= radar (embedded in weather) ================= */
 #radar-map {
@@ -250,6 +257,7 @@ a { color: var(--accent); text-decoration: none; }
   padding: 7px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); max-width: 60%;
 }
 .radar-note:empty { display: none; }
+.radar-src { position: absolute; top: 52px; left: 12px; font-size: 12px; padding: 6px 12px; border-radius: 999px; color: var(--fg); }
 
 /* ================= news view ================= */
 #view-news { padding: 0 16px 8px; }
@@ -386,6 +394,33 @@ a { color: var(--accent); text-decoration: none; }
 .set-btns .btn { flex: 1; justify-content: center; }
 .fineprint { font-size: 11px; color: var(--fg-dim); margin-top: 16px; line-height: 1.6; opacity: 0.8; }
 
+/* ================= reader overlay (kiosk-safe in-page browsing) ================= */
+#reader {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 70;
+  display: none; flex-direction: column;
+  background: linear-gradient(180deg, var(--sky-top), var(--sky-bot));
+}
+#reader.show { display: flex; }
+#reader-bar { display: flex; align-items: center; gap: 12px; padding: 12px 14px; flex: 0 0 auto; }
+#reader-back { padding: 9px 18px; border-radius: 999px; font-size: 14px; color: var(--fg); flex: 0 0 auto; }
+#reader-title { font-size: 13px; color: var(--fg-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#reader-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 18px 70px; }
+.rd-prose { max-width: 720px; margin: 0 auto; font-size: 16px; line-height: 1.65; color: var(--fg); }
+.rd-prose h3 { font-size: 22px; margin: 18px 0 8px; line-height: 1.3; }
+.rd-prose h4 { font-size: 18px; margin: 14px 0 6px; line-height: 1.3; }
+.rd-prose p { margin: 0 0 12px; }
+.rd-prose ul { margin: 0 0 12px; padding-left: 22px; }
+.rd-prose li { margin-bottom: 6px; }
+.rd-prose img { max-width: 100%; border-radius: 12px; margin: 6px 0; display: block; }
+.rd-prose a { color: var(--accent); }
+.rd-prose blockquote { border-left: 3px solid var(--card-line); margin: 0 0 12px; padding: 4px 12px; color: var(--fg-dim); }
+.rd-prose .rd-src { font-size: 12px; color: var(--fg-dim); margin-bottom: 14px; word-break: break-word; }
+.rd-prose .rd-loading { text-align: center; color: var(--fg-dim); padding: 44px 0; }
+.rd-prose .rd-err { text-align: center; padding: 44px 10px; color: var(--fg-dim); }
+.rd-res { display: block; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--card-line); margin-bottom: 8px; }
+.rd-res-t { color: var(--accent); font-size: 16px; line-height: 1.35; }
+.rd-res-s { font-size: 13px; color: var(--fg-dim); margin-top: 4px; }
+
 /* ================= toast ================= */
 #toast {
   position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%) translateY(20px);
@@ -473,6 +508,10 @@ a { color: var(--accent); text-decoration: none; }
       <div class="view-title">Weather</div>
       <button class="btn mini" id="wx-radar-btn">📡 Radar</button>
     </div>
+    <div class="tzwarn card" id="wx-tzwarn" hidden>
+      <div id="wx-tzwarn-text"></div>
+      <button class="btn mini" id="wx-tz-fix">📍 Use device location</button>
+    </div>
     <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
     <div class="section-title">Rest of today</div>
     <div class="hr-wrap" id="wx-hourly"></div>
@@ -482,6 +521,7 @@ a { color: var(--accent); text-decoration: none; }
       <div id="radar-root">
         <div id="radar-map"></div>
         <div class="radar-hud-title" id="rd-title">Radar</div>
+        <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener">ℹ Radar source</a>
         <div class="radar-frame" id="rd-frame"></div>
         <div class="radar-controls">
           <button class="btn" id="rd-play" title="Animate frames">▶</button>
@@ -572,6 +612,15 @@ a { color: var(--accent); text-decoration: none; }
 </div>
 
 <div id="toast" class="lg"></div>
+
+<!-- ============ READER OVERLAY ============ -->
+<div id="reader">
+  <div id="reader-bar">
+    <button id="reader-back" class="lg">‹ Back</button>
+    <div id="reader-title"></div>
+  </div>
+  <div id="reader-body"></div>
+</div>
 
 <!-- liquid-glass refraction: rounded height-field displacement map (Chromium only;
      other browsers drop the url() filter and keep the blur fallback) -->
@@ -1100,6 +1149,20 @@ var WeatherView = {
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
+    $("#wx-tz-fix").onclick = function () {
+      if (!navigator.geolocation) { toast("Geolocation unavailable — set it in ⚙"); return; }
+      toast("Finding your location…", 8000);
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        Store.settings.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+        Store.settings.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+        Store.settings.label = Store.settings.label || "My location";
+        Store.save();
+        App.updateLocLabel();
+        self.data = null; self.lastFetch = 0;
+        self.refresh(true);
+        ClockView.updateSkyDependents(true);
+      }, function () { toast("Couldn't get a fix — set it in ⚙"); }, { timeout: 10000, maximumAge: 300000 });
+    };
     $("#wx-radar-btn").onclick = function () {
       var slot = $("#wx-radar-slot");
       var open = !slot.classList.contains("open");
@@ -1116,9 +1179,36 @@ var WeatherView = {
     };
   },
 
+  /* device-vs-location timezone sanity: a stale saved location (or a wrong
+     device clock) shows up as a ~12h split — e.g. midnight on the tablet but
+     "12p" in the hourly strip. Surface it instead of silently mismatching. */
+  tzInfo: function () {
+    var wd = this.data || (Store.getCached("weather") || {}).d;
+    if (!wd || wd.utc_offset_seconds === undefined) return null;
+    var loc = wd.utc_offset_seconds / 3600;
+    var dev = -new Date().getTimezoneOffset() / 60;
+    return { loc: loc, dev: dev, diff: Math.abs(loc - dev) };
+  },
+  fmtOff: function (h) { return (h >= 0 ? "+" : "") + h + "h"; },
+
+  updateWarn: function () {
+    var warn = $("#wx-tzwarn");
+    var t = this.tzInfo();
+    if (t && t.diff > 2) {
+      $("#wx-tzwarn-text").innerHTML =
+        "Weather & radar show <b>" + esc(Store.settings.label || "your saved location") + "</b> at UTC" +
+        this.fmtOff(t.loc) + ", but this device's clock is UTC" + this.fmtOff(t.dev) +
+        " — one of them is stale.";
+      warn.hidden = false;
+    } else {
+      warn.hidden = true;
+    }
+  },
+
   show: function () {
     placeRadar("wx");
     if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
+    this.updateWarn();
     if (Store.settings.lat === null) {
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">📍 No location set</div>' +
         '<div class="err-detail">Tap ⚙ in the top bar to set your location for weather.</div></div>';
@@ -1155,6 +1245,7 @@ var WeatherView = {
         Store.cache("weather", data);
         self.render();
         self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
+        self.updateWarn();
         if (self.onData) self.onData();
       })
       .catch(function (e) {
@@ -1164,6 +1255,7 @@ var WeatherView = {
             self.data = c.d;
             self.render();
             self.els.meta.textContent = "Offline — showing cached data";
+            self.updateWarn();
             if (self.onData) self.onData();
           } else {
             self.els.now.innerHTML = '<div class="error-card"><div class="err-title">⚠️ Weather unavailable</div>' +
@@ -1992,6 +2084,230 @@ var Battery = {
 };
 
 /* ================================================================
+   READER — kiosk-safe in-page browsing.
+   Free Fully Kiosk (and similar WebViews) silently drop
+   target="_blank" popups, so every external link is intercepted
+   here and rendered inside this overlay instead. Extraction runs
+   through CORS-friendly endpoints: r.jina.ai (markdown readability
+   extraction), api.allorigins.win (raw HTML) and — for search
+   links — DuckDuckGo's server-rendered html endpoint. No iframe:
+   most news sites send X-Frame-Options: DENY and fail silently.
+   ================================================================ */
+var Reader = {
+  stack: [], cache: {}, active: false,
+
+  init: function () {
+    var self = this;
+    $("#reader-back").onclick = function () { self.back(); };
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && self.active) self.back();
+    });
+    /* capture phase: catch every external anchor before the browser
+       sees it — including links rendered inside the reader itself,
+       which push onto the stack so Back walks them back */
+    document.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      var href = a.getAttribute("href") || "";
+      if (!/^https?:\/\//i.test(href)) return;
+      try { if (location.origin !== "null" && href.indexOf(location.origin) === 0) return; } catch (err) {}
+      e.preventDefault();
+      e.stopPropagation();
+      self.open(href, a.textContent.trim());
+    }, true);
+  },
+
+  open: function (url, label) {
+    this.stack.push({ url: url, label: label || url });
+    this.renderTop();
+    $("#reader").classList.add("show");
+    this.active = true;
+  },
+
+  back: function () {
+    this.stack.pop();
+    if (!this.stack.length) { this.close(); return; }
+    this.renderTop();
+  },
+
+  close: function () {
+    $("#reader").classList.remove("show");
+    this.active = false;
+  },
+
+  renderTop: function () {
+    var top = this.stack[this.stack.length - 1];
+    $("#reader-title").textContent = top.label;
+    var body = $("#reader-body");
+    if (this.cache[top.url]) { body.innerHTML = this.cache[top.url]; return; }
+    body.innerHTML = '<div class="rd-prose"><div class="rd-loading">Loading ' + esc(top.label) + "…</div></div>";
+    var self = this;
+    this.load(top.url).then(function (html) {
+      self.cache[top.url] = html;
+      if (self.active && self.stack.length && self.stack[self.stack.length - 1].url === top.url) {
+        body.innerHTML = html;
+        body.scrollTop = 0;
+      }
+    }, function () {
+      if (self.active && self.stack.length && self.stack[self.stack.length - 1].url === top.url) {
+        body.innerHTML = '<div class="rd-prose"><div class="rd-err">Couldn\'t load a preview of this page.' +
+          '<div class="rd-src">The extraction services couldn\'t be reached from this device.</div></div></div>';
+      }
+    });
+  },
+
+  /* pipeline: search links -> DDG html; else jina markdown; else allorigins HTML */
+  load: function (url) {
+    var self = this;
+    var q = this.searchQuery(url);
+    if (q !== null) return this.loadSearch(q);
+    return fetch("https://r.jina.ai/" + url)
+      .then(function (r) { if (!r.ok) throw new Error("jina " + r.status); return r.text(); })
+      .then(function (txt) { return self.mdToHtml(txt, url); })
+      .catch(function () {
+        return fetch("https://api.allorigins.win/raw?url=" + encodeURIComponent(url))
+          .then(function (r) { if (!r.ok) throw new Error("allorigins " + r.status); return r.text(); })
+          .then(function (html) { return self.htmlToMain(html, url); });
+      });
+  },
+
+  searchQuery: function (url) {
+    try {
+      var u = new URL(url);
+      var h = u.hostname.replace(/^www\./, "");
+      if (h === "google.com" || h === "bing.com" || h === "duckduckgo.com" || h === "search.yahoo.com") {
+        return u.searchParams.get("q");
+      }
+    } catch (e) {}
+    return null;
+  },
+
+  loadSearch: function (q) {
+    var self = this;
+    return fetch("https://api.allorigins.win/raw?url=" +
+        encodeURIComponent("https://duckduckgo.com/html/?q=" + encodeURIComponent(q)))
+      .then(function (r) { if (!r.ok) throw new Error("ddg " + r.status); return r.text(); })
+      .then(function (html) { return self.ddgToHtml(html, q); });
+  },
+
+  ddgToHtml: function (html, q) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var links = doc.querySelectorAll("a.result__a");
+    var out = '<div class="rd-prose"><div class="rd-src">Results for "' + esc(q) + '"</div>';
+    var n = 0;
+    for (var i = 0; i < links.length && n < 10; i++) {
+      var a = links[i];
+      var href = a.getAttribute("href") || "";
+      var m = href.match(/[?&]uddg=([^&]+)/);
+      if (m) { try { href = decodeURIComponent(m[1]); } catch (e) {} }
+      if (!/^https?:/i.test(href)) continue;
+      var bodyEl = a.closest ? a.closest(".result__body") : null;
+      var sn = bodyEl ? bodyEl.querySelector(".result__snippet") : null;
+      out += '<a class="rd-res" href="' + esc(href) + '">' +
+        '<div class="rd-res-t">' + a.textContent + "</div>" +
+        (sn ? '<div class="rd-res-s">' + sn.textContent + "</div>" : "") +
+        "</a>";
+      n++;
+    }
+    out += "</div>";
+    if (!n) throw new Error("no results");
+    return out;
+  },
+
+  /* r.jina.ai returns: Title: / URL Source: / Markdown Content: then markdown */
+  mdToHtml: function (txt, url) {
+    var lines = txt.split(/\r?\n/);
+    var title = "", start = 0;
+    for (var i = 0; i < Math.min(lines.length, 12); i++) {
+      if (/^Title:\s*/i.test(lines[i])) { title = lines[i].replace(/^Title:\s*/i, "").trim(); start = i + 1; }
+      else if (/^Markdown Content:/i.test(lines[i])) { start = i + 1; break; }
+    }
+    var html = '<div class="rd-prose"><div class="rd-src">' + esc(title || url) + "</div>";
+    var inUl = false, para = [], imgs = 0;
+    for (i = start; i < lines.length; i++) {
+      var t = lines[i].trim();
+      if (!t) { if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; } if (inUl) { html += "</ul>"; inUl = false; } continue; }
+      if (/^#{1,2}\s+/.test(t)) {
+        if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; }
+        if (inUl) { html += "</ul>"; inUl = false; }
+        html += "<h3>" + this.mdInline(t.replace(/^#{1,2}\s+/, "")) + "</h3>"; continue;
+      }
+      if (/^#{3,6}\s+/.test(t)) {
+        if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; }
+        if (inUl) { html += "</ul>"; inUl = false; }
+        html += "<h4>" + this.mdInline(t.replace(/^#{3,6}\s+/, "")) + "</h4>"; continue;
+      }
+      var img = t.match(/^!\[([^\]]*)\]\((https?:[^)\s]+)/);
+      if (img) {
+        if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; }
+        if (inUl) { html += "</ul>"; inUl = false; }
+        if (imgs < 6) { imgs++; html += '<img loading="lazy" src="' + esc(img[2]) + '" alt="' + esc(img[1]) + '">'; }
+        continue;
+      }
+      if (/^[-*]\s+/.test(t)) {
+        if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; }
+        if (!inUl) { html += "<ul>"; inUl = true; }
+        html += "<li>" + this.mdInline(t.replace(/^[-*]\s+/, "")) + "</li>"; continue;
+      }
+      if (/^>\s?/.test(t)) {
+        if (para.length) { html += "<p>" + para.join(" ") + "</p>"; para = []; }
+        if (inUl) { html += "</ul>"; inUl = false; }
+        html += "<blockquote>" + this.mdInline(t.replace(/^>\s?/, "")) + "</blockquote>"; continue;
+      }
+      para.push(this.mdInline(t));
+    }
+    if (para.length) html += "<p>" + para.join(" ") + "</p>";
+    if (inUl) html += "</ul>";
+    return html + "</div>";
+  },
+
+  mdInline: function (s) {
+    s = esc(s);
+    s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2">$1</a>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    return s;
+  },
+
+  /* raw HTML fallback: pick the main column, drop chrome, keep prose */
+  htmlToMain: function (html, url) {
+    var doc = new DOMParser().parseFromString(html, "text/html");
+    var title = doc.querySelector("title");
+    var root = doc.querySelector("article") || doc.querySelector("[role=main]") ||
+      doc.querySelector("#main") || doc.querySelector("#content") ||
+      doc.querySelector(".post-content") || doc.querySelector(".entry-content") ||
+      doc.querySelector("main") || doc.body;
+    if (!root) throw new Error("no content");
+    var kill = root.querySelectorAll("script,style,noscript,iframe,nav,footer,header,aside,form,svg,button");
+    for (var k = 0; k < kill.length; k++) if (kill[k].parentNode) kill[k].parentNode.removeChild(kill[k]);
+    var out = '<div class="rd-prose"><div class="rd-src">' + esc((title && title.textContent) || url) + "</div>";
+    var blocks = root.querySelectorAll("p,h1,h2,h3,h4,li,blockquote,img,pre");
+    var n = 0, chars = 0, imgs = 0;
+    for (var i = 0; i < blocks.length && n < 120; i++) {
+      var el = blocks[i];
+      if (el.tagName === "IMG") {
+        var src = el.getAttribute("src") || "";
+        if (!/^https?:/i.test(src) || imgs >= 6) continue;
+        imgs++;
+        out += '<img loading="lazy" src="' + esc(src) + '" alt="">';
+        n++;
+        continue;
+      }
+      var txt = (el.textContent || "").trim();
+      if (!txt) continue;
+      chars += txt.length;
+      if (chars > 24000) break;
+      var inner = esc(txt);
+      if (/^H[1-4]$/.test(el.tagName)) out += "<h3>" + inner + "</h3>";
+      else if (el.tagName === "LI") out += "<li>" + inner + "</li>";
+      else if (el.tagName === "BLOCKQUOTE") out += "<blockquote>" + inner + "</blockquote>";
+      else out += "<p>" + inner + "</p>";
+      n++;
+    }
+    return out + "</div>";
+  }
+};
+
+/* ================================================================
    APP — view registry, tab bar, swipe navigation, settings, init
    ================================================================ */
 /* Each view module must implement init() and show(); hide() optional.
@@ -2158,9 +2474,12 @@ var App = {
     this.segMark("#set-rot", String(s.splitInterval || 20));
     var alt = Sky.currentAlt(new Date());
     var mp = Astro.moonPhase(new Date());
+    var tz = WeatherView.tzInfo();
     $("#set-diag").textContent =
       "Sun " + alt.toFixed(0) + "° (" + (alt > 0 ? "day" : alt > -6 ? "twilight" : alt > -12 ? "dusk" : "night") +
-      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "% · build " + BUILD;
+      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
+      (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
+      " · build " + BUILD;
     $("#modal-backdrop").classList.add("show");
   },
 
@@ -2304,6 +2623,7 @@ function boot() {
   NewsView.init();
   FoodView.init();
   SplitView.init();
+  Reader.init();
   /* shared feeds re-render the split slides when fresh data lands */
   WeatherView.onData = function () { if (App.current === "split" && SplitView.idx === 0) SplitView.renderWeather(); };
   NewsView.onData = function () { if (App.current === "split" && SplitView.idx === 1) SplitView.renderNews(); };
@@ -2323,7 +2643,7 @@ function boot() {
   window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
   ensureLocation();
   /* expose for debugging */
-  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS };
+  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Reader: Reader };
 }
 
 if (document.readyState === "loading") {

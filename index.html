@@ -172,7 +172,7 @@ a { color: var(--accent); text-decoration: none; }
 .moon-ring .ring-val { fill: none; stroke: var(--fg); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dasharray 1s ease; }
 
 .time {
-  font-size: 19vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
+  font-size: 22vmin; font-weight: 200; line-height: 1; letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   display: flex; align-items: baseline; justify-content: center;
 }
@@ -318,11 +318,12 @@ a { color: var(--accent); text-decoration: none; }
 }
 .sp-emblem { position: relative; width: 16vmin; height: 16vmin; min-width: 88px; min-height: 88px; }
 .sp-time {
-  font-size: clamp(52px, 13vmin, 120px); font-weight: 250; line-height: 1.02;
-  font-variant-numeric: tabular-nums; letter-spacing: -0.015em;
+  font-size: clamp(60px, 22vmin, 220px); font-weight: 250; line-height: 1;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
 }
-.sp-time .t-sec { font-size: 0.32em; }
-.sp-time .t-mer { font-size: 0.24em; }
+/* seconds stay legible but clearly subordinate to hours/minutes */
+.sp-time .t-sec { font-size: 0.26em; color: var(--fg-dim); opacity: 0.85; margin-left: 0.16em; }
+.sp-time .t-mer { font-size: 0.3em; }
 .sp-date { font-size: 14px; color: var(--fg-dim); }
 .split-right { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; }
 .sp-track {
@@ -649,7 +650,7 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v6";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v7";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS

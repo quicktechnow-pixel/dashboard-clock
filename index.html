@@ -113,7 +113,7 @@ a { color: var(--accent); text-decoration: none; }
 /* ============ liquid glass — control layer only ============ */
 /* gradient-border trick: fill on padding-box, specular rim on border-box */
 .lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings, #bat-chip,
-.radar-hud-title, .radar-frame, .radar-note {
+.radar-hud-title, .radar-frame, .radar-note, #fs-sheet {
   background:
     linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
@@ -143,7 +143,7 @@ a { color: var(--accent); text-decoration: none; }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
   .lg, .btn, #tabbar, #toast, #loc-btn, #gear-btn, #settings,
-  .radar-hud-title, .radar-frame, .radar-note {
+  .radar-hud-title, .radar-frame, .radar-note, #fs-sheet {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -288,6 +288,26 @@ a { color: var(--accent); text-decoration: none; }
 .food-chip { font-size: 12px; color: var(--fg-dim); margin-top: 3px; }
 .food-actions { display: flex; gap: 8px; padding: 8px 12px 12px; }
 .food-actions .btn { flex: 1; justify-content: center; }
+
+/* food action sheet — tapping a meal image opens the two options */
+#fs-backdrop {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
+  background: rgba(0,0,0,0.45); display: none;
+}
+#fs-backdrop.show { display: block; }
+#fs-sheet {
+  position: fixed; left: 50%; bottom: 0; z-index: 61;
+  width: min(430px, calc(100% - 24px));
+  border-radius: 22px 22px 0 0;
+  padding: 12px 14px 18px;
+  display: flex; flex-direction: column; gap: 8px;
+  transform: translate(-50%, 115%);
+  transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
+}
+#fs-sheet.show { transform: translate(-50%, 0); }
+#fs-name { text-align: center; font-size: 15px; font-weight: 600; padding: 6px 8px 8px; }
+#fs-sheet .btn { width: 100%; justify-content: flex-start; padding: 13px 16px; font-size: 15px; border-radius: 14px; }
+#fs-sheet .btn.fs-cancel { justify-content: center; color: var(--fg-dim); }
 
 /* ================= split (home) view ================= */
 .split-wrap { flex: 1; display: flex; gap: 14px; padding: 10px 16px 6px; min-height: 0; }
@@ -602,6 +622,15 @@ a { color: var(--accent); text-decoration: none; }
 
 <div id="toast" class="lg"></div>
 
+<!-- ============ FOOD ACTION SHEET ============ -->
+<div id="fs-backdrop"></div>
+<div id="fs-sheet" class="lg">
+  <div id="fs-name"></div>
+  <a class="btn" id="fs-recipe" href="#" target="_blank" rel="noopener">📖 View recipe</a>
+  <a class="btn" id="fs-search" href="#" target="_blank" rel="noopener">🔍 Search for recipes</a>
+  <button class="btn fs-cancel" id="fs-cancel">Cancel</button>
+</div>
+
 <!-- liquid-glass refraction: rounded height-field displacement map (Chromium only;
      other browsers drop the url() filter and keep the blur fallback) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -615,7 +644,7 @@ a { color: var(--accent); text-decoration: none; }
 <script>(function () {
 "use strict";
 
-var BUILD = "v4";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v5";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1901,12 +1930,56 @@ var FALLBACK_FOODS = [
   ["Curry", "🍛"], ["Dumplings", "🥟"], ["Steak", "🥩"], ["Cake", "🍰"]
 ];
 
+/* ================================================================
+   FOOD SHEET — bottom action sheet with the recipe options.
+   Tapping a meal image (grid card or split-view card) opens this
+   with the same two options the visible card buttons show:
+   view the recipe/article source, or search for recipes.
+   ================================================================ */
+var FoodSheet = {
+  els: null,
+
+  init: function () {
+    this.els = {
+      back: $("#fs-backdrop"), sheet: $("#fs-sheet"), name: $("#fs-name"),
+      recipe: $("#fs-recipe"), search: $("#fs-search"), cancel: $("#fs-cancel")
+    };
+    this.els.back.onclick = function () { FoodSheet.close(); };
+    this.els.cancel.onclick = function () { FoodSheet.close(); };
+  },
+
+  open: function (meal) {
+    if (!meal || !this.els) return;
+    var search = "https://www.google.com/search?q=" + encodeURIComponent(meal.strMeal + " recipe");
+    var recipe = meal.strSource || meal.strYoutube || search;
+    this.els.name.textContent = meal.strMeal || "";
+    this.els.recipe.href = recipe;
+    this.els.search.href = search;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+  }
+};
+
 var FoodView = {
   els: {}, meals: null, lastFetch: 0,
 
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
     this.els.shuffle.onclick = function () { FoodView.refresh(true); };
+    /* tapping a card image opens the recipe options sheet */
+    this.els.grid.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest(".food-actions")) return;
+      var card = e.target && e.target.closest ? e.target.closest(".food-card") : null;
+      if (!card || card.getAttribute("data-i") === null) return;
+      var i = parseInt(card.getAttribute("data-i"), 10);
+      if (FoodView.meals && FoodView.meals[i]) FoodSheet.open(FoodView.meals[i]);
+    });
   },
 
   show: function () {
@@ -1952,7 +2025,7 @@ var FoodView = {
       var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
       var recipe = m.strSource || m.strYoutube || search;
       html +=
-        '<div class="food-card">' +
+        '<div class="food-card" data-i="' + i + '">' +
           '<div class="food-imgwrap">' +
             '<img class="food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '">' +
             '<div class="food-fallback">🍽️</div>' +
@@ -2037,11 +2110,24 @@ var SplitView = {
       var t = e.changedTouches[0];
       var dx = t.clientX - self.swipe.x, dy = t.clientY - self.swipe.y;
       self.swipe = null;
+      if (Math.abs(dx) >= 48) self._swipedAt = Date.now();
       if (Math.abs(dx) < 48 || Math.abs(dy) > 80) return;
       if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
       self.go(self.idx + (dx < 0 ? 1 : -1));
     }, { passive: true });
     this.els.radarBtn.onclick = function () { self.toggleRadar(); };
+    /* tapping the food card opens the recipe options sheet (unless the
+       gesture was a carousel swipe, which just moved) */
+    this.els.food.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("a")) return;
+      if (e.target && e.target.closest && e.target.closest(".sp-food-card")) {
+        if (Date.now() - (self._swipedAt || 0) < 600) return;
+        var meals = FoodView.meals;
+        if (!meals || !meals.length) return;
+        var k = ((self.foodIdx % meals.length) + meals.length) % meals.length;
+        FoodSheet.open(meals[k]);
+      }
+    });
   },
 
   show: function () {
@@ -2541,6 +2627,7 @@ function boot() {
   NewsView.init();
   FoodView.init();
   SplitView.init();
+  FoodSheet.init();
 
   /* shared feeds re-render the split slides when fresh data lands */
   WeatherView.onData = function () { if (App.current === "split" && SplitView.idx === 0) SplitView.renderWeather(); };

@@ -9,6 +9,21 @@ Open the GitHub Pages URL on the tablet and add it to the home screen:
 - **iOS Safari:** Share → Add to Home Screen
 - **Android Chrome:** Menu → Add to Home screen
 
+## Night mode
+
+The kiosk hands the screen to the clock in the evening and takes it back for
+the showcase in the morning. Settings ▸ **Night mode** holds the two times
+(default **20:00 → 06:00**, on by default); a span may cross midnight.
+
+- At the first time the clock view takes over; at the second the showcase does.
+- A tap that moves the screen by hand is left alone until the next boundary.
+- A page parked on weather, news or food is never pulled away.
+- Turn it **Off** to leave the view to whoever is holding the tablet.
+
+Times are the tablet's own clock. The check runs on the minute, and again when
+the page wakes from sleep, so a span walked through while asleep is caught up
+on the next load or wake.
+
 ## Files
 
 Three files, no build step, no dependencies, no third-party scripts or fonts:

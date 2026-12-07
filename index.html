@@ -207,6 +207,23 @@
       </div>
     </div>
     <div class="set-row">
+      <label>NIGHT MODE</label>
+      <div class="seg" id="set-night">
+        <button data-v="0">Off</button><button data-v="1">On</button>
+      </div>
+    </div>
+    <div class="set-cols">
+      <div class="set-row">
+        <label>CLOCK AT</label>
+        <input type="time" id="set-night-from" step="60">
+      </div>
+      <div class="set-row">
+        <label>SHOWCASE AT</label>
+        <input type="time" id="set-night-to" step="60">
+      </div>
+    </div>
+    <p class="fineprint set-hint">The clock takes the screen at the first time, the showcase at the second. A span may cross midnight — 20:00 until 06:00.</p>
+    <div class="set-row">
       <label>NEWS SOURCES</label>
       <div class="chips" id="set-news">
         <button class="chip" data-v="hn">Hacker News</button>

@@ -700,10 +700,13 @@ body.chrome-off #tabbar {
 #settings h2 { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
 .set-row { margin-bottom: 14px; }
 .set-row > label { display: block; font-size: 15px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
-.set-row input[type=text], .set-row input[type=number] {
+.set-row input[type=text], .set-row input[type=number], .set-row input[type=time] {
   width: 100%; padding: 11px 13px; font-size: 17px; border-radius: 10px;
   border: 1px solid var(--card-line); background: rgba(0,0,0,0.25); color: var(--fg); font-family: inherit;
 }
+/* the native time picker draws its own clock glyph and spinner */
+.set-row input[type=time] { color-scheme: dark; }
+.set-hint { margin: -4px 0 14px; }
 .set-cols { display: flex; gap: 10px; }
 .set-cols .set-row { flex: 1; }
 .seg { display: flex; border: 1px solid var(--card-line); border-radius: 10px; overflow: hidden; }

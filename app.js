@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v19";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v20";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -153,7 +153,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -2097,6 +2097,50 @@ var Battery = {
 };
 
 /* ================================================================
+   NIGHT MODE — the kiosk hands the screen to the clock in the evening
+   and takes it back for the showcase in the morning. Both times are the
+   device's own clock and a span may cross midnight (20:00 -> 06:00).
+
+   Only the boundary is acted on. A tap that moves the screen by hand is
+   left alone until the next boundary, and a page parked on weather, news
+   or food is never pulled away: night mode owns the clock/showcase pair
+   and nothing else.
+   ================================================================ */
+var NightMode = {
+  was: null,                 /* which side of the window we last acted on */
+
+  /* "20:00" -> 1200, or null if it is not a time of day */
+  minutes: function (hhmm) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || "");
+    if (!m) return null;
+    var h = +m[1], mi = +m[2];
+    return (h > 23 || mi > 59) ? null : h * 60 + mi;
+  },
+
+  /* true while the clock owns the screen */
+  active: function (now) {
+    var s = Store.settings;
+    if (!s.nightOn) return false;
+    var a = this.minutes(s.nightFrom), b = this.minutes(s.nightTo);
+    if (a === null || b === null || a === b) return false;   /* nothing to do */
+    var t = now.getHours() * 60 + now.getMinutes();
+    return a < b ? (t >= a && t < b) : (t >= a || t < b);    /* a<b: same day */
+  },
+
+  /* force re-reads the times after an edit; otherwise only the boundary
+     moving from one side to the other changes what is on screen */
+  check: function (force) {
+    if (!Store.settings.nightOn) { this.was = null; return; }
+    var on = this.active(new Date());
+    if (!force && this.was === on) return;
+    this.was = on;
+    var want = on ? "clock" : "showcase";
+    if (App.current === want) return;
+    if (App.current === "clock" || App.current === "showcase") App.show(want);
+  }
+};
+
+/* ================================================================
    APP — view registry, tab bar, swipe navigation, settings, init
    ================================================================ */
 /* Each view module must implement init() and show(); hide() optional.
@@ -2121,6 +2165,13 @@ var App = {
       if (qp) start = qp;
     }
     if (start === "split") start = "showcase";   /* pre-rebrand deep links */
+    if (!this.viewById(start)) start = "";
+    /* Night mode owns the clock/showcase handover, so the boot view is
+       decided now rather than by the default and corrected a minute later:
+       no flash of the wrong side on the 30-minute reload. An explicit
+       ?view= of some other view is left alone. */
+    if (Store.settings.nightOn && (start === "" || start === "clock" || start === "showcase"))
+      start = NightMode.active(new Date()) ? "clock" : "showcase";
     this.show(this.viewById(start) ? start : "clock");
   },
 
@@ -2191,6 +2242,9 @@ var App = {
     });
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
+    });
+    $$("#set-night button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-night", b); };
     });
     $$("#set-news .chip").forEach(function (b) {
       b.onclick = function () { b.classList.toggle("on"); };
@@ -2267,6 +2321,9 @@ var App = {
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
     this.segMark("#set-rot", String(s.splitInterval || 20));
+    this.segMark("#set-night", s.nightOn === false ? "0" : "1");
+    $("#set-night-from").value = s.nightFrom || "20:00";
+    $("#set-night-to").value = s.nightTo || "06:00";
     var ns = s.newsSources || {};
     $$("#set-news .chip").forEach(function (b) {
       if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
@@ -2306,6 +2363,14 @@ var App = {
       toast("Please enter a valid latitude (-90..90) and longitude (-180..180)");
       return;
     }
+    var nFrom = $("#set-night-from").value, nTo = $("#set-night-to").value;
+    if (NightMode.minutes(nFrom) === null || NightMode.minutes(nTo) === null) {
+      toast("Night mode needs two times of day, like 20:00 and 06:00");
+      return;
+    }
+    s.nightOn = this.segValue("#set-night") !== "0";
+    s.nightFrom = nFrom;
+    s.nightTo = nTo;
     s.lat = Math.round(lat * 10000) / 10000;
     s.lon = Math.round(lon * 10000) / 10000;
     s.label = $("#set-label").value.trim();
@@ -2325,6 +2390,7 @@ var App = {
     toast("Settings saved");
 
     /* react to the change */
+    NightMode.check(true);       /* the new times take effect immediately */
     ClockView.updateSkyDependents(true);
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
@@ -2739,6 +2805,7 @@ function clockTick() {
 function minuteTick() {
   clockTick();
   /* every step isolated: one failing view must not freeze the theme */
+  try { NightMode.check(); } catch (e) {}
   try { ClockView.updateSkyDependents(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
   try { NewsView.refresh(false); } catch (e) {}
@@ -2783,15 +2850,16 @@ function boot() {
   ClockView.updateSkyDependents(true);
   clockTick();
   scheduleNextMinute();
-  /* wake-from-sleep / tab-return: refresh the sky theme immediately */
+  /* wake-from-sleep / tab-return: refresh the sky theme immediately, and
+     catch up on any night-mode boundary the sleep walked us through */
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) ClockView.updateSkyDependents(true);
+    if (!document.hidden) { ClockView.updateSkyDependents(true); NightMode.check(); }
   });
   window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
   ensureLocation();
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
-                  News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView };
+                  Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView };
 }
 
 if (document.readyState === "loading") {

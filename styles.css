@@ -552,9 +552,9 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .hub-wx:active { transform: scale(1.04); filter: brightness(1.14); }
 .wxh-top { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
-.wxh-icon { font-size: clamp(36px, 6vmin, 64px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.32)); }
+.wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.32)); }
 .wxh-temp {
-  font-size: clamp(44px, 8.6vmin, 92px); font-weight: 600; line-height: 0.95;
+  font-size: clamp(50px, 9.5vmin, 100px); font-weight: 600; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);
   margin-left: auto;
 }
@@ -565,20 +565,36 @@ body.chrome-off #views { top: 0; bottom: 0; }
   }
 }
 .wxh-desc {
-  font-size: clamp(16px, 2.5vmin, 28px); font-weight: 600; color: var(--fg-dim);
+  font-size: clamp(17px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
   margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* the glance range: a small day label beside big high/low numbers —
+   today's high/low, flipping to tomorrow's late in the day */
+.wxh-range {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px;
+  margin-top: clamp(8px, 1.4vmin, 14px);
+  font-variant-numeric: tabular-nums; line-height: 1.05;
+}
+.wxh-day {
+  font-size: clamp(12px, 1.9vmin, 17px); font-weight: 600; color: var(--fg-dim);
+  text-transform: uppercase; letter-spacing: 0.09em;
+}
+/* the two temperatures never split across lines: on a narrow card the whole
+   pair drops under the day label instead of leaving a dangling slash */
+.wxh-nums { display: inline-flex; align-items: baseline; gap: 0.26em; white-space: nowrap; }
+.wxh-hi { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 600; color: var(--fg); }
+.wxh-sep { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 400; color: var(--fg-dim); opacity: 0.55; }
+.wxh-lo { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 600; color: var(--fg-dim); }
 .wxh-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   margin-top: clamp(6px, 1.1vmin, 12px);
   font-size: clamp(14px, 2.1vmin, 22px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
-.wxh-meta .drop-ic { width: 0.9em; height: 0.9em; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {
   flex: 1; justify-content: center; padding: 8px 10px;
-  font-size: clamp(14px, 2vmin, 20px); border-radius: 999px;
+  font-size: clamp(15px, 2.2vmin, 22px); border-radius: 999px;
 }
 .wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
 .wxh-load { font-size: clamp(15px, 2.2vmin, 22px); color: var(--fg-dim); text-align: center; padding: 6px 0; }

@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v20";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v21";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1699,7 +1699,6 @@ var ShowcaseView = {
        else on the card opens the full weather view (a swipe never counts) */
     this.els.wx.addEventListener("click", function (e) {
       if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
-      if (e.target.closest && e.target.closest("[data-wxopen]")) { App.show("weather"); return; }
       if (Date.now() - (self._swipedAt || 0) < 600) return;
       App.show("weather");
     });
@@ -1867,8 +1866,12 @@ var ShowcaseView = {
     }
   },
 
-  /* the corner read-out: condition icon, temperature, the day's numbers.
-     Everything richer (hourly strip, 7 days, UV, sunset) stays in the tab. */
+  /* the corner read-out: condition icon, temperature and the day's range.
+     Everything richer (hourly strip, 7 days, UV, sunset, rain %) stays in
+     the tab — this card is for glancing from across the room, so it carries
+     only the big numbers: now, and the high/low that still matter. Late in
+     the day (after 5 pm local) today's numbers are history, so the range
+     line flips to tomorrow's forecast. */
   renderWeather: function () {
     var el = this.els.wx;
     if (!el) return;
@@ -1887,26 +1890,29 @@ var ShowcaseView = {
     }
     var c = d.current;
     var w = wmo(c.weather_code, WeatherView.isDayNow());
-    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
-    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
-    var st = WeatherView.startIndex();
-    var rain = (d.hourly && d.hourly.precipitation_probability && st >= 0)
-      ? d.hourly.precipitation_probability[st] : 0;
+    /* the location's local hour, the same clock the hourly strip reads */
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var k = new Date(Date.now() + off).getUTCHours() >= 17 ? 1 : 0;
+    var hiA = (d.daily && d.daily.temperature_2m_max) || [];
+    var loA = (d.daily && d.daily.temperature_2m_min) || [];
+    var hi = hiA[k] !== undefined ? Math.round(hiA[k]) : null;
+    var lo = loA[k] !== undefined ? Math.round(loA[k]) : null;
     el.innerHTML =
       '<div class="wxh-top">' +
         '<div class="wxh-icon">' + w[1] + "</div>" +
         '<div class="wxh-temp">' + Math.round(c.temperature_2m) + "°</div>" +
       "</div>" +
       '<div class="wxh-desc">' + w[0] + "</div>" +
-      '<div class="wxh-meta">' +
-        "<span>H <b>" + (hi === null ? "–" : hi + "°") + "</b></span>" +
-        "<span>L <b>" + (lo === null ? "–" : lo + "°") + "</b></span>" +
-        "<span>" + svgIcon("drop", "drop-ic") + rain + "%</span>" +
+      '<div class="wxh-range">' +
+        '<span class="wxh-day">' + (k ? "Tomorrow" : "Today") + "</span>" +
+        '<span class="wxh-nums">' +
+          '<span class="wxh-hi">' + (hi === null ? "–" : hi + "°") + "</span>" +
+          '<span class="wxh-sep">/</span>' +
+          '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
+        "</span>" +
       "</div>" +
       '<div class="wxh-btns">' +
         '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
-        '<button class="btn" data-wxopen title="Open the full weather view">' +
-          svgIcon("weather") + " More</button>" +
       "</div>";
     this.syncRadarBtn();
     this.fitHub();

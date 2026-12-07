@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v21";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v22";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -94,11 +94,35 @@ var IC = {
   play:    '<path d="M7.6 4.9v14.2L19.3 12Z" fill="currentColor" stroke="none"/>',
   pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>',
   chevL:   '<path d="M15 5.2 8.2 12 15 18.8"/>',
-  chevR:   '<path d="M9 5.2 15.8 12 9 18.8"/>'
+  chevR:   '<path d="M9 5.2 15.8 12 9 18.8"/>',
+  /* stat-chip glyphs: the weather chips carry an icon instead of a word */
+  thermo:  '<path d="M14 14.8V4.5a2.5 2.5 0 0 0-5 0v10.3a4.5 4.5 0 1 0 5 0Z"/>',
+  up:      '<path d="M12 19V5"/><path d="m6.5 10.5 5.5-5.5 5.5 5.5"/>',
+  down:    '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
+  wind:    '<path d="M9.6 4.6A2 2 0 1 1 11 8H2.5"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2.5"/><path d="M17.5 7.5a2.5 2.5 0 1 1 1.9 4.2H2.5"/>',
+  sun:     '<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+  sunset:  '<path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2.6"/><path d="m9 6 3 3 3-3"/><path d="M2.5 18H5M19 18h2.5"/><path d="M2 21.5h20"/>',
+  cloudrain: '<path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><path d="M8 14.5v3.5M12 16v3.5M16 14.5v3.5"/>'
 };
 function svgIcon(name, cls) {
   return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     (IC[name] || "") + "</svg>";
+}
+
+/* shimmer placeholders: the news tab's rows and the food tab's photo slots.
+   The same shapes stand in for content while a feed is on the way. */
+function skelNewsRows() {
+  var rows = "";
+  for (var i = 0; i < 6; i++) {
+    rows += '<div class="row"><span class="skel rk"></span>' +
+      '<span class="skel tt' + (i % 2 ? " short" : "") + '"></span></div>';
+  }
+  return '<div class="hn-skel" aria-hidden="true">' + rows + "</div>";
+}
+function skelFoodSlots() {
+  var s = "";
+  for (var i = 0; i < 8; i++) s += '<span class="skel fsk"></span>';
+  return s;
 }
 
 /* --- weather condition scenes (64×64, built from small parts) --- */
@@ -728,7 +752,11 @@ var WeatherView = {
         Store.cache("weather", data);
         self.render();
         Rain.sync(data);
-        self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
+        /* the meta line is a clock glyph and the time; the sentence lives
+           in the tooltip, and the Open-Meteo credit is in the fineprint */
+        var updated = Time.short(new Date());
+        self.els.meta.innerHTML = svgIcon("clock", "meta-ic") + "<span>" + updated + "</span>";
+        self.els.meta.title = "Updated " + updated + " · Open-Meteo";
         self.updateWarn();
         if (self.onData) self.onData();
       })
@@ -831,8 +859,7 @@ var WeatherView = {
 
     /* current conditions */
     var c = d.current;
-    var isDay = this.isDayNow();
-    var w = wmo(c.weather_code, isDay);
+    var w = wmo(c.weather_code, WeatherView.isDayNow());
     var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
     var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
     var start = this.startIndex();
@@ -848,8 +875,12 @@ var WeatherView = {
       if (wMin === null || dminA[q] < wMin) wMin = dminA[q];
     }
     var rangeSpan = (wMax - wMin) || 1;
-    function chip(label, val) {
-      return '<div class="wx-stat"><span class="s-label">' + label + '</span><span class="s-val">' + val + "</span></div>";
+    /* a chip is one glyph plus one value: the icon carries the label's
+       meaning, the words stay in title/aria for anyone who asks */
+    function chip(icon, label, val) {
+      return '<div class="wx-stat" title="' + label + '" aria-label="' + label + " " + val + '">' +
+        '<span class="s-label">' + svgIcon(icon) + "</span>" +
+        '<span class="s-val">' + val + "</span></div>";
     }
     function band(k) {
       var loP = (dminA[k] - wMin) / rangeSpan * 100;
@@ -866,15 +897,15 @@ var WeatherView = {
 
     /* hero: glass slab, gradient temperature, glowing icon, stat chips */
     var statsHTML =
-      chip("Feels like", Math.round(c.apparent_temperature) + "°") +
-      chip("High", hi === null ? "–" : hi + "°") +
-      chip("Low", lo === null ? "–" : lo + "°") +
-      chip("Rain", rain + "%") +
-      chip("Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
-      chip("Humid", Math.round(c.relative_humidity_2m) + "%") +
-      chip("UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
+      chip("thermo", "Feels like", Math.round(c.apparent_temperature) + "°") +
+      chip("up", "High", hi === null ? "–" : hi + "°") +
+      chip("down", "Low", lo === null ? "–" : lo + "°") +
+      chip("cloudrain", "Rain", rain + "%") +
+      chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
+      chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
+      chip("sun", "UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
         ? Math.round(d.daily.uv_index_max[0]) : "–") +
-      chip("Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
+      chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
     els.now.innerHTML =
       '<div class="wx-top">' +
         '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
@@ -1422,7 +1453,7 @@ var NewsView = {
        shouldn't be asked again every time the showcase paints a card */
     this.fetching = true;
     this.lastFetch = Date.now();
-    if (!this.items) this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
+    if (!this.items) this.els.list.innerHTML = skelNewsRows();
     var jobs = ids.map(function (id) {
       return Promise.resolve()
         .then(function () { return NEWS_SOURCES[id].fetch(NEWS_CAPS[id] || 8); })
@@ -1564,7 +1595,7 @@ var FoodView = {
     var self = this;
     this.fetching = true;
     this.lastFetch = Date.now();      /* the attempt, so a dead API isn't asked again per card */
-    if (force || !this.meals) this.els.grid.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+    if (force || !this.meals) this.els.grid.innerHTML = skelFoodSlots();
     var reqs = [];
     for (var i = 0; i < 6; i++) {
       reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php").then(function (r) { return r.json(); }));
@@ -1655,8 +1686,8 @@ function placeRadar(where) {
 var ShowcaseView = {
   /* what the carousel cycles through. Weather used to be the first of
      three slides; it now sits in the top-right corner permanently. */
-  SEGS: [{ id: "news", label: "News", noun: "story" },
-         { id: "food", label: "Food", noun: "dish" }],
+  SEGS: [{ id: "news", icon: "news", label: "News", noun: "story" },
+         { id: "food", icon: "food", label: "Food", noun: "dish" }],
   els: {}, idx: 0, foodIdx: 0, newsIdx: 0, rotTimer: null, foodTimer: null, newsTimer: null, swipe: null,
 
   init: function () {
@@ -1672,7 +1703,9 @@ var ShowcaseView = {
     this.SEGS.forEach(function (s, k) {
       var b = document.createElement("button");
       b.className = "sp-seg";
-      b.textContent = s.label;
+      /* the glyph says it; the words stay for tooltips and screen readers */
+      b.innerHTML = svgIcon(s.icon);
+      b.title = s.label;
       b.setAttribute("aria-label", "Show the " + s.label.toLowerCase() + " card");
       b.onclick = function () { self.go(k); };
       self.els.segs.appendChild(b);
@@ -1773,12 +1806,23 @@ var ShowcaseView = {
   /* which feed a card shows: 0 = stories, 1 = dishes */
   listFor: function (i) { return i === 0 ? NewsView.items : FoodView.meals; },
 
-  /* the little "3 / 24" tucked under the right arrow */
-  setCount: function (text) {
+  /* the thin progress line under the right arrow: how far into the list
+     this card is. The words live in title/aria for anyone who asks. */
+  setCount: function (i, n) {
     var el = this.els.count;
     if (!el) return;
-    if (text) { el.textContent = text; el.classList.add("show"); }
-    else el.classList.remove("show");
+    if (i >= 0 && n > 0) {
+      el.innerHTML = '<span class="sp-count-fill" style="width:' +
+        Math.round(((i + 1) / n) * 100) + '%"></span>';
+      el.title = (i + 1) + " / " + n;
+      el.setAttribute("aria-label", (i + 1) + " of " + n);
+      el.classList.add("show");
+    } else {
+      el.innerHTML = "";
+      el.removeAttribute("aria-label");
+      el.title = "";
+      el.classList.remove("show");
+    }
   },
 
   /* arrows name what they page through, and stand down when there's
@@ -1884,7 +1928,13 @@ var ShowcaseView = {
     var d = WeatherView.data;
     if (!d || !d.current) {
       if (!WeatherView.lastFetch) WeatherView.refresh(false);
-      el.innerHTML = '<div class="wxh-load">Loading weather…</div>';
+      /* shimmer where the numbers will land: icon+temp block, then two lines */
+      el.innerHTML =
+        '<div class="wxh-skel" aria-hidden="true">' +
+          '<div class="r1"><span class="skel ic-b"></span><span class="skel t-b"></span></div>' +
+          '<span class="skel d-b"></span>' +
+          '<span class="skel g-b"></span>' +
+        "</div>";
       this.fitHub();
       return;
     }
@@ -1927,8 +1977,9 @@ var ShowcaseView = {
   },
 
   /* both showcase cards are built by one function: photo over a wash, one
-     headline of type, one kicker, one hint. Only the content they carry — and
-     what the tap opens — is different. */
+     headline of type, one kicker. Only the content they carry — and
+     what the tap opens — is different. The corner ↗ is the whole hint:
+     it says "opens something" without spelling it out. */
   card: function (o) {
     var open = o.href
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
@@ -1938,11 +1989,19 @@ var ShowcaseView = {
       (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
       '<div class="sp-card-grad"></div>' +
       '<div class="sp-card-body">' +
+        '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" +
         '<div class="sp-card-title">' + esc(o.title) + "</div>" +
         '<div class="sp-card-kicker">' + o.kicker + "</div>" +
-        '<div class="sp-card-hint">' + esc(o.hint) + " " + svgIcon("ext") + "</div>" +
       "</div>" +
       (o.href ? "</a>" : "</div>");
+  },
+
+  /* shimmer stand-in for the story/dish card while the feed is on the way:
+     two headline lines and a kicker line, where the real type will land */
+  skelCard: function () {
+    return '<div class="sp-skel" aria-hidden="true">' +
+      '<span class="skel b1"></span><span class="skel b2"></span><span class="skel b3"></span>' +
+      "</div>";
   },
 
   /* a photo that fails to load just uncovers the wash already behind it */
@@ -1960,8 +2019,8 @@ var ShowcaseView = {
     var items = NewsView.items;
     if (!items || !items.length) {
       if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
-      this.els.news.innerHTML = '<div class="loading">Loading stories…</div>';
-      this.setCount(null);
+      this.els.news.innerHTML = this.skelCard();
+      this.setCount(-1, 0);
       this.syncNav();
       return;
     }
@@ -1977,11 +2036,10 @@ var ShowcaseView = {
       href: it.url,
       img: it.img,
       title: it.title,
-      kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : ""),
-      hint: "Tap to read the story"
+      kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : "")
     });
     this.wireImg(this.els.news);
-    this.setCount((i + 1) + " / " + items.length);
+    this.setCount(i, items.length);
     this.syncNav();
   },
 
@@ -1990,8 +2048,8 @@ var ShowcaseView = {
     var meals = FoodView.meals;
     if (!meals || !meals.length) {
       if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
-      this.els.food.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
-      this.setCount(null);
+      this.els.food.innerHTML = this.skelCard();
+      this.setCount(-1, 0);
       this.syncNav();
       return;
     }
@@ -2003,11 +2061,10 @@ var ShowcaseView = {
       img: m.strMealThumb,
       alt: m.strMeal,
       title: m.strMeal,
-      kicker: kicker,
-      hint: "Tap for recipe options"
+      kicker: kicker
     });
     this.wireImg(this.els.food);
-    this.setCount((i + 1) + " / " + meals.length);
+    this.setCount(i, meals.length);
     this.syncNav();
   },
 

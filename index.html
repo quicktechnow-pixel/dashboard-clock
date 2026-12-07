@@ -85,16 +85,20 @@
       <div class="hub-side" id="sp-side">
         <div class="hub-wx" id="sp-wx" role="button" tabindex="0"
              title="Open the full weather view" aria-label="Current weather — open the weather view">
-          <div class="wxh-load">Loading weather…</div>
+          <div class="wxh-skel" aria-hidden="true">
+            <div class="r1"><span class="skel ic-b"></span><span class="skel t-b"></span></div>
+            <span class="skel d-b"></span>
+            <span class="skel g-b"></span>
+          </div>
         </div>
         <div class="radar-slot" id="sp-radar-slot"></div>
       </div>
       <div class="sp-track" id="sp-track">
         <div class="sp-slide sp-slide-news">
-          <div class="sp-slot" id="sp-news"><div class="loading">Loading stories…</div></div>
+          <div class="sp-slot" id="sp-news"><div class="sp-skel" aria-hidden="true"><span class="skel b1"></span><span class="skel b2"></span><span class="skel b3"></span></div></div>
         </div>
         <div class="sp-slide sp-slide-food">
-          <div class="sp-slot" id="sp-food"><div class="loading">Finding dinner ideas…</div></div>
+          <div class="sp-slot" id="sp-food"><div class="sp-skel" aria-hidden="true"><span class="skel b1"></span><span class="skel b2"></span><span class="skel b3"></span></div></div>
         </div>
       </div>
       <!-- tap arrows: page through the stories / dishes on the card in view -->
@@ -117,7 +121,7 @@
       <div id="wx-tzwarn-text"></div>
       <button class="btn mini" id="wx-tz-fix"><span data-ic="pin"></span> Use device location</button>
     </div>
-    <div class="wx-now card" id="wx-now"><div class="loading">Loading weather…</div></div>
+    <div class="wx-now card" id="wx-now"><div class="wx-skel" aria-hidden="true"><span class="skel a"></span><div class="chips"><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div></div>
     <div class="section-title">Rest of today</div>
     <div class="hr-wrap" id="wx-hourly"></div>
     <div class="section-title">Next days</div>
@@ -146,7 +150,7 @@
       <div class="view-title">Hacker News</div>
       <button class="btn mini" id="hn-refresh"><span data-ic="refresh"></span> Refresh</button>
     </div>
-    <div class="news-list" id="hn-list"><div class="loading">Loading stories…</div></div>
+    <div class="news-list" id="hn-list"><div class="hn-skel" aria-hidden="true"><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div></div></div>
   </section>
 
   <!-- ============ VIEW: FOOD ============ -->
@@ -155,7 +159,7 @@
       <div class="view-title">Tonight's Dinner</div>
       <button class="btn mini" id="fd-shuffle"><span data-ic="shuffle"></span> Shuffle</button>
     </div>
-    <div class="food-grid" id="fd-grid"><div class="loading">Finding dinner ideas…</div></div>
+    <div class="food-grid" id="fd-grid"><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span></div>
   </section>
 
 </div>

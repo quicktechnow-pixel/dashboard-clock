@@ -1,0 +1,2803 @@
+(function () {
+"use strict";
+
+var BUILD = "v19";   // shown in Settings ▸ fineprint; helps spot stale caches
+
+/* ================================================================
+   HELPERS
+   ================================================================ */
+var RAD = Math.PI / 180;
+var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+var DAYS_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+var MONTHS = ["January","February","March","April","May","June",
+              "July","August","September","October","November","December"];
+
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+/* Four native passes, but only when there is something to escape: four
+   indexOf scans are an order of magnitude cheaper than four replace passes,
+   and almost every string that reaches here (numbers, labels, temperatures)
+   is clean. The replace chain stays the slow path so a headline full of
+   quotes never regresses. */
+function esc(s) {
+  s = String(s);
+  if (s.indexOf("&") < 0 && s.indexOf("<") < 0 && s.indexOf(">") < 0 && s.indexOf('"') < 0) return s;
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function hexToRgb(h) {
+  h = h.replace("#", "");
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  var n = parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r, g, b) {
+  return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+}
+function lerpHex(a, b, t) {
+  var pa = hexToRgb(a), pb = hexToRgb(b);
+  return rgbToHex(
+    Math.round(lerp(pa[0], pb[0], t)),
+    Math.round(lerp(pa[1], pb[1], t)),
+    Math.round(lerp(pa[2], pb[2], t))
+  );
+}
+/* Promise.allSettled for older engines (e.g. older Silk on Fire tablets) */
+function allSettled(ps) {
+  return Promise.all(ps.map(function (p) {
+    return Promise.resolve(p).then(
+      function (value) { return { status: "fulfilled", value: value }; },
+      function (reason) { return { status: "rejected", reason: reason }; }
+    );
+  }));
+}
+function timeAgo(ts) {
+  var s = Date.now() / 1000 - ts;
+  if (s < 3600) return Math.max(1, Math.floor(s / 60)) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function toast(msg, ms) {
+  var t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(function () { t.classList.remove("show"); }, ms || 3400);
+}
+
+/* ================================================================
+   ICONS — inline SVGs replace emoji everywhere: crisper at any
+   size, tinted to match the theme, and no platform emoji font.
+   Stroke icons inherit currentColor; weather scenes use a small
+   fixed palette that reads on both dark and light skies.
+   ================================================================ */
+var IC = {
+  clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.1 1.9"/>',
+  showcase: '<rect x="3.2" y="4.6" width="17.6" height="14.8" rx="3"/><path d="M10.2 9.6v4.8l4.4-2.4z"/>',
+  weather: '<circle cx="8" cy="6.8" r="2.9"/><path d="M18 11.2h-1.26A8 8 0 1 0 9 21.2h9a5 5 0 0 0 0-10z"/>',
+  news:    '<rect x="4" y="3.6" width="16" height="16.8" rx="2.2"/><path d="M8 8.4h8M8 12h8M8 15.6h4.6"/>',
+  food:    '<path d="M5.6 3.4v4.2a2.4 2.4 0 0 0 4.8 0V3.4"/><path d="M8 3.4v4.2"/><path d="M8 10v10.6"/><path d="M16.9 3c2.1 1.9 3.2 4.3 3.2 7 0 2.2-1.2 3.9-3.2 4.6v6"/>',
+  pin:     '<path d="M20 10.4c0 5.8-8 11.6-8 11.6s-8-5.8-8-11.6a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10.2" r="2.9"/>',
+  gear:    '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  radar:   '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.2"/><path d="m12 12 5.9-5.9"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+  shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+  search:  '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+  book:    '<path d="M2.5 4.6h6a3.5 3.5 0 0 1 3.5 3.5v11.3a2.8 2.8 0 0 0-2.8-2.8H2.5Z"/><path d="M21.5 4.6h-6a3.5 3.5 0 0 0-3.5 3.5v11.3a2.8 2.8 0 0 1 2.8-2.8h6.7Z"/>',
+  ext:     '<path d="M7.5 16.5 16.5 7.5"/><path d="M9.5 7.5h7v7"/>',
+  x:       '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
+  info:    '<circle cx="12" cy="12" r="8.8"/><path d="M12 11.2v5.2"/><circle cx="12" cy="7.9" r="1.1" fill="currentColor" stroke="none"/>',
+  drop:    '<path d="m12 2.7 5.66 5.66a8 8 0 1 1-11.32 0Z"/>',
+  play:    '<path d="M7.6 4.9v14.2L19.3 12Z" fill="currentColor" stroke="none"/>',
+  pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>',
+  chevL:   '<path d="M15 5.2 8.2 12 15 18.8"/>',
+  chevR:   '<path d="M9 5.2 15.8 12 9 18.8"/>'
+};
+function svgIcon(name, cls) {
+  return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    (IC[name] || "") + "</svg>";
+}
+
+/* --- weather condition scenes (64×64, built from small parts) --- */
+var WX_CLOUD = '<g fill="#ccd6e8"><circle cx="8" cy="14" r="4.6"/><circle cx="13.4" cy="10.9" r="5.6"/><circle cx="17.6" cy="14.7" r="3.9"/><rect x="3.4" y="13.9" width="18.1" height="4.7" rx="2.35"/></g>';
+var WX_CLOUD_D = '<g fill="#9daac4"><circle cx="8" cy="14" r="4.6"/><circle cx="13.4" cy="10.9" r="5.6"/><circle cx="17.6" cy="14.7" r="3.9"/><rect x="3.4" y="13.9" width="18.1" height="4.7" rx="2.35"/></g>';
+var WX_SUN = '<circle cx="12" cy="12" r="4.7" fill="#ffc24d"/><g stroke="#ffc24d" stroke-width="2.9" stroke-linecap="round"><path d="M12 2.9v2.3M12 18.8v2.3M2.9 12h2.3M18.8 12h2.3M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></g>';
+var WX_MOON = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" fill="#e9edf8"/>';
+var WX_RAIN = '<g stroke="#7fb0ff" stroke-width="2.3" stroke-linecap="round"><path d="M8.4 19.9 7 22.8M12.9 19.9l-1.4 3M17.4 19.9l-1.4 3"/></g>';
+var WX_RAIN2 = '<g stroke="#7fb0ff" stroke-width="2.3" stroke-linecap="round"><path d="M10.3 19.9 9 22.7M15.5 19.9l-1.3 2.8"/></g>';
+var WX_RAIN4 = '<g stroke="#7fb0ff" stroke-width="2.6" stroke-linecap="round"><path d="M6.8 19.7 5.2 23M10.6 19.7 9 23M14.4 19.7l-1.6 3.3M18.2 19.7l-1.6 3.3"/></g>';
+var WX_DRIZZLE = '<g fill="#7fb0ff"><circle cx="8.6" cy="21" r="1.45"/><circle cx="12.9" cy="21" r="1.45"/><circle cx="17.2" cy="21" r="1.45"/></g>';
+var WX_SNOW = '<g stroke="#dfe9ff" stroke-width="1.9" stroke-linecap="round"><path d="M7.2 19.9v3.4M5.65 20.8l3.1 1.7M8.75 20.8l-3.1 1.7"/><path d="M12.9 19.9v3.4M11.35 20.8l3.1 1.7M14.45 20.8l-3.1 1.7"/><path d="M18.6 19.9v3.4M17.05 20.8l3.1 1.7M20.15 20.8l-3.1 1.7"/></g>';
+var WX_FOG = '<g stroke="#b6c1d4" stroke-width="2.3" stroke-linecap="round"><path d="M5.6 20.7h12.8M8.6 23.1h8.4"/></g>';
+var WX_BOLT = '<path d="M13.4 2.6 5.4 13.6h5L9.6 21.4l8.4-11h-5l1.4-7.8Z" fill="#ffd166"/>';
+var WX_FREEZE = '<g stroke="#7fb0ff" stroke-width="2.2" stroke-linecap="round"><path d="M8.8 19.9 7.6 22.6M13.2 19.9l-1.2 2.7"/></g><g stroke="#dfe9ff" stroke-width="1.8" stroke-linecap="round"><path d="M18.2 20.2v3M16.9 20.95l2.6 1.5M19.5 20.95l-2.6 1.5"/></g>';
+var WX_HAIL = '<g fill="#dfe9ff"><circle cx="7.2" cy="21.2" r="1.5"/><circle cx="18.6" cy="21.2" r="1.5"/></g>';
+
+/* place a 24-unit design space centred on (cx,cy), scaled by s */
+function wxG(cx, cy, s, inner) {
+  return '<g transform="translate(' + (cx - 12 * s).toFixed(1) + "," + (cy - 12 * s).toFixed(1) + ") scale(" + s + ')">' + inner + "</g>";
+}
+function wmoIcon(code, isDay) {
+  var cel = isDay ? WX_SUN : WX_MOON;
+  var body;
+  switch (code) {
+    case 0:  body = wxG(32, 32, 2.05, cel); break;
+    case 1:  body = wxG(23, 21, 1.4, cel) + wxG(39, 40, 1.45, WX_CLOUD); break;
+    case 2:  body = wxG(21, 19, 1.55, cel) + wxG(38, 38, 1.8, WX_CLOUD); break;
+    case 3:  body = wxG(23, 23, 1.45, WX_CLOUD_D) + wxG(39, 39, 1.7, WX_CLOUD); break;
+    case 45: case 48:
+      body = wxG(32, 27, 1.75, WX_CLOUD + WX_FOG); break;
+    case 51: case 53: case 55:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_DRIZZLE); break;
+    case 56: case 57: case 66: case 67:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_FREEZE); break;
+    case 61: body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN2); break;
+    case 63: case 80: case 81:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN); break;
+    case 65: case 82:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_RAIN4); break;
+    case 71: case 73: case 75: case 77: case 85: case 86:
+      body = wxG(32, 27, 1.8, WX_CLOUD + WX_SNOW); break;
+    case 95: body = wxG(32, 24, 1.7, WX_CLOUD) + wxG(33, 43, 1.3, WX_BOLT); break;
+    case 96: case 99:
+      body = wxG(32, 24, 1.7, WX_CLOUD) + wxG(33, 42, 1.25, WX_BOLT) + wxG(32, 30, 1.7, WX_HAIL); break;
+    default: body = wxG(32, 32, 1.9, WX_CLOUD);
+  }
+  return '<svg class="wxsvg" viewBox="0 0 64 64" aria-hidden="true">' + body + "</svg>";
+}
+
+/* ================================================================
+   STORE — settings + offline cache (localStorage)
+   ================================================================ */
+var Store = {
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  KEY: "dash.settings.v1",
+  load: function () {
+    try {
+      var s = JSON.parse(localStorage.getItem(this.KEY));
+      if (s) for (var k in this.settings) if (s[k] !== undefined) this.settings[k] = s[k];
+    } catch (e) {}
+  },
+  save: function () {
+    try { localStorage.setItem(this.KEY, JSON.stringify(this.settings)); } catch (e) {}
+  },
+  cache: function (name, val) {
+    var rec = { t: Date.now(), d: val };
+    try { localStorage.setItem("dash.cache." + name + ".v1", JSON.stringify(rec)); } catch (e) {}
+    this._c = this._c || {};
+    this._c[name] = rec;          /* keep the parsed copy: read-back is free */
+  },
+  getCached: function (name) {
+    var key = "dash.cache." + name + ".v1";
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw === null) return null;
+      this._c = this._c || {};
+      if (this._raw && this._raw[name] === raw) return this._c[name];
+      var rec = JSON.parse(raw);
+      this._raw = this._raw || {};
+      this._raw[name] = raw; this._c[name] = rec;
+      return rec;
+    } catch (e) { return null; }
+  }
+};
+
+/* ================================================================
+   ASTRO — sun position, sunrise/sunset, moon phase & drawing
+   (simplified NOAA algorithms; accurate to ~1-2 minutes)
+   ================================================================ */
+var Astro = {
+  SYNODIC: 29.530588853,                 // synodic month, days
+  NEW_MOON: Date.UTC(2000, 0, 6, 18, 14), // reference new moon
+
+  jd: function (date) { return date.getTime() / 86400000 + 2440587.5; },
+
+  params: function (date) {
+    var n = this.jd(date) - 2451545.0;
+    var mL = (280.460 + 0.9856474 * n) % 360;          // mean longitude
+    var mA = (357.528 + 0.9856003 * n) % 360;          // mean anomaly
+    var eL = mL + 1.915 * Math.sin(mA * RAD) + 0.020 * Math.sin(2 * mA * RAD); // ecliptic longitude
+    var ob = 23.439 - 0.0000004 * n;                    // obliquity
+    var decl = Math.asin(Math.sin(ob * RAD) * Math.sin(eL * RAD)) / RAD;
+    var ra = Math.atan2(Math.cos(ob * RAD) * Math.sin(eL * RAD), Math.cos(eL * RAD)) / RAD;
+    var y0 = Date.UTC(date.getUTCFullYear(), 0, 1);
+    var doy = (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - y0) / 86400000 + 1;
+    var B = 2 * Math.PI * (doy - 1) / 365;
+    var eot = 229.18 * (0.000075 + 0.001868 * Math.cos(B) - 0.032071 * Math.sin(B)
+              - 0.014615 * Math.cos(2 * B) - 0.040849 * Math.sin(2 * B)); // equation of time, minutes
+    return { n: n, decl: decl, ra: ra, eot: eot };
+  },
+
+  /* returns { altitude, azimuth, hourAngle } in degrees; azimuth from North, clockwise */
+  position: function (date, lat, lon) {
+    var p = this.params(date);
+    var gmst = (18.697374558 + 24.06570982441908 * p.n) % 24;
+    var lst = ((gmst + lon / 15) % 24 + 24) % 24;
+    var H = ((lst * 15 - p.ra + 540) % 360) - 180;
+    var sinAlt = Math.sin(lat * RAD) * Math.sin(p.decl * RAD) +
+                 Math.cos(lat * RAD) * Math.cos(p.decl * RAD) * Math.cos(H * RAD);
+    var alt = Math.asin(clamp(sinAlt, -1, 1)) / RAD;
+    var cosAz = 0;
+    var cosAlt = Math.cos(alt * RAD);
+    if (Math.abs(cosAlt) > 1e-6) {
+      cosAz = (Math.sin(p.decl * RAD) - Math.sin(lat * RAD) * sinAlt) / (Math.cos(lat * RAD) * cosAlt);
+    }
+    var az = Math.acos(clamp(cosAz, -1, 1)) / RAD;
+    if (H > 0) az = 360 - az; // afternoon -> west
+    return { altitude: alt, azimuth: az, hourAngle: H };
+  },
+
+  /* sunrise/sunset for the local calendar day of `date` (official -0.833° zenith) */
+  sunriseSunset: function (date, lat, lon) {
+    var p = this.params(date);
+    var cosH0 = (Math.sin(-0.833 * RAD) - Math.sin(lat * RAD) * Math.sin(p.decl * RAD)) /
+                (Math.cos(lat * RAD) * Math.cos(p.decl * RAD));
+    if (cosH0 < -1) return { polarDay: true };
+    if (cosH0 > 1) return { polarNight: true };
+    var H0 = Math.acos(cosH0) / RAD;               // hour angle, degrees
+    var noonUTC = 12 - lon / 15 - p.eot / 60;      // solar noon in UTC hours
+    var mid = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    return {
+      sunrise: new Date(mid + (noonUTC - H0 / 15) * 3600000),
+      sunset:  new Date(mid + (noonUTC + H0 / 15) * 3600000)
+    };
+  },
+
+  /* moon phase: 0 = new, 0.25 = first quarter, 0.5 = full, 0.75 = last quarter */
+  moonPhase: function (date) {
+    var days = (date.getTime() - this.NEW_MOON) / 86400000;
+    var phase = (((days % this.SYNODIC) + this.SYNODIC) % this.SYNODIC) / this.SYNODIC;
+    var illum = (1 - Math.cos(2 * Math.PI * phase)) / 2;
+    return { phase: phase, illum: illum, name: this.moonName(phase) };
+  },
+
+  moonName: function (p) {
+    if (p < 0.02 || p > 0.98) return "New Moon";
+    if (p < 0.23) return "Waxing Crescent";
+    if (p < 0.27) return "First Quarter";
+    if (p < 0.48) return "Waxing Gibbous";
+    if (p < 0.52) return "Full Moon";
+    if (p < 0.73) return "Waning Gibbous";
+    if (p < 0.77) return "Last Quarter";
+    return "Waning Crescent";
+  },
+
+  /* Draw the moon with an accurate terminator (ellipse) + subtle craters.
+      Northern-hemisphere orientation: waxing lit on the right.
+      opts: { size, mirror } — mirror=true flips for southern hemisphere.
+      The phase moves 0.034 a day, so this is repainted only when something
+      that changes the picture changes (or, at 5-decimal phase resolution,
+      once a minute) — not on every view switch or window focus. */
+  drawMoon: function (canvas, phase, opts) {
+    opts = opts || {};
+    var size = opts.size || 200;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var key = size + "," + dpr + "," + phase.toFixed(5) + "," + (opts.mirror ? 1 : 0);
+    if (canvas._moonKey === key) return;
+    canvas._moonKey = key;
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    canvas.style.width = size + "px";
+    canvas.style.height = size + "px";
+    var ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    if (opts.mirror) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+
+    var cx = size / 2, cy = size / 2, r = size * 0.34;
+
+    /* halo */
+    var halo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.45);
+    halo.addColorStop(0, "rgba(240,238,218,0.22)");
+    halo.addColorStop(1, "rgba(240,238,218,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, size, size);
+
+    /* dark side */
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.fillStyle = "#1b2130";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.10)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    /* lit region path: limb semicircle + terminator half-ellipse */
+    var c = Math.cos(phase * 2 * Math.PI);   // +1 new, 0 quarter, -1 full
+    var rx = r * Math.abs(c);
+    var waxing = phase < 0.5;
+    var litPath = function () {
+      ctx.beginPath();
+      if (waxing) {
+        ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);            // right limb
+        if (c > 0) ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, true);   // crescent: bulge right
+        else       ctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, 3 * Math.PI / 2, false); // gibbous: bulge left
+      } else {
+        ctx.arc(cx, cy, r, Math.PI / 2, 3 * Math.PI / 2, false);         // left limb
+        if (c > 0) ctx.ellipse(cx, cy, rx, r, 0, 3 * Math.PI / 2, Math.PI / 2, true);  // waning crescent
+        else       ctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, false);    // waning gibbous
+      }
+      ctx.closePath();
+    };
+
+    litPath();
+    ctx.fillStyle = "#f2eeda";
+    ctx.shadowColor = "rgba(242,238,218,0.45)";
+    ctx.shadowBlur = r * 0.3;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    /* craters + maria, clipped to the lit part */
+    ctx.save();
+    litPath();
+    ctx.clip();
+    var MARIA = [
+      { x: -0.18, y: -0.12, r: 0.24 }, { x: 0.22, y: 0.24, r: 0.18 }, { x: 0.05, y: -0.35, r: 0.14 }
+    ];
+    var CRATERS = [
+      { x: -0.30, y: -0.28, r: 0.10 }, { x: 0.12, y: -0.42, r: 0.07 }, { x: 0.38, y: 0.10, r: 0.09 },
+      { x: -0.08, y: 0.34, r: 0.06 },  { x: 0.28, y: -0.12, r: 0.05 }, { x: -0.46, y: 0.20, r: 0.05 },
+      { x: 0.02, y: 0.02, r: 0.04 },   { x: 0.44, y: -0.34, r: 0.04 }, { x: -0.22, y: -0.52, r: 0.035 },
+      { x: -0.40, y: 0.44, r: 0.04 },  { x: 0.20, y: 0.44, r: 0.045 }
+    ];
+    var i;
+    ctx.fillStyle = "rgba(150,143,120,0.14)";
+    for (i = 0; i < MARIA.length; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + MARIA[i].x * r, cy + MARIA[i].y * r, MARIA[i].r * r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(140,133,110,0.22)";
+    for (i = 0; i < CRATERS.length; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + CRATERS[i].x * r, cy + CRATERS[i].y * r, CRATERS[i].r * r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+};
+
+/* ================================================================
+   SKY — palette engine: interpolates the whole UI theme from the
+   sun's altitude (day -> golden hour -> twilight -> night)
+   ================================================================ */
+var SKY_STOPS = [
+  { alt: -90, top: "#020409", bot: "#070b14", txt: "#c9cdd9", dim: "#9aa1b5", acc: "#7fb0ff", card: "#0d111b", cardA: 0.63, line: "#ffffff", lineA: 0.08 },
+  { alt: -18, top: "#04070f", bot: "#0c1120", txt: "#cfd3df", dim: "#a3aabc", acc: "#86b4ff", card: "#0f131e", cardA: 0.63, line: "#ffffff", lineA: 0.09 },
+  { alt: -10, top: "#0a1124", bot: "#1e2745", txt: "#d6dae6", dim: "#adb5c8", acc: "#8fbcff", card: "#131827", cardA: 0.60, line: "#ffffff", lineA: 0.10 },
+  { alt:  -4, top: "#182142", bot: "#4a3355", txt: "#e5dcdc", dim: "#b7aab5", acc: "#ff9d70", card: "#1c1a2b", cardA: 0.58, line: "#ffffff", lineA: 0.11 },
+  { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f6eadc", dim: "#d0b9a5", acc: "#ffb377", card: "#262232", cardA: 0.56, line: "#ffffff", lineA: 0.13 },
+  { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#dcc5ac", acc: "#ffcb85", card: "#322f3e", cardA: 0.54, line: "#ffffff", lineA: 0.15 },
+  { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#3a4a5c", acc: "#2c6cb0", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.63, line: "#14283c", lineA: 0.12 },
+  { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.66, line: "#14283c", lineA: 0.12 }
+];
+
+var Sky = {
+  debugAlt: null,   // set via ?sunalt= for palette preview
+
+  /* rough sun altitude when no location is set (time-of-day approximation) */
+  fallbackAlt: function (date) {
+    var h = date.getHours() + date.getMinutes() / 60;
+    return 75 * Math.sin(Math.PI * (h - 6) / 12.5);
+  },
+
+  currentAlt: function (date) {
+    if (this.debugAlt !== null) return this.debugAlt;
+    var s = Store.settings;
+    if (s.lat !== null && s.lon !== null) {
+      var alt = Astro.position(date, s.lat, s.lon).altitude;
+      /* sanity: the theme should agree with the viewer's own clock.
+         If the saved location lives in a different timezone than the
+         device (stale or mis-set location), a "day" sun there would
+         paint the UI light while the device says midnight — trust the
+         device's local solar time in that case. */
+      var wd = WeatherView.data || (Store.getCached("weather") || {}).d;
+      if (wd && wd.utc_offset_seconds !== undefined) {
+        var locOff = wd.utc_offset_seconds / 3600;
+        var devOff = -date.getTimezoneOffset() / 60;
+        if (Math.abs(locOff - devOff) > 2) alt = this.fallbackAlt(date);
+      }
+      return alt;
+    }
+    return this.fallbackAlt(date);
+  },
+
+  palette: function (alt) {
+    var stops = SKY_STOPS;
+    alt = clamp(alt, stops[0].alt, stops[stops.length - 1].alt);
+    var i = 0;
+    while (i < stops.length - 2 && alt > stops[i + 1].alt) i++;
+    var a = stops[i], b = stops[i + 1];
+    var t = (alt - a.alt) / (b.alt - a.alt);
+    return {
+      top: lerpHex(a.top, b.top, t), bot: lerpHex(a.bot, b.bot, t),
+      txt: lerpHex(a.txt, b.txt, t), dim: lerpHex(a.dim, b.dim, t),
+      acc: lerpHex(a.acc, b.acc, t), card: lerpHex(a.card, b.card, t),
+      cardA: lerp(a.cardA, b.cardA, t),
+      line: lerpHex(a.line, b.line, t), lineA: lerp(a.lineA, b.lineA, t)
+    };
+  },
+
+  apply: function (alt) {
+    /* Every value written here is a function of (alt, glass tint) alone, so a
+       minute that lands on the same palette costs the page nothing: no CSS
+       variables, no style invalidation, no repaint. */
+    var tint = Store.settings.glassTint === "tinted" ? 1 : 0;
+    var key = alt.toFixed(3) + "|" + tint;
+    if (key === this._key) return;
+    this._key = key;
+
+    var p = this.palette(alt);
+    var rs = document.documentElement.style;
+    rs.setProperty("--sky-top", p.top);
+    rs.setProperty("--sky-bot", p.bot);
+    rs.setProperty("--scrim-rgb", hexToRgb(p.top).join(","));
+    rs.setProperty("--fg", p.txt);
+    rs.setProperty("--fg-dim", p.dim);
+    rs.setProperty("--accent", p.acc);
+    rs.setProperty("--accent-rgb", hexToRgb(p.acc).join(","));
+    rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
+    rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
+    var starOp = clamp((-alt - 3) / 11, 0, 1);
+    rs.setProperty("--star-op", starOp.toFixed(2));
+    /* a fully transparent full-screen canvas still costs a composited
+       layer — drop it entirely while the sky is bright, and let the
+       starfield catch up the moment it becomes visible again */
+    var dark = starOp > 0.01;
+    document.documentElement.classList.toggle("stars-off", !dark);
+    if (dark && Stars.pending) Stars.draw();
+
+    /* liquid-glass variables: adaptive fill / rim / shadow (dark glass <-> light glass) */
+    var d = clamp((alt + 12) / 24, 0, 1);   // 0 = night glass, 1 = day glass
+    var acc = hexToRgb(p.acc);
+    function mix(a, b, t) { return Math.round(a + (b - a) * t); }
+    function rgba(r, g, b, a) { return "rgba(" + r + "," + g + "," + b + "," + a + ")"; }
+    var fr = mix(14, 255, d), fg = mix(18, 255, d), fb = mix(28, 255, d);
+    var fa = lerp(0.42, 0.30, d) + tint * 0.22;
+    if (tint) { fr = mix(fr, acc[0], 0.14); fg = mix(fg, acc[1], 0.14); fb = mix(fb, acc[2], 0.14); }
+    /* rain streak ink: light on dark skies, dark ink on bright ones */
+    var inkN = [168, 196, 255], inkD = [58, 82, 124];
+    var ink = [mix(inkN[0], inkD[0], d), mix(inkN[1], inkD[1], d), mix(inkN[2], inkD[2], d)]
+      .map(Math.round).join(",");
+    rs.setProperty("--rain-ink", ink);
+    Rain.setInk(ink);
+    rs.setProperty("--glass-fill", rgba(fr, fg, fb, fa.toFixed(2)));
+    rs.setProperty("--ctl-fill", rgba(fr, fg, fb, Math.min(0.74, fa + 0.18).toFixed(2)));
+    rs.setProperty("--glass-hi", rgba(255, 255, 255, lerp(0.26, 0.72, d).toFixed(2)));
+    rs.setProperty("--glass-lo", rgba(255, 255, 255, lerp(0.05, 0.22, d).toFixed(2)));
+    rs.setProperty("--glass-inset-top", rgba(255, 255, 255, lerp(0.20, 0.55, d).toFixed(2)));
+    rs.setProperty("--glass-inset-bot", rgba(0, 0, 0, lerp(0.22, 0.08, d).toFixed(2)));
+    rs.setProperty("--glass-shadow", "0 10px 30px rgba(0,0,0," + lerp(0.38, 0.14, d).toFixed(2) + ")");
+
+    var meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", p.top);
+  }
+};
+
+/* ================================================================
+   STARS — static starfield canvas, faded by --star-op
+   ================================================================ */
+var Stars = {
+  canvas: null, pending: false,
+  init: function () {
+    this.canvas = $("#stars");
+    this.resize();
+    window.addEventListener("resize", function () { Stars.resize(); });
+  },
+  resize: function () {
+    var c = this.canvas, w = window.innerWidth, h = window.innerHeight;
+    /* the kiosk re-dispatches "resize" whenever its chrome moves; a viewport
+       that did not change does not need a new canvas */
+    if (c.width === w && c.height === h) return;
+    c.width = w;
+    c.height = h;
+    this.draw();
+  },
+  draw: function () {
+    /* faded out by --star-op: while the sky is bright a full-viewport
+       repaint draws nothing anyone can see, so it waits for the dark */
+    if (document.documentElement.classList.contains("stars-off")) { this.pending = true; return; }
+    this.pending = false;
+    var c = this.canvas, ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    var seed = 42;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    var count = Math.round(c.width * c.height / 8500);
+    for (var i = 0; i < count; i++) {
+      var x = rnd() * c.width, y = rnd() * c.height;
+      var r = 0.4 + rnd() * 1.1, a = 0.25 + rnd() * 0.65;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fillStyle = "rgba(255,255,255," + a.toFixed(2) + ")";
+      ctx.fill();
+    }
+  }
+};/* ================================================================
+   TIME — formatting shared by all views
+   ================================================================ */
+var Time = {
+  _auto: null,          /* the device locale never changes while we're running */
+  is12: function () {
+    var f = Store.settings.timeFmt;
+    if (f === "24") return false;
+    if (f === "12") return true;
+    if (this._auto === null) {
+      try { this._auto = Intl.DateTimeFormat().resolvedOptions().hour12 !== false; }
+      catch (e) { this._auto = true; }
+    }
+    return this._auto;
+  },
+  fmt: function (d) {
+    var h = d.getHours(), m = d.getMinutes();
+    if (this.is12()) {
+      var h12 = h % 12; if (h12 === 0) h12 = 12;
+      return { main: h12 + ":" + pad(m), mer: (h < 12 ? "AM" : "PM") };
+    }
+    return { main: pad(h) + ":" + pad(m), mer: "" };
+  },
+  short: function (d) {
+    var f = this.fmt(d);
+    return f.main + (f.mer ? " " + f.mer : "");
+  },
+  dateLong: function (d) {
+    return DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+  }
+};
+
+
+
+/* ================================================================
+   VIEW: CLOCK
+   Sky-driven theme + sun/moon emblem + sunrise/sunset & moon status
+   ================================================================ */
+var ClockView = {
+  els: {},
+
+  init: function () {
+    this.els = {
+      time: $("#ck-time"), date: $("#ck-date"),
+      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap")
+    };
+  },
+
+  show: function () { this.tick(); this.updateSkyDependents(true); },
+
+  tick: function () {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.time.innerHTML =
+      '<span class="t-main">' + f.main + "</span>" +
+      (f.mer ? '<span class="t-mer">' + f.mer + "</span>" : "");
+    this.els.date.textContent = Time.dateLong(now);
+    document.title = f.main + (f.mer ? " " + f.mer : "") + " — Dashboard";
+  },
+
+  /* called once a minute (and on show): sky, emblem crossfade,
+     moon illumination */
+  updateSkyDependents: function (force) {
+    var now = new Date();
+    var alt = Sky.currentAlt(now);
+    Sky.apply(alt);
+
+    /* sun/moon emblem crossfade around the horizon */
+    var sunOp = clamp((alt + 6) / 8, 0, 1);
+    this.els.sun.style.opacity = sunOp.toFixed(2);
+    this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
+
+    /* moon with accurate phase (mirror in southern hemisphere) */
+    var mp = Astro.moonPhase(now);
+    if (1 - sunOp > 0.03 || force) {
+      var size = Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.24);
+      Astro.drawMoon(this.els.moon, mp.phase, {
+        size: size,
+        mirror: Store.settings.lat !== null && Store.settings.lat < 0
+      });
+    }
+  },
+
+};
+
+/* ================================================================
+   VIEW: WEATHER  (Open-Meteo, no API key)
+   Current conditions + hourly strip for the rest of the day
+   ================================================================ */
+var WMO = {
+  0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast",
+  45: "Fog", 48: "Rime fog",
+  51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
+  56: "Freezing drizzle", 57: "Freezing drizzle",
+  61: "Light rain", 63: "Rain", 65: "Heavy rain",
+  66: "Freezing rain", 67: "Freezing rain",
+  71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
+  80: "Rain showers", 81: "Rain showers", 82: "Violent showers",
+  85: "Snow showers", 86: "Snow showers",
+  95: "Thunderstorm", 96: "Storm with hail", 99: "Storm with hail"
+};
+/* [label, icon] for a WMO code — the pair every weather surface shows */
+function wmo(code, isDay) {
+  var label = WMO[code];
+  if (!label) return ["Unknown", wmoIcon(null, isDay)];
+  return [label, wmoIcon(code, isDay)];
+}
+
+var WeatherView = {
+  els: {}, data: null, lastFetch: 0, fetching: false,
+
+  init: function () {
+    this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
+    var self = this;
+    $("#wx-tz-fix").onclick = function () {
+      if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
+      toast("Finding your location…", 8000);
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        Store.settings.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+        Store.settings.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+        Store.settings.label = Store.settings.label || "My location";
+        Store.save();
+        App.updateLocLabel();
+        self.data = null; self.lastFetch = 0;
+        self.refresh(true);
+        ClockView.updateSkyDependents(true);
+      }, function () { toast("Couldn't get a fix — set it in Settings"); }, { timeout: 10000, maximumAge: 300000 });
+    };
+    $("#wx-radar-btn").onclick = function () {
+      var slot = $("#wx-radar-slot");
+      var open = !slot.classList.contains("open");
+      slot.classList.toggle("open", open);
+      this.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
+      if (open) {
+        placeRadar("wx");
+        self.refresh(false);
+        RadarView.show();
+        setTimeout(function () { RadarView.layout(); }, 460);
+      } else {
+        RadarView.hide();
+      }
+    };
+  },
+
+  /* device-vs-location timezone sanity: a stale saved location (or a wrong
+     device clock) shows up as a ~12h split — e.g. midnight on the tablet but
+     "12p" in the hourly strip. Surface it instead of silently mismatching. */
+  tzInfo: function () {
+    var wd = this.data || (Store.getCached("weather") || {}).d;
+    if (!wd || wd.utc_offset_seconds === undefined) return null;
+    var loc = wd.utc_offset_seconds / 3600;
+    var dev = -new Date().getTimezoneOffset() / 60;
+    return { loc: loc, dev: dev, diff: Math.abs(loc - dev) };
+  },
+  fmtOff: function (h) { return (h >= 0 ? "+" : "") + h + "h"; },
+
+  updateWarn: function () {
+    var warn = $("#wx-tzwarn");
+    var t = this.tzInfo();
+    if (t && t.diff > 2) {
+      $("#wx-tzwarn-text").innerHTML =
+        "Weather & radar show <b>" + esc(Store.settings.label || "your saved location") + "</b> at UTC" +
+        this.fmtOff(t.loc) + ", but this device's clock is UTC" + this.fmtOff(t.dev) +
+        " — one of them is stale.";
+      warn.hidden = false;
+    } else {
+      warn.hidden = true;
+    }
+  },
+
+  show: function () {
+    placeRadar("wx");
+    if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
+    this.updateWarn();
+    if (Store.settings.lat === null) {
+      this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
+        '<div class="err-detail">Set your location in Settings to see the weather.</div></div>';
+      this.els.hourly.innerHTML = "";
+      this.els.meta.textContent = "";
+      return;
+    }
+    var cached = Store.getCached("weather");
+    if (!this.data && cached) { this.data = cached.d; this.render(); }
+    this.refresh(false);
+  },
+
+  url: function () {
+    var s = Store.settings;
+    var temp = s.units === "imperial" ? "fahrenheit" : "celsius";
+    var wind = s.units === "imperial" ? "mph" : "kmh";
+    return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+      "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset" +
+      "&forecast_days=7&timezone=auto" +
+      "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
+  },
+
+  refresh: function (force) {
+    if (this.fetching) return;
+    if (!force && Date.now() - this.lastFetch < 15 * 60000) return;
+    if (Store.settings.lat === null) return;
+    var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
+    fetch(this.url())
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        self.data = data;
+        Store.cache("weather", data);
+        self.render();
+        Rain.sync(data);
+        self.els.meta.textContent = "Updated " + Time.short(new Date()) + " · Open-Meteo";
+        self.updateWarn();
+        if (self.onData) self.onData();
+      })
+      .catch(function (e) {
+        if (!self.data) {
+          var c = Store.getCached("weather");
+          if (c) {
+            self.data = c.d;
+            self.render();
+            Rain.sync(self.data);
+            self.els.meta.textContent = "Offline — showing cached data";
+            self.updateWarn();
+            if (self.onData) self.onData();
+          } else {
+            self.els.now.innerHTML = '<div class="error-card"><div class="err-title">Weather unavailable</div>' +
+              '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
+              '<button class="btn retry-btn">Try again</button></div>';
+            var rb = self.els.now.querySelector(".retry-btn");
+            if (rb) rb.onclick = function () { WeatherView.refresh(true); };
+          }
+        }
+      })
+      .then(function () { self.fetching = false; });
+  },
+
+  /* renders into the weather tab: hero + stat chips + hourly + 7-day row */
+  /* hourly strip markup: now -> midnight with a temperature curve threaded
+     under the columns (one visual instead of card + chart duplicates). */
+  hourlyHTML: function (d, start) {
+    if (start < 0 || !d.hourly || !d.hourly.time) return "";
+    var times = d.hourly.time;
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+
+    var entries = [];
+    var count = 0;
+    for (var i = start; i < times.length && count < 18; i++, count++) {
+      var t = times[i];
+      var dayStr = t.slice(0, 10);
+      var isToday = dayStr === todayStr;
+      if (!isToday && count >= 6) break;
+      var hh = parseInt(t.slice(11, 13), 10);
+      var label;
+      if (count === 0) label = "Now";
+      else if (isToday) label = Time.is12() ? ((hh % 12 || 12) + (hh < 12 ? "a" : "p")) : pad(hh) + ":00";
+      else {
+        var dow = Date.parse(t + "Z");
+        label = DAYS_SHORT[new Date(dow).getUTCDay()] + " " + (Time.is12() ? (hh % 12 || 12) + (hh < 12 ? "a" : "p") : pad(hh) + ":00");
+      }
+      var slotDay = d.hourly.is_day ? d.hourly.is_day[i] === 1 : true;
+      entries.push({
+        label: label,
+        icon: wmo(d.hourly.weather_code[i], slotDay)[1],
+        t: Math.round(d.hourly.temperature_2m[i]),
+        pp: d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0,
+        now: count === 0
+      });
+    }
+
+    var html = '<div class="scroll-x hr-strip">';
+    var e;
+    for (e = 0; e < entries.length; e++) {
+      html +=
+        '<div class="hr-card' + (entries[e].now ? " now" : "") + '">' +
+          '<div class="hr-time">' + entries[e].label + "</div>" +
+          '<div class="hr-icon">' + entries[e].icon + "</div>" +
+          '<div class="hr-temp">' + entries[e].t + "°</div>" +
+          '<div class="hr-precip">' + (entries[e].pp > 0 ? svgIcon("drop", "drop-ic") + entries[e].pp + "%" : "&nbsp;") + "</div>" +
+        "</div>";
+    }
+    if (entries.length > 1) {
+      var PITCH = 106;                      /* 96px card + 10px gap */
+      var tmin = entries[0].t, tmax = entries[0].t;
+      for (e = 1; e < entries.length; e++) {
+        if (entries[e].t < tmin) tmin = entries[e].t;
+        if (entries[e].t > tmax) tmax = entries[e].t;
+      }
+      var span = (tmax - tmin) || 1;
+      var cw = (entries.length - 1) * PITCH + 96;
+      var dPath = "", dots = "";
+      for (e = 0; e < entries.length; e++) {
+        var x = e * PITCH + 48;
+        var y = 8 + (tmax - entries[e].t) / span * 40;
+        dPath += (e ? " L" : "M") + x + "," + y.toFixed(1);
+        dots += '<circle cx="' + x + '" cy="' + y.toFixed(1) + '" r="' + (e === 0 ? 4 : 2.6) + '"></circle>';
+      }
+      html += '<svg class="hr-curve" width="' + cw + '" height="56" viewBox="0 0 ' + cw + ' 56" aria-hidden="true">' +
+        '<path d="' + dPath + '"></path>' + dots + "</svg>";
+    }
+    html += "</div>";
+    return html;
+  },
+
+  render: function () {
+    if (!this.data) return;
+    var els = this.els, d = this.data;
+    var s = Store.settings;
+    var windUnit = s.units === "imperial" ? "mph" : "km/h";
+
+    /* current conditions */
+    var c = d.current;
+    var isDay = this.isDayNow();
+    var w = wmo(c.weather_code, isDay);
+    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+    var start = this.startIndex();
+    var rain = (d.hourly && d.hourly.precipitation_probability && start >= 0)
+      ? d.hourly.precipitation_probability[start] : 0;
+
+    /* week-wide min/max so each day's high/low band can be placed in context */
+    var dmaxA = (d.daily && d.daily.temperature_2m_max) || [];
+    var dminA = (d.daily && d.daily.temperature_2m_min) || [];
+    var wMin = null, wMax = null;
+    for (var q = 0; q < dmaxA.length; q++) {
+      if (wMax === null || dmaxA[q] > wMax) wMax = dmaxA[q];
+      if (wMin === null || dminA[q] < wMin) wMin = dminA[q];
+    }
+    var rangeSpan = (wMax - wMin) || 1;
+    function chip(label, val) {
+      return '<div class="wx-stat"><span class="s-label">' + label + '</span><span class="s-val">' + val + "</span></div>";
+    }
+    function band(k) {
+      var loP = (dminA[k] - wMin) / rangeSpan * 100;
+      var width = Math.max((dmaxA[k] - dminA[k]) / rangeSpan * 100, 5);
+      return '<div class="day-range"><span class="dr-fill" style="left:' + loP.toFixed(1) + "%;width:" + width.toFixed(1) + '%"></span></div>';
+    }
+    function hm(iso) {
+      var m = /T(\d{2}):(\d{2})/.exec(iso || "");
+      if (!m) return "";
+      var h = parseInt(m[1], 10);
+      if (!Time.is12()) return pad(h) + ":" + m[2];
+      return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
+    }
+
+    /* hero: glass slab, gradient temperature, glowing icon, stat chips */
+    var statsHTML =
+      chip("Feels like", Math.round(c.apparent_temperature) + "°") +
+      chip("High", hi === null ? "–" : hi + "°") +
+      chip("Low", lo === null ? "–" : lo + "°") +
+      chip("Rain", rain + "%") +
+      chip("Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
+      chip("Humid", Math.round(c.relative_humidity_2m) + "%") +
+      chip("UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
+        ? Math.round(d.daily.uv_index_max[0]) : "–") +
+      chip("Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
+    els.now.innerHTML =
+      '<div class="wx-top">' +
+        '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+        '<div class="wx-desc">' + w[0] + "</div></div>" +
+        '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + "</div></div>" +
+      "</div>" +
+      '<div class="wx-stats">' + statsHTML + "</div>";
+
+    if (start < 0) { els.hourly.innerHTML = ""; els.daily.innerHTML = ""; return; }
+    els.hourly.innerHTML = this.hourlyHTML(d, start);
+
+    /* next days */
+    if (d.daily && d.daily.time) {
+      var dh = "";
+      for (var k = 0; k < d.daily.time.length && k < 7; k++) {
+        var dw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
+        var dowLbl = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
+        var dpp = (d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[k] !== undefined)
+          ? d.daily.precipitation_probability_max[k] : null;
+        dh +=
+          '<div class="day-card' + (k === 0 ? " today" : "") + '">' +
+            '<div class="day-dow">' + dowLbl + "</div>" +
+            '<div class="day-ic">' + dw[1] + "</div>" +
+            '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
+            '<div class="day-lo">' + Math.round(d.daily.temperature_2m_min[k]) + "°</div>" +
+            band(k) +
+            '<div class="day-rain">' + (dpp !== null ? svgIcon("drop", "drop-ic") + dpp + "%" : "&nbsp;") + "</div>" +
+          "</div>";
+      }
+      els.daily.innerHTML = dh;
+    }
+  },
+
+  /* is it daylight at the location right now? (sun vs. moon icon) */
+  isDayNow: function () {
+    var d = this.data;
+    if (!d) return true;
+    if (d.hourly && d.hourly.is_day && d.hourly.time) {
+      var idx = this.startIndex();
+      if (idx >= 0 && d.hourly.is_day[idx] !== undefined) return d.hourly.is_day[idx] === 1;
+    }
+    return true;
+  },
+
+  /* index of the first hourly slot >= current hour (in the location's timezone).
+     The series is a uniform hourly grid, so the index is arithmetic — a scan
+     (168 Date.parse calls per minute) would only be needed if the API ever
+     handed us an irregular grid. */
+  startIndex: function () {
+    var d = this.data;
+    if (!d || !d.hourly || !d.hourly.time) return -1;
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var nowHour = Date.UTC(locNow.getUTCFullYear(), locNow.getUTCMonth(),
+                           locNow.getUTCDate(), locNow.getUTCHours());
+    if (d === this._siD && nowHour === this._siH) return this._si;
+    var times = d.hourly.time;
+    var t0 = Date.parse(times[0] + "Z");
+    var i = Math.round((nowHour - t0) / 3600000);
+    if (i < 0) i = 0;
+    if (i >= times.length) return -1;
+    if (Date.parse(times[i] + "Z") !== nowHour) i = this.scanStart(times, nowHour);
+    this._siD = d; this._siH = nowHour; this._si = i;
+    return i;
+  },
+  scanStart: function (times, nowHour) {
+    for (var i = 0; i < times.length; i++) if (Date.parse(times[i] + "Z") >= nowHour) return i;
+    return -1;
+  }
+};/* ================================================================
+   VIEW: RADAR  (RainViewer public API — no key needed)
+   Dependency-free slippy-map renderer: drag to pan, buttons/wheel
+   to zoom, double-tap to zoom in, the play button animates frames.
+   ================================================================ */
+var RadarView = {
+  els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
+  playing: false, timer: null, refreshTimer: null,
+  z: 8, lat: null, lon: null,
+  TILE_HOST: "https://tilecache.rainviewer.com",
+  TILE_COLOR: "2",      // colour scheme — verified against live API
+  TILE_OPTS: "1_1",     // smoothing options
+
+  init: function () {
+    this.els = {
+      map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
+      note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
+    };
+    this.z = clamp(Store.settings.radarZoom || 6, 3, 7);
+    this.els.z.textContent = this.z;
+    var self = this;
+    $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
+    $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
+    this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
+    this.bindGestures();
+  },
+
+  show: function () {
+    if (Store.settings.lat === null) {
+      this.els.map.innerHTML = "";
+      this.els.frame.textContent = "";
+      this.els.note.textContent = "Set your location in Settings to see radar.";
+      return;
+    }
+    this.lat = Store.settings.lat;
+    this.lon = Store.settings.lon;
+    this.els.title.textContent = "Radar" + (Store.settings.label ? " · " + Store.settings.label : "");
+    this.els.note.textContent = this.frames.length ? "" : "Loading radar…";
+    if (!this.frames.length) this.fetchFrames();
+    else { this.layout(); this.setFrame(this.idx); }
+    var self = this;
+    requestAnimationFrame(function () { self.layout(); });
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(function () {
+      RadarView.frames = [];
+      RadarView.fetchFrames();
+    }, 10 * 60000);
+  },
+
+  hide: function () {
+    this.stopPlay();
+    clearTimeout(this.refreshTimer);
+  },
+
+  /* the map lives inside whichever weather section is open right now */
+  onScreen: function () {
+    var root = $("#radar-root");
+    return !!root && !!root.offsetParent;
+  },
+
+  fetchFrames: function () {
+    var self = this;
+    fetch("https://api.rainviewer.com/public/weather-maps.json")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (m) {
+        var past = (m.radar && m.radar.past) || [];
+        var nowc = (m.radar && m.radar.nowcast) || [];
+        self.frames = past.slice(-4).concat(nowc);
+        self.nowcastStart = Math.min(past.length, 4);
+        if (!self.frames.length) {
+          self.els.note.textContent = "No radar frames available right now.";
+          return;
+        }
+        self.idx = self.frames.length - 1;
+        self.buildLayers();
+        self.layout();
+        self.setFrame(self.idx);
+        self.els.note.textContent = "";
+        self.checkCoverage();
+      })
+      .catch(function (e) {
+        self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+      });
+  },
+
+  buildLayers: function () {
+    var map = this.els.map;
+    map.innerHTML = "";
+    this.layers = [];
+    for (var i = 0; i < this.frames.length; i++) {
+      var d = document.createElement("div");
+      d.className = "radar-layer";
+      d.style.opacity = (i === this.frames.length - 1) ? "1" : "0";
+      d._tiles = {};
+      map.appendChild(d);
+      this.layers.push(d);
+    }
+  },
+
+  /* ---- web-mercator projection ---- */
+  project: function (lat, lon, z) {
+    var n = Math.pow(2, z);
+    var x = (lon + 180) / 360 * n;
+    var s = clamp(Math.sin(lat * RAD), -0.9999, 0.9999);
+    var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+    return { x: x, y: y };
+  },
+  unproject: function (x, y, z) {
+    var n = Math.pow(2, z);
+    var lon = x / n * 360 - 180;
+    var q = Math.PI * (1 - 2 * y / n);
+    var lat = Math.atan(0.5 * (Math.exp(q) - Math.exp(-q))) / RAD;
+    return { lat: lat, lon: lon };
+  },
+
+  /* v2 tile cache wants the tile-size segment BEFORE the zoom:
+     {host}{path}/{size}/{z}/{x}/{y}/{color}/{smooth}.png
+     (size 256, or 512 on retina displays). Zooms above MAX_Z return a
+     "Zoom Level Not Supported" placeholder, so the app clamps to it. */
+  MAX_Z: 7,
+  tileUrl: function (frame, z, tx, ty) {
+    var n = Math.pow(2, z);
+    var wx = ((tx % n) + n) % n;
+    var size = window.devicePixelRatio >= 2 ? 512 : 256;
+    return this.TILE_HOST + frame.path + "/" + size + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
+  },
+
+  layout: function () {
+    var map = this.els.map;
+    var w = map.clientWidth, h = map.clientHeight;
+    if (!w || !h || this.lat === null || !this.frames.length) return;
+    var c = this.project(this.lat, this.lon, this.z);
+    var cx = c.x * 256, cy = c.y * 256;
+    var n = Math.pow(2, this.z);
+    var x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256) + 1;
+    var y0 = Math.floor((cy - h / 2) / 256), y1 = Math.floor((cy + h / 2) / 256) + 1;
+
+    for (var li = 0; li < this.layers.length; li++) {
+      var layer = this.layers[li];
+      var frame = this.frames[li];
+      var need = {};
+      for (var tx = x0; tx <= x1; tx++) {
+        for (var ty = y0; ty <= y1; ty++) {
+          if (ty < 0 || ty >= n) continue;
+          var key = tx + "," + ty;
+          need[key] = [tx, ty];
+        }
+      }
+      for (var k in layer._tiles) {
+        if (!need[k]) { layer._tiles[k].remove(); delete layer._tiles[k]; }
+      }
+      for (var key2 in need) {
+        var pos = need[key2];
+        var img = layer._tiles[key2];
+        if (!img) {
+          img = document.createElement("img");
+          img.className = "radar-tile";
+          img.onerror = function () { this.style.display = "none"; };
+          img.src = this.tileUrl(frame, this.z, pos[0], pos[1]);
+          layer.appendChild(img);
+          layer._tiles[key2] = img;
+        }
+        img.style.left = (pos[0] * 256 - cx + w / 2) + "px";
+        img.style.top = (pos[1] * 256 - cy + h / 2) + "px";
+      }
+    }
+  },
+
+  /* if nearly all tiles 404, RainViewer has no coverage here */
+  checkCoverage: function () {
+    var self = this;
+    setTimeout(function () {
+      if (self.idx !== self.frames.length - 1) return;
+      var layer = self.layers[self.idx];
+      if (!layer) return;
+      var imgs = layer.querySelectorAll("img");
+      if (!imgs.length) return;
+      var broken = 0;
+      for (var i = 0; i < imgs.length; i++) if (imgs[i].style.display === "none") broken++;
+      if (broken >= imgs.length * 0.8) {
+        self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      }
+    }, 2500);
+  },
+
+  setZoom: function (nz, evt) {
+    nz = clamp(Math.round(nz), 3, 7);
+    if (nz === this.z) return;
+    var map = this.els.map;
+    var rect = map.getBoundingClientRect();
+    var w = rect.width, h = rect.height;
+    var px = w / 2, py = h / 2;
+    if (evt && typeof evt.clientX === "number") {
+      px = evt.clientX - rect.left;
+      py = evt.clientY - rect.top;
+    }
+    var c = this.project(this.lat, this.lon, this.z);
+    var ratio = Math.pow(2, nz - this.z);
+    var wpx = (c.x * 256 - w / 2 + px) * ratio;
+    var wpy = (c.y * 256 - h / 2 + py) * ratio;
+    this.z = nz;
+    var n = Math.pow(2, nz);
+    var p = this.unproject(
+      clamp(wpx - (px - w / 2), 0, n * 256) / 256,
+      clamp(wpy - (py - h / 2), 0, n * 256) / 256,
+      nz
+    );
+    this.lat = clamp(p.lat, -85, 85);
+    this.lon = ((p.lon + 180) % 360 + 360) % 360 - 180;
+    Store.settings.radarZoom = this.z;
+    Store.save();
+    this.els.z.textContent = this.z;
+    this.layout();
+  },
+
+  bindGestures: function () {
+    var map = this.els.map, self = this, drag = null;
+    map.addEventListener("pointerdown", function (e) {
+      drag = { x: e.clientX, y: e.clientY, lat: self.lat, lon: self.lon };
+      try { map.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+    });
+    map.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      var c = self.project(drag.lat, drag.lon, self.z);
+      var n = Math.pow(2, self.z);
+      var nx = c.x - dx / 256;
+      var ny = clamp(c.y - dy / 256, 0, n);
+      var p = self.unproject(nx, ny, self.z);
+      self.lat = clamp(p.lat, -85, 85);
+      self.lon = p.lon;
+      self.layout();
+    });
+    map.addEventListener("pointerup", function () { drag = null; });
+    map.addEventListener("pointercancel", function () { drag = null; });
+    map.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
+    }, { passive: false });
+    map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
+    window.addEventListener("resize", function () { if (self.onScreen()) self.layout(); });
+  },
+
+  /* ---- frame animation ---- */
+  startPlay: function () {
+    if (this.frames.length < 2) return;
+    this.playing = true;
+    this.els.play.innerHTML = svgIcon("pause");
+    var self = this;
+    this.timer = setInterval(function () {
+      self.idx = (self.idx + 1) % self.frames.length;
+      self.setFrame(self.idx);
+    }, 450);
+  },
+  stopPlay: function () {
+    this.playing = false;
+    if (this.els.play) this.els.play.innerHTML = svgIcon("play");
+    clearInterval(this.timer);
+  },
+  setFrame: function (i) {
+    for (var j = 0; j < this.layers.length; j++) {
+      this.layers[j].style.opacity = (j === i) ? "1" : "0";
+    }
+    var f = this.frames[i];
+    if (!f) return;
+    var label = Time.short(new Date(f.time * 1000));
+    if (i >= this.nowcastStart && this.frames.length) {
+      var base = this.frames[Math.max(0, this.nowcastStart - 1)];
+      var diff = Math.round((f.time - base.time) / 60);
+      label += "  (+" + diff + "m forecast)";
+    }
+    this.els.frame.textContent = label;
+  }
+};
+
+/* ================================================================
+   VIEW: NEWS  (Hacker News official Firebase API — no key)
+   ================================================================ */
+/* ================================================================
+   VIEW: NEWS — multi-source tech feed
+   Hacker News (Firebase), Dev.to (public JSON API), GitHub
+   Trending (search API), Ars Technica + TechCrunch (RSS through
+   the allorigins CORS proxy). Every source is toggleable in
+   Settings; items are normalized to one shape, cached per source
+   and merged round-robin so the list alternates between feeds.
+   ================================================================ */
+var NEWS_PROXY = "https://api.allorigins.win/raw?url=";
+
+function fetchHN(limit) {
+  return fetch("https://hacker-news.firebaseio.com/v0/topstories.json")
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (ids) {
+      return allSettled(ids.slice(0, limit).map(function (id) {
+        return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
+          .then(function (r) { return r.json(); });
+      }));
+    })
+    .then(function (res) {
+      var out = [];
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.title) {
+          var it = r.value;
+          out.push({
+            title: it.title,
+            url: it.url || ("https://news.ycombinator.com/item?id=" + it.id),
+            score: it.score || 0, author: it.by || "", t: it.time || 0,
+            commentsUrl: "https://news.ycombinator.com/item?id=" + it.id
+          });
+        }
+      });
+      if (!out.length) throw new Error("no stories");
+      return out;
+    });
+}
+
+function fetchDevTo(limit) {
+  return fetch("https://dev.to/api/articles?top=14&per_page=" + limit)
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (arts) {
+      if (!arts || !arts.length) throw new Error("no articles");
+      return arts.slice(0, limit).map(function (a) {
+        return {
+          title: a.title, url: a.url || ("https://dev.to" + (a.path || "")),
+          score: a.public_reactions_count || 0,
+          author: (a.user && a.user.name) || "",
+          t: a.published_timestamp ? Math.floor(Date.parse(a.published_timestamp) / 1000) : 0,
+          comments: a.comments_count || 0,
+          commentsUrl: a.url || null,
+          img: a.cover_image || a.page_front_image || null
+        };
+      });
+    });
+}
+
+function fetchGitHub(limit) {
+  var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  return fetch("https://api.github.com/search/repositories?q=created:>" + since +
+      "&sort=stars&order=desc&per_page=" + limit)
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) {
+      if (!d.items || !d.items.length) throw new Error("no repos");
+      return d.items.slice(0, limit).map(function (repo) {
+        return {
+          title: repo.full_name, url: repo.html_url,
+          score: repo.stargazers_count || 0, author: "",
+          t: repo.created_at ? Math.floor(Date.parse(repo.created_at) / 1000) : 0,
+          desc: (repo.description || "").slice(0, 80),
+          commentsUrl: null
+        };
+      });
+    });
+}
+
+/* best-effort thumbnail for an RSS item: media:* first, then enclosure,
+   then an <img> smuggled into the description HTML */
+function rssImage(el) {
+  var i, n, url;
+  var mc = el.getElementsByTagName("media:content");
+  for (i = 0; i < mc.length; i++) {
+    url = mc[i].getAttribute("url");
+    if (url && (mc[i].getAttribute("medium") || "image") === "image") return url;
+  }
+  var mt = el.getElementsByTagName("media:thumbnail");
+  if (mt.length) {
+    url = mt[0].getAttribute("url");
+    if (url) return url;
+  }
+  var en = el.getElementsByTagName("enclosure");
+  for (i = 0; i < en.length; i++) {
+    url = en[i].getAttribute("url");
+    if (url && (en[i].getAttribute("type") || "").indexOf("image") === 0) return url;
+  }
+  var de = el.getElementsByTagName("description")[0] || el.getElementsByTagName("content:encoded")[0];
+  if (de && de.textContent) {
+    var m = /<img[^>]+src=["']([^"']+)["']/i.exec(de.textContent);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function fetchRSS(feedUrl, limit) {
+  return fetch(NEWS_PROXY + encodeURIComponent(feedUrl))
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(function (txt) {
+      var doc = new DOMParser().parseFromString(txt, "application/xml");
+      var items = doc.getElementsByTagName("item");
+      var out = [];
+      for (var i = 0; i < items.length && out.length < limit; i++) {
+        var el = items[i];
+        var ti = el.getElementsByTagName("title")[0];
+        var li = el.getElementsByTagName("link")[0];
+        var pu = el.getElementsByTagName("pubDate")[0];
+        var title = ti && ti.textContent, link = li && li.textContent;
+        if (!title || !link) continue;
+        out.push({
+          title: title.trim(), url: link.trim(),
+          score: 0, author: "",
+          t: pu && pu.textContent ? Math.floor(Date.parse(pu.textContent) / 1000) : 0,
+          commentsUrl: null,
+          img: rssImage(el)
+        });
+      }
+      if (!out.length) throw new Error("no items");
+      return out;
+    });
+}
+
+var NEWS_SOURCES = {
+  hn:    { name: "Hacker News",     fetch: fetchHN },
+  devto: { name: "Dev.to",          fetch: fetchDevTo },
+  gh:    { name: "GitHub Trending", fetch: fetchGitHub },
+  ars:   { name: "Ars Technica",    fetch: function (n) { return fetchRSS("https://feeds.arstechnica.com/arstechnica/index", n); } },
+  tc:    { name: "TechCrunch",      fetch: function (n) { return fetchRSS("https://techcrunch.com/feed/", n); } },
+  bbc:   { name: "BBC World",       fetch: function (n) { return fetchRSS("https://feeds.bbci.co.uk/news/world/rss.xml", n); } },
+  npr:   { name: "NPR",             fetch: function (n) { return fetchRSS("https://feeds.npr.org/1001/rss.xml", n); } },
+  guardian: { name: "The Guardian", fetch: function (n) { return fetchRSS("https://www.theguardian.com/world/rss", n); } },
+  aj:    { name: "Al Jazeera",      fetch: function (n) { return fetchRSS("https://www.aljazeera.com/xml/rss/all.xml", n); } },
+  scidaily: { name: "Science Daily", fetch: function (n) { return fetchRSS("https://www.sciencedaily.com/rss/top/science.xml", n); } }
+};
+var NEWS_ORDER = ["hn", "devto", "gh", "ars", "tc", "bbc", "npr", "guardian", "aj", "scidaily"];
+var NEWS_CAPS = { hn: 8, devto: 6, gh: 6, ars: 5, tc: 5, bbc: 5, npr: 5, guardian: 5, aj: 5, scidaily: 5 };
+
+var NewsView = {
+  els: {}, items: null, lastFetch: 0, fetching: false,
+
+  init: function () {
+    this.els = { list: $("#hn-list"), refresh: $("#hn-refresh") };
+    this.els.refresh.onclick = function () { NewsView.refresh(true); };
+  },
+
+  enabled: function () {
+    var ns = Store.settings.newsSources || {};
+    var out = [];
+    for (var i = 0; i < NEWS_ORDER.length; i++) {
+      if (ns[NEWS_ORDER[i]] !== false) out.push(NEWS_ORDER[i]);
+    }
+    return out;
+  },
+
+  /* round-robin interleave so the merged list alternates sources */
+  merge: function (lists) {
+    var out = [], more = true;
+    while (more && out.length < 24) {
+      more = false;
+      for (var i = 0; i < lists.length; i++) {
+        if (lists[i].length) { out.push(lists[i].shift()); more = true; }
+      }
+    }
+    return out;
+  },
+
+  loadFromCache: function () {
+    var on = this.enabled(), lists = [];
+    for (var i = 0; i < NEWS_ORDER.length; i++) {
+      var id = NEWS_ORDER[i];
+      if (on.indexOf(id) < 0) continue;
+      var c = Store.getCached("news-" + id);
+      if (c && c.d && c.d.length) lists.push(c.d.slice());
+    }
+    if (lists.length) { this.items = this.merge(lists); this.render(); }
+  },
+
+  show: function () {
+    if (!this.items) this.loadFromCache();
+    this.refresh(false);
+  },
+
+  refresh: function (force) {
+    if (this.fetching) return;
+    if (!force && Date.now() - this.lastFetch < 10 * 60000) return;
+    var self = this;
+    var ids = this.enabled();
+    if (!ids.length) { this.items = []; this.render(); return; }
+    /* the attempt is what gets stamped, not the win: a feed that fails
+       shouldn't be asked again every time the showcase paints a card */
+    this.fetching = true;
+    this.lastFetch = Date.now();
+    if (!this.items) this.els.list.innerHTML = '<div class="loading">Loading stories…</div>';
+    var jobs = ids.map(function (id) {
+      return Promise.resolve()
+        .then(function () { return NEWS_SOURCES[id].fetch(NEWS_CAPS[id] || 8); })
+        .then(function (items) {
+          items.forEach(function (it) { it.src = id; });
+          Store.cache("news-" + id, items);
+          return items;
+        });
+    });
+    allSettled(jobs).then(function (res) {
+      var lists = [];
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.length) lists.push(r.value);
+      });
+      if (!lists.length) throw new Error("no sources returned");
+      self.items = self.merge(lists);
+      self.render();
+      if (self.onData) self.onData();
+    }).catch(function (e) {
+      if (!self.items) {
+        self.els.list.innerHTML = '<div class="error-card"><div class="err-title">Couldn\'t load the news feeds</div>' +
+          '<div class="err-detail">' + esc(e.message || "network error") + "</div>" +
+          '<button class="btn retry-btn">Try again</button></div>';
+        var rb = self.els.list.querySelector(".retry-btn");
+        if (rb) rb.onclick = function () { NewsView.refresh(true); };
+      }
+    }).then(function () { self.fetching = false; });
+  },
+
+  render: function (listEl) {
+    if (!this.items) return;
+    listEl = listEl || this.els.list;
+    var html = "";
+    for (var i = 0; i < this.items.length; i++) {
+      var it = this.items[i];
+      var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
+      var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
+      var bits = [];
+      if (it.score) bits.push(icon + " " + it.score);
+      if (it.author) bits.push(esc(it.author));
+      if (it.t) bits.push(timeAgo(it.t));
+      if (it.desc) bits.push(esc(it.desc));
+      else {
+        try { bits.push(esc(new URL(it.url).hostname.replace(/^www\./, ""))); } catch (e) {}
+      }
+      var meta = "<b class=\"news-src\">" + esc(srcName) + "</b>" +
+        (bits.length ? " · " + bits.join(" · ") : "");
+      if (it.commentsUrl) {
+        meta += ' · <a href="' + esc(it.commentsUrl) + '" target="_blank" rel="noopener">' +
+          (it.comments ? it.comments + " comments" : "comments") + "</a>";
+      }
+      html +=
+        '<div class="news-item">' +
+          '<div class="news-rank">' + (i + 1) + "</div>" +
+          '<div class="news-body">' +
+            '<a class="news-title" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
+            '<div class="news-meta">' + meta + "</div>" +
+          "</div>" +
+        "</div>";
+    }
+    listEl.innerHTML = html;
+  }
+};
+
+/* ================================================================
+   VIEW: FOOD  (TheMealDB random-meal API — free key "1")
+   Photo cards with recipe links; the Shuffle button re-rolls; a
+   search button on every card. Hardcoded suggestions if the API is
+   unreachable.
+   ================================================================ */
+var FALLBACK_FOODS = [
+  "Pizza", "Sushi", "Tacos", "Ramen", "Burger", "Paella",
+  "Salad", "Pasta", "Curry", "Dumplings", "Steak", "Cake"
+];
+
+/* ================================================================
+   FOOD SHEET — bottom action sheet with the recipe options.
+   Tapping a meal image (grid card or split-view card) opens this
+   with the same two options the visible card buttons show:
+   view the recipe/article source, or search for recipes.
+   ================================================================ */
+var FoodSheet = {
+  els: null,
+
+  init: function () {
+    this.els = {
+      back: $("#fs-backdrop"), sheet: $("#fs-sheet"), name: $("#fs-name"),
+      recipe: $("#fs-recipe"), search: $("#fs-search"), cancel: $("#fs-cancel")
+    };
+    this.els.back.onclick = function () { FoodSheet.close(); };
+    this.els.cancel.onclick = function () { FoodSheet.close(); };
+  },
+
+  open: function (meal) {
+    if (!meal || !this.els) return;
+    var search = "https://www.google.com/search?q=" + encodeURIComponent(meal.strMeal + " recipe");
+    var recipe = meal.strSource || meal.strYoutube || search;
+    this.els.name.textContent = meal.strMeal || "";
+    this.els.recipe.href = recipe;
+    this.els.search.href = search;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+  }
+};
+
+var FoodView = {
+  els: {}, meals: null, lastFetch: 0, fetching: false,
+
+  init: function () {
+    this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
+    this.els.shuffle.onclick = function () { FoodView.refresh(true); };
+    /* tapping a card image opens the recipe options sheet */
+    this.els.grid.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest(".food-actions")) return;
+      var card = e.target && e.target.closest ? e.target.closest(".food-card") : null;
+      if (!card || card.getAttribute("data-i") === null) return;
+      var i = parseInt(card.getAttribute("data-i"), 10);
+      if (FoodView.meals && FoodView.meals[i]) FoodSheet.open(FoodView.meals[i]);
+    });
+  },
+
+  show: function () {
+    if (!this.meals) {
+      var c = Store.getCached("food");
+      if (c && c.d && c.d.length) { this.meals = c.d; this.render(); }
+    }
+    this.refresh(false);
+  },
+
+  refresh: function (force) {
+    if (this.fetching) return;
+    if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
+    var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();      /* the attempt, so a dead API isn't asked again per card */
+    if (force || !this.meals) this.els.grid.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+    var reqs = [];
+    for (var i = 0; i < 6; i++) {
+      reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php").then(function (r) { return r.json(); }));
+    }
+    allSettled(reqs).then(function (res) {
+      var meals = [], seen = {};
+      res.forEach(function (r) {
+        if (r.status === "fulfilled" && r.value && r.value.meals && r.value.meals[0]) {
+          var m = r.value.meals[0];
+          if (!seen[m.idMeal]) { seen[m.idMeal] = 1; meals.push(m); }
+        }
+      });
+      if (!meals.length) throw new Error("no meals returned");
+      self.meals = meals;
+      Store.cache("food", meals);
+      self.render();
+      if (self.onData) self.onData();
+    }).catch(function () {
+      if (!self.meals) self.renderFallback();
+    }).then(function () { self.fetching = false; });
+  },
+
+  render: function () {
+    if (!this.meals) return;
+    var html = "";
+    for (var i = 0; i < this.meals.length; i++) {
+      var m = this.meals[i];
+      var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
+      var recipe = m.strSource || m.strYoutube || search;
+      html +=
+        '<div class="food-card" data-i="' + i + '">' +
+          '<div class="food-imgwrap">' +
+            '<img class="food-img" src="' + esc(m.strMealThumb) + '" alt="' + esc(m.strMeal) + '" loading="lazy">' +
+            '<div class="food-fallback">' + svgIcon("food") + "</div>" +
+          "</div>" +
+          '<div class="food-info">' +
+            '<div class="food-name">' + esc(m.strMeal) + "</div>" +
+            '<div class="food-chip">' + esc(m.strCategory || "") + (m.strArea ? " · " + esc(m.strArea) : "") + "</div>" +
+          "</div>" +
+          '<div class="food-actions">' +
+            '<a class="btn mini" href="' + esc(recipe) + '" target="_blank" rel="noopener">Recipe ' + svgIcon("ext") + "</a>" +
+            '<a class="btn mini" href="' + esc(search) + '" target="_blank" rel="noopener" title="Search for recipes">' + svgIcon("search") + "</a>" +
+          "</div>" +
+        "</div>";
+    }
+    this.els.grid.innerHTML = html;
+    /* image load failure -> emoji placeholder */
+    $$("#fd-grid .food-img").forEach(function (img) {
+      img.addEventListener("error", function () {
+        img.style.display = "none";
+        img.parentNode.querySelector(".food-fallback").style.display = "flex";
+      });
+    });
+  },
+
+  renderFallback: function () {
+    var html = "";
+    for (var i = 0; i < FALLBACK_FOODS.length; i++) {
+      var name = FALLBACK_FOODS[i];
+      var search = "https://www.google.com/search?q=" + encodeURIComponent(name + " recipe");
+      html +=
+        '<div class="food-card">' +
+          '<div class="food-imgwrap"><div class="food-fallback" style="display:flex">' + svgIcon("food") + "</div></div>" +
+          '<div class="food-info"><div class="food-name">' + name + "</div>" +
+          '<div class="food-chip">offline suggestion</div></div>' +
+          '<div class="food-actions"><a class="btn mini" href="' + search + '" target="_blank" rel="noopener">Find recipe ' + svgIcon("ext") + "</a></div>" +
+        "</div>";
+    }
+    this.els.grid.innerHTML = html;
+  }
+};
+
+/* ================================================================
+   VIEW: SHOWCASE — clock + a compact weather card floating over a
+   two-card stage (news / food). Swipe or the labelled pills move the
+   carousel; the tap arrows page through the stories or the dishes
+   inside the card you're looking at. It also rotates on an interval
+   chosen in settings. Radar unfolds from the weather card.
+   ================================================================ */
+/* the single radar map lives in whichever weather section is open */
+function placeRadar(where) {
+  var root = $("#radar-root");
+  var slot = where === "sp" ? $("#sp-radar-slot") : $("#wx-radar-slot");
+  if (!root || !slot) return;
+  if (root.parentNode !== slot) slot.appendChild(root);
+}
+
+var ShowcaseView = {
+  /* what the carousel cycles through. Weather used to be the first of
+     three slides; it now sits in the top-right corner permanently. */
+  SEGS: [{ id: "news", label: "News", noun: "story" },
+         { id: "food", label: "Food", noun: "dish" }],
+  els: {}, idx: 0, foodIdx: 0, newsIdx: 0, rotTimer: null, foodTimer: null, newsTimer: null, swipe: null,
+
+  init: function () {
+    var self = this;
+    this.els = {
+      time: $("#sp-time"), date: $("#sp-date"),
+      sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
+      right: $("#sp-right"), track: $("#sp-track"), segs: $("#sp-segs"), side: $("#sp-side"),
+      bar: $("#sp-bar"), prev: $("#sp-prev"), next: $("#sp-next"), count: $("#sp-count"),
+      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food"),
+      radarSlot: $("#sp-radar-slot")
+    };
+    this.SEGS.forEach(function (s, k) {
+      var b = document.createElement("button");
+      b.className = "sp-seg";
+      b.textContent = s.label;
+      b.setAttribute("aria-label", "Show the " + s.label.toLowerCase() + " card");
+      b.onclick = function () { self.go(k); };
+      self.els.segs.appendChild(b);
+    });
+    /* swipe on the stage — the clock and weather cards ride along with it */
+    this.els.right.addEventListener("touchstart", function (e) {
+      var t = e.touches[0];
+      self.swipe = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    this.els.right.addEventListener("touchend", function (e) {
+      if (!self.swipe) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - self.swipe.x, dy = t.clientY - self.swipe.y;
+      self.swipe = null;
+      if (Math.abs(dx) >= 48) self._swipedAt = Date.now();
+      if (Math.abs(dx) < 48 || Math.abs(dy) > 80) return;
+      if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
+      self.go(self.idx + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    /* the tap arrows: previous / next story or dish */
+    this.els.prev.onclick = function () { self.stepItem(-1); };
+    this.els.next.onclick = function () { self.stepItem(1); };
+    /* weather card: its radar pill unfolds the corner map; a tap anywhere
+       else on the card opens the full weather view (a swipe never counts) */
+    this.els.wx.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxopen]")) { App.show("weather"); return; }
+      if (Date.now() - (self._swipedAt || 0) < 600) return;
+      App.show("weather");
+    });
+    this.els.wx.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); App.show("weather"); }
+    });
+    /* the two cards are tapped the same way, because they are the same card:
+       a swipe that only moved never counts as a tap, and a real tap opens
+       whatever the card holds — the story natively, the dish through the
+       recipe sheet the food tab uses */
+    this.els.right.addEventListener("click", function (e) {
+      var card = e.target.closest ? e.target.closest(".sp-card") : null;
+      if (!card) return;
+      if (Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
+      if (card.getAttribute("data-card") === "food") self.openFoodSheet();
+    });
+    /* the dish card is a button, so the keyboard gets it too */
+    this.els.right.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var card = e.target.closest ? e.target.closest(".sp-card") : null;
+      if (!card || card.getAttribute("data-card") !== "food") return;
+      e.preventDefault();
+      self.openFoodSheet();
+    });
+    window.addEventListener("resize", function () { self.fitHub(); });
+  },
+
+  show: function () {
+    this.renderClock(true);
+    this.renderWeather();
+    this.markSegs();
+    this.showBar(2200);
+    this.renderSlide();
+    if (this.els.radarSlot.classList.contains("open")) {
+      placeRadar("sp");
+      RadarView.show();
+    }
+    this.startTimers();
+  },
+
+  hide: function () {
+    this.stopTimers();
+    placeRadar("wx");
+    RadarView.hide();
+  },
+
+  /* move between the two cards. rearm === false is the rotation talking to
+     itself: it must not rebuild the interval it is standing in. */
+  go: function (i, rearm) {
+    var n = this.SEGS.length;
+    this.idx = ((i % n) + n) % n;
+    this.els.track.style.transform = "translateX(" + (-this.idx * 100) + "%)";
+    this.markSegs();
+    /* the pager surfaces for a beat with every transition */
+    this.showBar(1800);
+    this.renderSlide();
+    /* a card you moved to by hand gets the full interval before it moves on */
+    if (rearm !== false) this.startTimers();
+  },
+
+  /* the tap arrows: step through the list the current card is showing */
+  stepItem: function (dir) {
+    var list = this.listFor(this.idx);
+    if (!list || list.length < 2) return;
+    if (this.idx === 0) { this.newsIdx += dir; this.renderNews(); }
+    else { this.foodIdx += dir; this.renderFood(); }
+    this.showBar(1800);
+    /* re-arm the rotation so it doesn't move on a second after your tap */
+    this.startTimers();
+  },
+
+  /* which feed a card shows: 0 = stories, 1 = dishes */
+  listFor: function (i) { return i === 0 ? NewsView.items : FoodView.meals; },
+
+  /* the little "3 / 24" tucked under the right arrow */
+  setCount: function (text) {
+    var el = this.els.count;
+    if (!el) return;
+    if (text) { el.textContent = text; el.classList.add("show"); }
+    else el.classList.remove("show");
+  },
+
+  /* arrows name what they page through, and stand down when there's
+     nothing to page (feeds down, a single dish) */
+  syncNav: function () {
+    var seg = this.SEGS[this.idx];
+    var list = this.idx === 0 ? NewsView.items : FoodView.meals;
+    this.els.right.classList.toggle("nav-off", !list || list.length < 2);
+    [[this.els.prev, "Previous"], [this.els.next, "Next"]].forEach(function (p) {
+      var word = p[1] + " " + seg.noun;
+      p[0].setAttribute("aria-label", word);
+      p[0].title = word;
+    });
+  },
+
+  markSegs: function () {
+    var segs = this.els.segs.children;
+    for (var k = 0; k < segs.length; k++) segs[k].classList.toggle("on", k === this.idx);
+  },
+
+  /* the floating pager + arrows: shown for `ms` (0 = stay until told
+     otherwise), then faded back out so the content keeps the whole surface */
+  showBar: function (ms) {
+    var self = this;
+    this.els.bar.classList.add("live");
+    this.els.right.classList.add("nav-live");
+    clearTimeout(this.barTimer);
+    if (ms) this.barTimer = setTimeout(function () {
+      self.els.bar.classList.remove("live");
+      self.els.right.classList.remove("nav-live");
+    }, ms);
+  },
+  hideBar: function () {
+    clearTimeout(this.barTimer);
+    this.barTimer = null;
+    this.els.bar.classList.remove("live");
+    this.els.right.classList.remove("nav-live");
+  },
+
+  /* The clock slab and the weather card share the top strip. Measure them
+     and scale the slab down from its own corner rather than let the two
+     collide; the scrim depth then follows the taller of the pair. */
+  fitHub: function () {
+    var stage = this.els.right, clock = $(".hub-clock");
+    if (!stage || !clock || !this.els.side) return;
+    var GAP = 12;
+    var room = this.els.side.offsetLeft - GAP - clock.offsetLeft;
+    var k = clock.offsetWidth > room ? Math.max(0.55, room / clock.offsetWidth) : 1;
+    var band = Math.max(clock.offsetHeight * k, this.els.wx.offsetHeight);
+    var kk = k.toFixed(3);
+    var top = Math.round(clamp(band, 120, stage.offsetHeight * 0.62)) + "px";
+    /* --hub-k / --hub-top hang over the whole stage: writing them again with
+       the same value re-styles every card for no visible reason */
+    if (kk !== this._k) { stage.style.setProperty("--hub-k", this._k = kk); }
+    if (top !== this._top) { stage.style.setProperty("--hub-top", this._top = top); }
+  },
+
+  renderSlide: function () {
+    if (this.idx === 0) this.renderNews();
+    else this.renderFood();
+  },
+
+  /* floating clock overlay: time, date, sun/moon emblem */
+  renderClock: function (force) {
+    var now = new Date();
+    var f = Time.fmt(now);
+    this.els.time.innerHTML =
+      '<span class="t-main">' + f.main + "</span>" +
+      (f.mer ? '<span class="t-mer">' + f.mer + "</span>" : "");
+    this.els.date.textContent = Time.dateLong(now);
+    var alt = Sky.currentAlt(now);
+    var sunOp = clamp((alt + 6) / 8, 0, 1);
+    this.els.sun.style.opacity = sunOp.toFixed(2);
+    this.els.moonwrap.style.opacity = (1 - sunOp).toFixed(2);
+    var mp = Astro.moonPhase(now);
+    if (1 - sunOp > 0.03 || force) {
+      /* the badge is inline in the date line: draw the moon at the size the
+         box actually has, whatever the date type scaled to */
+      var box = this.els.moonwrap;
+      var size = Math.round(clamp(box.clientWidth || 28, 18, 72));
+      Astro.drawMoon(this.els.moon, mp.phase, {
+        size: size,
+        mirror: Store.settings.lat !== null && Store.settings.lat < 0
+      });
+    }
+  },
+
+  /* the corner read-out: condition icon, temperature, the day's numbers.
+     Everything richer (hourly strip, 7 days, UV, sunset) stays in the tab. */
+  renderWeather: function () {
+    var el = this.els.wx;
+    if (!el) return;
+    if (Store.settings.lat === null) {
+      el.innerHTML = '<div class="wxh-load">No location set</div>' +
+        '<div class="wxh-meta">Set it in Settings</div>';
+      this.fitHub();
+      return;
+    }
+    var d = WeatherView.data;
+    if (!d || !d.current) {
+      if (!WeatherView.lastFetch) WeatherView.refresh(false);
+      el.innerHTML = '<div class="wxh-load">Loading weather…</div>';
+      this.fitHub();
+      return;
+    }
+    var c = d.current;
+    var w = wmo(c.weather_code, WeatherView.isDayNow());
+    var hi = d.daily && d.daily.temperature_2m_max ? Math.round(d.daily.temperature_2m_max[0]) : null;
+    var lo = d.daily && d.daily.temperature_2m_min ? Math.round(d.daily.temperature_2m_min[0]) : null;
+    var st = WeatherView.startIndex();
+    var rain = (d.hourly && d.hourly.precipitation_probability && st >= 0)
+      ? d.hourly.precipitation_probability[st] : 0;
+    el.innerHTML =
+      '<div class="wxh-top">' +
+        '<div class="wxh-icon">' + w[1] + "</div>" +
+        '<div class="wxh-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+      "</div>" +
+      '<div class="wxh-desc">' + w[0] + "</div>" +
+      '<div class="wxh-meta">' +
+        "<span>H <b>" + (hi === null ? "–" : hi + "°") + "</b></span>" +
+        "<span>L <b>" + (lo === null ? "–" : lo + "°") + "</b></span>" +
+        "<span>" + svgIcon("drop", "drop-ic") + rain + "%</span>" +
+      "</div>" +
+      '<div class="wxh-btns">' +
+        '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
+        '<button class="btn" data-wxopen title="Open the full weather view">' +
+          svgIcon("weather") + " More</button>" +
+      "</div>";
+    this.syncRadarBtn();
+    this.fitHub();
+  },
+
+  /* the radar pill doubles as the map's close button while it's open */
+  syncRadarBtn: function () {
+    var btn = this.els.wx.querySelector("[data-wxradar]");
+    if (!btn) return;
+    var open = this.els.radarSlot.classList.contains("open");
+    btn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
+  },
+
+  /* both showcase cards are built by one function: photo over a wash, one
+     headline of type, one kicker, one hint. Only the content they carry — and
+     what the tap opens — is different. */
+  card: function (o) {
+    var open = o.href
+      ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
+      : '<div class="sp-card" role="button" tabindex="0" data-card="food">';
+    return open +
+      '<div class="sp-card-wash"></div>' +
+      (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
+      '<div class="sp-card-grad"></div>' +
+      '<div class="sp-card-body">' +
+        '<div class="sp-card-title">' + esc(o.title) + "</div>" +
+        '<div class="sp-card-kicker">' + o.kicker + "</div>" +
+        '<div class="sp-card-hint">' + esc(o.hint) + " " + svgIcon("ext") + "</div>" +
+      "</div>" +
+      (o.href ? "</a>" : "</div>");
+  },
+
+  /* a photo that fails to load just uncovers the wash already behind it */
+  wireImg: function (mount) {
+    var img = mount.querySelector(".sp-card-img");
+    if (img) img.addEventListener("error", function () { img.style.display = "none"; });
+  },
+
+  /* index into a feed that may have arrived shorter than last time */
+  slot: function (n, len) { return ((n % len) + len) % len; },
+
+  /* one headline at a time; cycles on the rotation interval.
+     The full list lives in the News tab. */
+  renderNews: function () {
+    var items = NewsView.items;
+    if (!items || !items.length) {
+      if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
+      this.els.news.innerHTML = '<div class="loading">Loading stories…</div>';
+      this.setCount(null);
+      this.syncNav();
+      return;
+    }
+    var i = this.slot(this.newsIdx, items.length);
+    var it = items[i];
+    var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
+    var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
+    var bits = [];
+    if (it.score) bits.push(scoreIcon + " " + it.score);
+    if (it.author) bits.push(esc(it.author));
+    if (it.t) bits.push(timeAgo(it.t));
+    this.els.news.innerHTML = this.card({
+      href: it.url,
+      img: it.img,
+      title: it.title,
+      kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : ""),
+      hint: "Tap to read the story"
+    });
+    this.wireImg(this.els.news);
+    this.setCount((i + 1) + " / " + items.length);
+    this.syncNav();
+  },
+
+  /* one meal card at a time; cycles on the rotation interval */
+  renderFood: function () {
+    var meals = FoodView.meals;
+    if (!meals || !meals.length) {
+      if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
+      this.els.food.innerHTML = '<div class="loading">Finding dinner ideas…</div>';
+      this.setCount(null);
+      this.syncNav();
+      return;
+    }
+    var i = this.slot(this.foodIdx, meals.length);
+    var m = meals[i];
+    var kicker = "<b>" + esc(m.strCategory || "Recipe") + "</b>";
+    if (m.strArea) kicker += " · " + esc(m.strArea);
+    this.els.food.innerHTML = this.card({
+      img: m.strMealThumb,
+      alt: m.strMeal,
+      title: m.strMeal,
+      kicker: kicker,
+      hint: "Tap for recipe options"
+    });
+    this.wireImg(this.els.food);
+    this.setCount((i + 1) + " / " + meals.length);
+    this.syncNav();
+  },
+
+  /* the food card's tap: the same options sheet the food tab uses */
+  openFoodSheet: function () {
+    var meals = FoodView.meals;
+    if (!meals || !meals.length) return;
+    FoodSheet.open(meals[this.slot(this.foodIdx, meals.length)]);
+  },
+
+  toggleRadar: function () {
+    var open = !this.els.radarSlot.classList.contains("open");
+    this.els.radarSlot.classList.toggle("open", open);
+    this.els.right.classList.toggle("radar-open", open);   /* keeps the type clear of the map */
+    this.syncRadarBtn();
+    /* keep the pager up while the map is open so Close stays reachable */
+    if (open) this.showBar(0); else this.showBar(1500);
+    if (open) {
+      placeRadar("sp");
+      RadarView.show();
+      setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
+    } else {
+      placeRadar("wx");
+      RadarView.hide();
+    }
+  },
+
+  /* One interval, not three: every beat hands the stage to the other card and
+     takes that card's next story or dish, so both lists get walked instead of
+     the same top item coming back round. (Three intervals used to rebuild each
+     other on every rotation, which quietly cancelled the item-advance timers —
+     the card swapped, the content inside it never did.) */
+  startTimers: function () {
+    this.stopTimers();
+    var iv = Store.settings.splitInterval || 0;
+    if (iv <= 0) return;
+    var self = this;
+    this.rotTimer = setInterval(function () { self.beat(); }, iv * 1000);
+  },
+
+  /* one rotation step: the card you're leaving moves on to its next story or
+     dish, then the stage hands over to the other card — skipping one whose
+     feed is down. So each feed walks its own list, one item per appearance. */
+  beat: function () {
+    var n = this.SEGS.length;
+    var here = this.listFor(this.idx);
+    if (here && here.length > 1) { if (this.idx === 0) this.newsIdx++; else this.foodIdx++; }
+    var target = this.idx;
+    for (var k = 1; k <= n; k++) {
+      var cand = (this.idx + k) % n;
+      var list = this.listFor(cand);
+      if (list && list.length) { target = cand; break; }
+    }
+    this.go(target, false);
+  },
+  stopTimers: function () {
+    clearInterval(this.rotTimer);
+    this.rotTimer = null;
+  }
+};
+
+/* ================================================================
+   BATTERY — top-bar level chip (Battery Status API, hidden if absent)
+   ================================================================ */
+var Battery = {
+  init: function () {
+    var chip = $("#bat-chip");
+    if (!navigator.getBattery) { chip.hidden = true; return; }
+    navigator.getBattery().then(function (b) {
+      /* horizontal battery: outline + fill bar sized by level;
+         green while charging, red when low */
+      function icon(pct, charging) {
+        var w = Math.max(1.6, 15.8 * pct / 100);
+        var fill = charging ? "#8fe0ae" : (pct <= 20 ? "#ff9d8a" : "currentColor");
+        return '<svg class="ic" viewBox="0 0 26 14" fill="none" aria-hidden="true">' +
+          '<rect x="1" y="1.6" width="20.5" height="10.8" rx="3" stroke="currentColor" stroke-width="1.7"/>' +
+          '<path d="M23.6 5.4v3.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>' +
+          '<rect x="3.4" y="4" width="' + w.toFixed(1) + '" height="6" rx="1.6" fill="' + fill + '"/>' +
+          "</svg>";
+      }
+      function upd() {
+        var pct = Math.round(b.level * 100);
+        $("#bat-pct").textContent = pct + "%";
+        $("#bat-ic").innerHTML = icon(pct, b.charging);
+        chip.hidden = false;
+        chip.classList.toggle("low", !b.charging && b.level <= 0.2);
+      }
+      upd();
+      b.addEventListener("levelchange", upd);
+      b.addEventListener("chargingchange", upd);
+    })["catch"](function () { chip.hidden = true; });
+  }
+};
+
+/* ================================================================
+   APP — view registry, tab bar, swipe navigation, settings, init
+   ================================================================ */
+/* Each view module must implement init() and show(); hide() optional.
+   The registry stores the module object so `this` stays bound correctly. */
+var VIEWS = [
+  { id: "clock",   icon: svgIcon("clock"),   label: "Clock",   mod: ClockView },
+  { id: "showcase", icon: svgIcon("showcase"), label: "Showcase", mod: ShowcaseView },
+  { id: "weather", icon: svgIcon("weather"), label: "Weather", mod: WeatherView },
+  { id: "news",    icon: svgIcon("news"),    label: "News",    mod: NewsView },
+  { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
+];
+
+var App = {
+  current: "clock",
+
+  init: function () {
+    this.buildTabs();
+    this.bindGlobal();
+    var start = (location.hash || "").replace("#", "");
+    if (!start) {
+      var qp = new URLSearchParams(location.search).get("view");
+      if (qp) start = qp;
+    }
+    if (start === "split") start = "showcase";   /* pre-rebrand deep links */
+    this.show(this.viewById(start) ? start : "clock");
+  },
+
+  buildTabs: function () {
+    var bar = $("#tabbar");
+    var self = this;
+    VIEWS.forEach(function (v) {
+      var b = document.createElement("button");
+      b.className = "tab";
+      b.id = "tab-" + v.id;
+      b.innerHTML = '<span class="tab-ic">' + v.icon + '</span><span class="tab-lb">' + v.label + "</span>";
+      b.onclick = function () { self.show(v.id); };
+      bar.appendChild(b);
+    });
+  },
+
+  show: function (id) {
+    var prev = this.viewById(this.current);
+    if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
+
+    this.current = id;
+    for (var i = 0; i < VIEWS.length; i++) {
+      var v = VIEWS[i], on = v.id === id;
+      v.el = v.el || $("#view-" + v.id);       /* the registry caches its own nodes */
+      v.tab = v.tab || $("#tab-" + v.id);
+      v.el.classList.toggle("active", on);
+      v.tab.classList.toggle("active", on);
+    }
+    var cur = this.viewById(id);
+    if (cur && cur.mod && cur.mod.show) cur.mod.show();
+    try { history.replaceState(null, "", "#" + id); } catch (e) {}
+  },
+
+  viewById: function (id) {
+    for (var i = 0; i < VIEWS.length; i++) if (VIEWS[i].id === id) return VIEWS[i];
+    return null;
+  },
+
+  step: function (dir) {
+    var i = -1;
+    for (var j = 0; j < VIEWS.length; j++) if (VIEWS[j].id === this.current) i = j;
+    var ni = i + dir;
+    if (ni >= 0 && ni < VIEWS.length) this.show(VIEWS[ni].id);
+  },
+
+  bindGlobal: function () {
+    var self = this;
+
+    /* settings modal */
+    $("#gear-btn").onclick = function () { self.openSettings(); };
+    $("#loc-btn").onclick = function () { self.openSettings(); };
+    $("#set-cancel").onclick = function () { $("#modal-backdrop").classList.remove("show"); };
+    $("#modal-backdrop").onclick = function (e) {
+      if (e.target === $("#modal-backdrop")) $("#modal-backdrop").classList.remove("show");
+    };
+    $("#set-save").onclick = function () { self.saveSettings(); };
+    $("#set-gps").onclick = function () { self.useGPS(); };
+
+    /* segmented controls */
+    $$("#set-fmt button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-fmt", b); };
+    });
+    $$("#set-units button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-units", b); };
+    });
+    $$("#set-glass button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-glass", b); };
+    });
+    $$("#set-rot button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-rot", b); };
+    });
+    $$("#set-news .chip").forEach(function (b) {
+      b.onclick = function () { b.classList.toggle("on"); };
+    });
+
+    /* swipe navigation between tabs — except where touch is spoken for:
+       the radar map pans, the showcase carousel slides */
+    var viewsEl = $("#views"), tx = 0, ty = 0;
+    viewsEl.addEventListener("touchstart", function (e) {
+      var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
+    }, { passive: true });
+    viewsEl.addEventListener("touchend", function (e) {
+      if (e.target.closest && (e.target.closest("#radar-root") || e.target.closest(".hub-stage"))) return;
+      var t = e.changedTouches[0];
+      var dx = t.clientX - tx, dy = t.clientY - ty;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 90) {
+        if (e.target.closest && e.target.closest(".scroll-x")) return; // let strips scroll
+        self.step(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    /* keyboard (desktop testing) */
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") self.step(1);
+      if (e.key === "ArrowLeft") self.step(-1);
+    });
+
+    /* deep links: #weather etc. switch views without a reload */
+    window.addEventListener("hashchange", function () {
+      var id = (location.hash || "").replace("#", "");
+      if (id === "radar") id = "weather";   // radar now lives inside weather
+      if (id === "split") id = "showcase";  // pre-rebrand deep links
+      if (self.viewById(id) && id !== self.current) self.show(id);
+    });
+
+    /* wake lock: keep the screen on while the dashboard is open */
+    this.requestWake();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") {
+        self.requestWake();
+        self.resurface();
+        clockTick();
+        scheduleNextMinute();
+      }
+    });
+  },
+
+  requestWake: function () {
+    try {
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request("screen").then(function (w) {
+          App._wake = w;
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  },
+
+  /* refresh the visible view when returning to the page */
+  resurface: function () {
+    var v = this.viewById(this.current);
+    if (!v) return;
+    if (v.id === "weather") WeatherView.refresh(false);
+    if (v.id === "news") NewsView.refresh(false);
+    if (v.id === "food") FoodView.refresh(false);
+  },
+
+  /* ---------------- settings ---------------- */
+  openSettings: function () {
+    var s = Store.settings;
+    $("#set-label").value = s.label || "";
+    $("#set-lat").value = s.lat !== null ? s.lat : "";
+    $("#set-lon").value = s.lon !== null ? s.lon : "";
+    this.segMark("#set-fmt", s.timeFmt);
+    this.segMark("#set-units", s.units);
+    this.segMark("#set-glass", s.glassTint || "clear");
+    this.segMark("#set-rot", String(s.splitInterval || 20));
+    var ns = s.newsSources || {};
+    $$("#set-news .chip").forEach(function (b) {
+      if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
+      else b.classList.remove("on");
+    });
+    var alt = Sky.currentAlt(new Date());
+    var mp = Astro.moonPhase(new Date());
+    var tz = WeatherView.tzInfo();
+    $("#set-diag").textContent =
+      "Sun " + alt.toFixed(0) + "° (" + (alt > 0 ? "day" : alt > -6 ? "twilight" : alt > -12 ? "dusk" : "night") +
+      ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
+      (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
+      " · build " + BUILD;
+    $("#modal-backdrop").classList.add("show");
+  },
+
+  segPick: function (sel, btn) {
+    $$(sel + " button").forEach(function (b) { b.classList.remove("on"); });
+    btn.classList.add("on");
+  },
+  segMark: function (sel, val) {
+    $$(sel + " button").forEach(function (b) {
+      if (b.getAttribute("data-v") === val) b.classList.add("on");
+      else b.classList.remove("on");
+    });
+  },
+  segValue: function (sel) {
+    var on = $(sel + " button.on");
+    return on ? on.getAttribute("data-v") : null;
+  },
+
+  saveSettings: function () {
+    var s = Store.settings;
+    var lat = parseFloat($("#set-lat").value);
+    var lon = parseFloat($("#set-lon").value);
+    if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lon) || lon < -180 || lon > 180) {
+      toast("Please enter a valid latitude (-90..90) and longitude (-180..180)");
+      return;
+    }
+    s.lat = Math.round(lat * 10000) / 10000;
+    s.lon = Math.round(lon * 10000) / 10000;
+    s.label = $("#set-label").value.trim();
+    s.timeFmt = this.segValue("#set-fmt") || "auto";
+    s.units = this.segValue("#set-units") || "metric";
+    s.glassTint = this.segValue("#set-glass") || "clear";
+    s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
+    if (isNaN(s.splitInterval)) s.splitInterval = 20;
+    var nsObj = {};
+    $$("#set-news .chip").forEach(function (b) {
+      nsObj[b.getAttribute("data-v")] = b.classList.contains("on");
+    });
+    s.newsSources = nsObj;
+    Store.save();
+    $("#modal-backdrop").classList.remove("show");
+    this.updateLocLabel();
+    toast("Settings saved");
+
+    /* react to the change */
+    ClockView.updateSkyDependents(true);
+    WeatherView.data = null;
+    WeatherView.lastFetch = 0;
+    if (this.current === "weather") WeatherView.show();
+    if (this.current === "showcase") {
+      ShowcaseView.renderClock(true);
+      ShowcaseView.renderWeather();   /* re-reads weather for the new location */
+      ShowcaseView.renderSlide();
+      ShowcaseView.startTimers();
+    }
+    NewsView.lastFetch = 0;
+    NewsView.loadFromCache();
+    NewsView.refresh(this.current === "news" || this.current === "showcase");
+    RadarView.frames = [];
+    RadarView.layers = [];
+    if (RadarView.onScreen()) RadarView.show();
+  },
+
+  useGPS: function () {
+    var self = this;
+    if (!navigator.geolocation) {
+      toast("Geolocation is not available in this browser — enter coordinates manually.");
+      return;
+    }
+    toast("Finding your location…", 8000);
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        $("#set-lat").value = Math.round(pos.coords.latitude * 10000) / 10000;
+        $("#set-lon").value = Math.round(pos.coords.longitude * 10000) / 10000;
+        if (!$("#set-label").value) $("#set-label").value = "My location";
+        toast("Location found — press Save");
+      },
+      function (err) {
+        toast("Couldn't get your location (" + (err.message || "denied") + ") — enter it manually.");
+      },
+      { timeout: 10000, maximumAge: 300000 }
+    );
+  },
+
+  updateLocLabel: function () {
+    var s = Store.settings;
+    var el = $("#loc-label");
+    if (s.lat !== null) el.textContent = s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2));
+    else el.textContent = "Set location";
+  }
+};
+
+/* ================================================================
+   BOOT
+   ================================================================ */
+function applyUrlParams() {
+  var qp = new URLSearchParams(location.search);
+  var s = Store.settings;
+  var lat = parseFloat(qp.get("lat")), lon = parseFloat(qp.get("lon"));
+  if (!isNaN(lat) && !isNaN(lon)) { s.lat = lat; s.lon = lon; }
+  var label = qp.get("label"); if (label !== null) s.label = label;
+  var fmt = qp.get("fmt"); if (fmt === "12" || fmt === "24") s.timeFmt = fmt;
+  var units = qp.get("units"); if (units === "metric" || units === "imperial") s.units = units;
+  var sunalt = parseFloat(qp.get("sunalt"));
+  if (!isNaN(sunalt)) Sky.debugAlt = sunalt;
+}
+
+function ensureLocation() {
+  if (Store.settings.lat !== null) return;
+  /* one quiet geolocation attempt so first run works out of the box */
+  if (!navigator.geolocation) {
+    toast("Set your location in Settings for sun & weather");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      Store.settings.lat = Math.round(pos.coords.latitude * 10000) / 10000;
+      Store.settings.lon = Math.round(pos.coords.longitude * 10000) / 10000;
+      if (!Store.settings.label) Store.settings.label = "My location";
+      Store.save();
+      App.updateLocLabel();
+      ClockView.updateSkyDependents(true);
+      WeatherView.refresh(true);
+      toast("Using your device location");
+    },
+    function () {
+      toast("Set your location in Settings for sun & weather", 5000);
+    },
+    { timeout: 8000, maximumAge: 600000 }
+  );
+}
+
+/* The clock only changes when the minute changes, so instead of a 1 Hz
+   timer rewriting the DOM (and the tab title) every second, a single
+   timeout is aligned to each minute boundary. Nothing animates in JS —
+   the only CSS animations left are the compositor-friendly sun pulse
+   and view transitions. */
+/* ================================================================
+   CHROME — auto-hiding top bar + tab bar (kiosk style)
+   Both bars surface on pointer/key activity and recede once the
+   pointer goes idle; the content area reclaims their strips while
+   they're gone, so a mounted dashboard runs edge-to-edge.
+   ================================================================ */
+var Chrome = {
+  off: false, timer: null, idleMs: 2800,
+
+  init: function () {
+    var self = this;
+    function apply(off) {
+      if (self.off === off) return;
+      self.off = off;
+      document.body.classList.toggle("chrome-off", off);
+      /* the showcase pager rides along: up while the chrome is, down with it */
+      if (off) ShowcaseView.hideBar(); else ShowcaseView.showBar(2200);
+      /* once the layout settles, let size-aware layers re-measure */
+      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
+    }
+    function sleep() {
+      self.timer = null;
+      /* keep the bars up while a dialog is open — its controls live up there */
+      if ($("#modal-backdrop").classList.contains("show")) {
+        self.timer = setTimeout(sleep, 1000);
+        return;
+      }
+      apply(true);
+    }
+    function wake() {
+      apply(false);
+      clearTimeout(self.timer);
+      self.timer = setTimeout(sleep, self.idleMs);
+    }
+    window.addEventListener("mousemove", wake, { passive: true });
+    window.addEventListener("touchstart", wake, { passive: true });
+    window.addEventListener("keydown", wake);
+    wake();
+  }
+};
+
+/* ================================================================
+   RAIN — subtle animated streaks over the scene while it's wet
+   One fixed canvas, rAF only while raining (cancelled + cleared on
+   dry spells), streak count scaled to the viewport. Ink is a
+   mid-blue that reads on both night and day palettes.
+   ================================================================ */
+var Rain = {
+  canvas: null, ctx: null, drops: [], raf: null, on: false,
+  forced: false, last: 0, t: 0, wipe: true,
+  reduced: false, ink: "168,196,255",
+  wk: null, transferred: false, _w: 0, _h: 0,   /* worker-owned canvas, and the size it was last given */
+
+  /* WMO codes for drizzle / rain / showers / thunderstorms */
+  RAIN_CODES: [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99],
+
+  /* The streaks below are the only work on this page that never stops while
+     it is running: 39 short lines on a full-viewport canvas, ~85 ms of main
+     thread per second for as long as it drizzles. So the canvas is handed to
+     a worker and the frames are painted there, where they cannot steal time
+     from the clock, the radar or a tap. Browsers without OffscreenCanvas —
+     or a worker that refuses to start — keep the loop in this file; the
+     picture is the same either way. */
+  WORKER: [
+    "var cv, ctx, drops = [], VW = 0, VH = 0, ink = \"168,196,255\";",
+    "var t = 0, last = 0, wipe = true, on = false, hidden = false, timer = null;",
+    "",
+    "function inks() {",
+    "  for (var i = 0; i < drops.length; i++)",
+    "    drops[i].css = \"rgba(\" + ink + \",\" + drops[i].a.toFixed(2) + \")\";",
+    "}",
+    "",
+    "function frame(dt) {",
+    "  t += dt;",
+    "  var i, d, r, w = VW, h = VH;",
+    "  /* wipe last frame's streaks where they were, not the whole canvas */",
+    "  if (wipe) { wipe = false; ctx.clearRect(0, 0, w, h); }",
+    "  else for (i = 0; i < drops.length; i++) {",
+    "    r = drops[i].r; if (r) ctx.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);",
+    "  }",
+    "  ctx.lineWidth = 1.1; ctx.lineCap = \"round\";",
+    "  var gust = Math.sin(t * 0.6) * 26;   /* slow wind sway, px/s */",
+    "  for (i = 0; i < drops.length; i++) {",
+    "    d = drops[i];",
+    "    var sway = Math.sin(t * 1.3 + d.ph) * 14;",
+    "    d.y += d.sp * dt;",
+    "    d.x += (gust + sway) * dt;",
+    "    if (d.y - d.len > h) { d.y = -d.len - Math.random() * 40; d.x = Math.random() * w; }",
+    "    if (d.x > w + 20) d.x -= w + 40; else if (d.x < -20) d.x += w + 40;",
+    "    var x2 = d.x + d.len * (d.slant + gust * 0.002), y2 = d.y + d.len;",
+    "    ctx.strokeStyle = d.css;",
+    "    ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(x2, y2); ctx.stroke();",
+    "    d.r = [Math.min(d.x, x2) - 3, Math.min(d.y, y2) - 3,",
+    "           Math.max(d.x, x2) + 3, Math.max(d.y, y2) + 3];",
+    "  }",
+    "}",
+    "",
+    "function tick() {",
+    "  timer = null;",
+    "  if (!on || hidden) return;",
+    "  var now = performance.now();",
+    "  var dt = last ? Math.min((now - last) / 1000, 0.05) : 0.016;",
+    "  last = now;",
+    "  frame(dt);",
+    "  timer = setTimeout(tick, 16);",
+    "}",
+    "",
+    "function start() {",
+    "  if (timer !== null || !on || hidden) return;",
+    "  last = 0; wipe = true;",
+    "  timer = setTimeout(tick, 16);",
+    "}",
+    "",
+    "onmessage = function (e) {",
+    "  var m = e.data;",
+    "  if (m.type === \"init\") {",
+    "    cv = m.c; ctx = cv.getContext(\"2d\"); ink = m.ink;",
+    "  } else if (m.type === \"resize\") {",
+    "    VW = m.vw; VH = m.vh; drops = m.drops; inks(); wipe = true;",
+    "    cv.width = m.w; cv.height = m.h;",
+    "    ctx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);",
+    "  } else if (m.type === \"ink\") {",
+    "    ink = m.v; inks();",
+    "  } else if (m.type === \"on\") {",
+    "    on = true; start();",
+    "  } else if (m.type === \"off\") {",
+    "    on = false;",
+    "    if (timer !== null) { clearTimeout(timer); timer = null; }",
+    "    ctx.clearRect(0, 0, VW, VH); wipe = true;",
+    "  } else if (m.type === \"frame\") {",
+    "    if (m.wipe) wipe = true;",
+    "    frame(m.dt);",
+    "  } else if (m.type === \"vis\") {",
+    "    hidden = m.hidden;",
+    "    if (hidden) { if (timer !== null) { clearTimeout(timer); timer = null; } }",
+    "    else start();",
+    "  }",
+    "};"
+  ].join("\n"),
+
+  init: function () {
+    this.reduced = !!(window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.canvas = $("#rain");
+    this.startWorker();
+    if (!this.wk && !this.transferred) this.ctx = this.canvas.getContext("2d");
+    this.resize();
+    var self = this;
+    window.addEventListener("resize", function () { self.resize(); });
+    /* a hidden page gets no frames from rAF; the worker has to be told too */
+    document.addEventListener("visibilitychange", function () {
+      if (self.wk) self.wk.postMessage({ type: "vis", hidden: document.hidden });
+    });
+    if (new URLSearchParams(location.search).get("rain") === "1") this.forced = true;
+  },
+
+  startWorker: function () {
+    if (!this.canvas.transferControlToOffscreen || typeof Worker !== "function") return;
+    var self = this;
+    var wk;
+    try {
+      wk = new Worker(URL.createObjectURL(
+        new Blob([this.WORKER], { type: "text/javascript" })));
+    } catch (e) { return; }        /* nothing handed over yet: fall back cleanly */
+    /* from here the canvas belongs to the worker; if it never starts, rain
+       simply stays off rather than taking the rest of the page down */
+    this.transferred = true;
+    wk.onerror = function () { self.wk = null; };
+    try {
+      var off = this.canvas.transferControlToOffscreen();
+      wk.postMessage({ type: "init", c: off, ink: this.ink }, [off]);
+      this.wk = wk;
+    } catch (e) { this.wk = null; }
+  },
+
+  resize: function () {
+    if (this.transferred && !this.wk) return;   /* worker never started: nothing to size */
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+    /* the kiosk re-dispatches "resize" whenever its chrome moves; the canvas
+       only needs a new backing store when the viewport really changed */
+    if (this._w === w && this._h === h) return;
+    this._w = w; this._h = h;
+    this.wipe = true;                   /* resizing a canvas blanks it */
+    if (this.wk) {
+      if (!this.drops.length) this.seed();
+      this.wk.postMessage({ type: "resize", vw: window.innerWidth, vh: window.innerHeight,
+                            w: w, h: h, dpr: dpr, drops: this.drops });
+      return;
+    }
+    this.canvas.width = w;
+    this.canvas.height = h;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!this.drops.length) this.seed();
+  },
+
+  seed: function () {
+    var w = window.innerWidth, h = window.innerHeight;
+    var n = Math.round(clamp((w * h) / 26000, 18, 70));
+    this.drops = [];
+    for (var i = 0; i < n; i++) {
+      this.drops.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        len: 9 + Math.random() * 13,
+        sp: 420 + Math.random() * 380,     /* fall speed, px/s */
+        slant: 0.14 + Math.random() * 0.12,
+        ph: Math.random() * Math.PI * 2,   /* gust phase offset */
+        a: 0.10 + Math.random() * 0.13
+      });
+    }
+  },
+
+  /* called with fresh weather data; ?rain=1 forces it on for testing */
+  sync: function (d) {
+    var wet = this.forced;
+    if (!wet && d && d.current) wet = this.RAIN_CODES.indexOf(d.current.weather_code) !== -1;
+    this.setOn(wet);
+  },
+
+  setOn: function (on) {
+    if (on === this.on) return;
+    if (this.transferred && !this.wk) return;
+    this.on = on;
+    document.body.classList.toggle("raining", on);
+    if (this.wk) {
+      if (!this.drops.length) this.seed();
+      /* reduced motion gets the same one still frame: paint it, do not
+         schedule the loop */
+      if (on && this.reduced) { this.wk.postMessage({ type: "frame", dt: 0.016, wipe: true }); return; }
+      this.wk.postMessage({ type: on ? "on" : "off" });
+      return;
+    }
+    var self = this;
+    if (on) {
+      if (this.raf) return;
+      this.last = 0;
+      this.wipe = true;                 /* nothing drawn yet: start from blank */
+      if (this.reduced) { this.draw(0.016); return; }   /* one static frame */
+      this.raf = requestAnimationFrame(function (ts) { self.step(ts); });
+    } else if (this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = null;
+      this.wipe = true;
+      this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
+  },
+
+  /* the sky repaints the streak ink as the sun moves; the worker keeps its
+     own copy of the palette, so it has to be told when that changes */
+  setInk: function (v) {
+    this.ink = v;
+    if (this.wk) this.wk.postMessage({ type: "ink", v: v });
+  },
+
+  step: function (ts) {
+    var self = this;
+    var dt = this.last ? Math.min((ts - this.last) / 1000, 0.05) : 0.016;
+    this.last = ts;
+    this.draw(dt);
+    this.raf = requestAnimationFrame(function (t) { self.step(t); });
+  },
+
+  /* the streak ink follows the sky palette, so the per-drop rgba string is
+     built once per palette instead of once per frame */
+  inks: function () {
+    if (this._ink === this.ink) return;
+    this._ink = this.ink;
+    for (var i = 0; i < this.drops.length; i++)
+      this.drops[i].css = "rgba(" + this.ink + "," + this.drops[i].a.toFixed(2) + ")";
+  },
+
+  draw: function (dt) {
+    this.t += dt;
+    var ctx = this.ctx, w = window.innerWidth, h = window.innerHeight;
+    this.inks();
+    /* Wipe last frame's streaks where they were, rather than clearing and
+       repainting the whole viewport: 39 small rectangles against a million
+       pixels. A canvas that was resized (or just stopped) starts with a
+       full clear, since its old streaks are already gone. */
+    var i, d, r;
+    if (this.wipe) {
+      this.wipe = false;
+      ctx.clearRect(0, 0, w, h);
+    } else {
+      for (i = 0; i < this.drops.length; i++) {
+        r = this.drops[i].r;
+        if (r) ctx.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      }
+    }
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = "round";
+    var gust = Math.sin(this.t * 0.6) * 26;   /* slow wind sway, px/s */
+    for (i = 0; i < this.drops.length; i++) {
+      d = this.drops[i];
+      var sway = Math.sin(this.t * 1.3 + d.ph) * 14;
+      d.y += d.sp * dt;
+      d.x += (gust + sway) * dt;
+      if (d.y - d.len > h) { d.y = -d.len - Math.random() * 40; d.x = Math.random() * w; }
+      if (d.x > w + 20) d.x -= w + 40; else if (d.x < -20) d.x += w + 40;
+      var x2 = d.x + d.len * (d.slant + gust * 0.002), y2 = d.y + d.len;
+      ctx.strokeStyle = d.css;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      d.r = [Math.min(d.x, x2) - 3, Math.min(d.y, y2) - 3,
+             Math.max(d.x, x2) + 3, Math.max(d.y, y2) + 3];   /* the ink that frame drew */
+    }
+  }
+};
+
+var minuteTimer = null;
+
+function clockTick() {
+  try { ClockView.tick(); } catch (e) {}
+  try { if (App.current === "showcase") ShowcaseView.renderClock(false); } catch (e) {}
+}
+
+function minuteTick() {
+  clockTick();
+  /* every step isolated: one failing view must not freeze the theme */
+  try { ClockView.updateSkyDependents(false); } catch (e) {}
+  try { WeatherView.refresh(false); } catch (e) {}
+  try { NewsView.refresh(false); } catch (e) {}
+  try { FoodView.refresh(false); } catch (e) {}
+  scheduleNextMinute();
+}
+
+function scheduleNextMinute() {
+  clearTimeout(minuteTimer);
+  var n = new Date();
+  minuteTimer = setTimeout(minuteTick, 60000 - (n.getSeconds() * 1000 + n.getMilliseconds()) + 60);
+}
+
+function boot() {
+  Store.load();
+  applyUrlParams();
+  /* swap [data-ic] placeholders for their inline SVG icons */
+  $$("[data-ic]").forEach(function (el) { el.outerHTML = svgIcon(el.getAttribute("data-ic")); });
+  Stars.init();
+  Rain.init();
+  ClockView.init();
+  WeatherView.init();
+  RadarView.init();
+  NewsView.init();
+  FoodView.init();
+  ShowcaseView.init();
+  FoodSheet.init();
+
+  /* shared feeds re-render the showcase card the fresh data belongs to */
+  WeatherView.onData = function () { if (App.current === "showcase") ShowcaseView.renderWeather(); };
+  NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderNews(); };
+  FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderFood(); };
+  App.init();
+  Chrome.init();
+  Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
+  /* kiosk longevity: a fresh load every 30 min clears slow leaks and
+     picks up any published change without touching anything */
+  setTimeout(function () { location.reload(); }, 30 * 60 * 1000);
+  App.updateLocLabel();
+  placeRadar("wx");
+  Battery.init();
+  ClockView.updateSkyDependents(true);
+  clockTick();
+  scheduleNextMinute();
+  /* wake-from-sleep / tab-return: refresh the sky theme immediately */
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) ClockView.updateSkyDependents(true);
+  });
+  window.addEventListener("focus", function () { ClockView.updateSkyDependents(true); });
+  ensureLocation();
+  /* expose for debugging */
+  window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
+                  News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView };
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", boot);
+} else {
+  boot();
+}
+
+})();

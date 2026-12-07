@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v22";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v23";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -677,7 +677,11 @@ var WeatherView = {
         placeRadar("wx");
         self.refresh(false);
         RadarView.show();
-        setTimeout(function () { RadarView.layout(); }, 460);
+        setTimeout(function () {
+          RadarView.layout();
+          /* the slot opens below the fold on short screens — bring it in */
+          slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 460);
       } else {
         RadarView.hide();
       }
@@ -817,7 +821,7 @@ var WeatherView = {
       });
     }
 
-    var html = '<div class="scroll-x hr-strip">';
+    var html = '<div class="scroll-x hr-strip"><div class="hr-row">';
     var e;
     for (e = 0; e < entries.length; e++) {
       html +=
@@ -828,6 +832,7 @@ var WeatherView = {
           '<div class="hr-precip">' + (entries[e].pp > 0 ? svgIcon("drop", "drop-ic") + entries[e].pp + "%" : "&nbsp;") + "</div>" +
         "</div>";
     }
+    html += "</div>";
     if (entries.length > 1) {
       var PITCH = 106;                      /* 96px card + 10px gap */
       var tmin = entries[0].t, tmax = entries[0].t;

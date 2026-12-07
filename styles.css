@@ -199,7 +199,19 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* ================= weather view ================= */
-#view-weather { padding: 0 16px 8px; }
+/* The weather stack is taller than a tablet viewport once the hero, the
+   hourly strip and the week are all at full size, so the view itself is
+   the scroller — and its children never shrink (a flex item with its own
+   overflow would otherwise collapse to a sliver on short screens). */
+#view-weather {
+  padding: 0 16px 8px;
+  overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: var(--card-line) transparent;
+}
+#view-weather::-webkit-scrollbar { width: 6px; }
+#view-weather::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
+#view-weather > * { flex: 0 0 auto; }
 /* hero: a liquid-glass slab echoing the clock / tab bar so the weather reads
    as a designed surface instead of a plain box */
 .wx-now {
@@ -255,7 +267,10 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .scroll-x::-webkit-scrollbar { height: 6px; }
 .scroll-x::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
-.hr-strip { padding-bottom: 58px; }   /* breathing room for the temp curve */
+.hr-strip { display: block; padding: 0 0 6px; }
+/* the cards live in one non-wrapping row so the temperature curve below
+   can span exactly their width and scroll with them */
+.hr-row { display: flex; gap: 10px; width: max-content; padding: 4px 2px 0; }
 .hr-card {
   flex: 0 0 auto; width: 96px; padding: 14px 6px; text-align: center; border-radius: 16px;
   background:
@@ -274,7 +289,9 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .hr-icon { font-size: 32px; margin: 6px 0; }
 .hr-temp { font-size: 21px; font-weight: 600; }
 .hr-precip { font-size: 14px; color: var(--fg-dim); margin-top: 3px; height: 16px; }
-.hr-curve { position: absolute; left: 2px; bottom: 4px; pointer-events: none; overflow: visible; }
+/* the curve rides in normal flow right under the card row (was absolutely
+   positioned in a padding band, which read as a detached floating line) */
+.hr-curve { display: block; margin: 2px 0 0 2px; pointer-events: none; overflow: visible; }
 .hr-curve path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }
 .hr-curve circle { fill: var(--accent); }
 .daily-row {
@@ -303,6 +320,14 @@ body.chrome-off #views { top: 0; bottom: 0; }
   font-size: 15px; color: var(--fg-dim); text-align: center; padding-bottom: 4px;
 }
 .wx-meta .meta-ic { width: 15px; height: 15px; opacity: 0.8; }
+/* short landscape tablets: tighten the hero so a first screenful shows
+   hero + hourly + curve and the week is one small scroll away */
+@media (max-height: 820px) {
+  #view-weather .wx-now { padding: clamp(12px, 2vmin, 20px) clamp(16px, 2.6vmin, 28px); }
+  #view-weather .wx-temp { font-size: clamp(56px, 11vmin, 104px); }
+  #view-weather .wx-stats { margin-top: clamp(8px, 1.6vmin, 16px); }
+  #view-weather .section-title { margin: 10px 4px 6px; }
+}
 .tzwarn {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin-top: 10px; padding: 10px 16px; border-color: var(--accent);

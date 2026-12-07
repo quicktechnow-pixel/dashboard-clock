@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v23";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v24";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -177,7 +177,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", glassTint: "clear", splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -668,24 +668,7 @@ var WeatherView = {
         ClockView.updateSkyDependents(true);
       }, function () { toast("Couldn't get a fix — set it in Settings"); }, { timeout: 10000, maximumAge: 300000 });
     };
-    $("#wx-radar-btn").onclick = function () {
-      var slot = $("#wx-radar-slot");
-      var open = !slot.classList.contains("open");
-      slot.classList.toggle("open", open);
-      this.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
-      if (open) {
-        placeRadar("wx");
-        self.refresh(false);
-        RadarView.show();
-        setTimeout(function () {
-          RadarView.layout();
-          /* the slot opens below the fold on short screens — bring it in */
-          slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }, 460);
-      } else {
-        RadarView.hide();
-      }
-    };
+    $("#wx-radar-btn").onclick = openRadarPopup;
   },
 
   /* device-vs-location timezone sanity: a stale saved location (or a wrong
@@ -715,8 +698,6 @@ var WeatherView = {
   },
 
   show: function () {
-    placeRadar("wx");
-    if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
     this.updateWarn();
     if (Store.settings.lat === null) {
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
@@ -980,281 +961,28 @@ var WeatherView = {
     for (var i = 0; i < times.length; i++) if (Date.parse(times[i] + "Z") >= nowHour) return i;
     return -1;
   }
-};/* ================================================================
-   VIEW: RADAR  (RainViewer public API — no key needed)
-   Dependency-free slippy-map renderer: drag to pan, buttons/wheel
-   to zoom, double-tap to zoom in, the play button animates frames.
-   ================================================================ */
-var RadarView = {
-  els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
-  playing: false, timer: null, refreshTimer: null,
-  z: 8, lat: null, lon: null,
-  TILE_HOST: "https://tilecache.rainviewer.com",
-  TILE_COLOR: "2",      // colour scheme — verified against live API
-  TILE_OPTS: "1_1",     // smoothing options
-
-  init: function () {
-    this.els = {
-      map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
-      note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
-    };
-    this.z = clamp(Store.settings.radarZoom || 6, 3, 7);
-    this.els.z.textContent = this.z;
-    var self = this;
-    $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
-    $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
-    this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
-    this.bindGestures();
-  },
-
-  show: function () {
-    if (Store.settings.lat === null) {
-      this.els.map.innerHTML = "";
-      this.els.frame.textContent = "";
-      this.els.note.textContent = "Set your location in Settings to see radar.";
-      return;
-    }
-    this.lat = Store.settings.lat;
-    this.lon = Store.settings.lon;
-    this.els.title.textContent = "Radar" + (Store.settings.label ? " · " + Store.settings.label : "");
-    this.els.note.textContent = this.frames.length ? "" : "Loading radar…";
-    if (!this.frames.length) this.fetchFrames();
-    else { this.layout(); this.setFrame(this.idx); }
-    var self = this;
-    requestAnimationFrame(function () { self.layout(); });
-    clearTimeout(this.refreshTimer);
-    this.refreshTimer = setTimeout(function () {
-      RadarView.frames = [];
-      RadarView.fetchFrames();
-    }, 10 * 60000);
-  },
-
-  hide: function () {
-    this.stopPlay();
-    clearTimeout(this.refreshTimer);
-  },
-
-  /* the map lives inside whichever weather section is open right now */
-  onScreen: function () {
-    var root = $("#radar-root");
-    return !!root && !!root.offsetParent;
-  },
-
-  fetchFrames: function () {
-    var self = this;
-    fetch("https://api.rainviewer.com/public/weather-maps.json")
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (m) {
-        var past = (m.radar && m.radar.past) || [];
-        var nowc = (m.radar && m.radar.nowcast) || [];
-        self.frames = past.slice(-4).concat(nowc);
-        self.nowcastStart = Math.min(past.length, 4);
-        if (!self.frames.length) {
-          self.els.note.textContent = "No radar frames available right now.";
-          return;
-        }
-        self.idx = self.frames.length - 1;
-        self.buildLayers();
-        self.layout();
-        self.setFrame(self.idx);
-        self.els.note.textContent = "";
-        self.checkCoverage();
-      })
-      .catch(function (e) {
-        self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
-      });
-  },
-
-  buildLayers: function () {
-    var map = this.els.map;
-    map.innerHTML = "";
-    this.layers = [];
-    for (var i = 0; i < this.frames.length; i++) {
-      var d = document.createElement("div");
-      d.className = "radar-layer";
-      d.style.opacity = (i === this.frames.length - 1) ? "1" : "0";
-      d._tiles = {};
-      map.appendChild(d);
-      this.layers.push(d);
-    }
-  },
-
-  /* ---- web-mercator projection ---- */
-  project: function (lat, lon, z) {
-    var n = Math.pow(2, z);
-    var x = (lon + 180) / 360 * n;
-    var s = clamp(Math.sin(lat * RAD), -0.9999, 0.9999);
-    var y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
-    return { x: x, y: y };
-  },
-  unproject: function (x, y, z) {
-    var n = Math.pow(2, z);
-    var lon = x / n * 360 - 180;
-    var q = Math.PI * (1 - 2 * y / n);
-    var lat = Math.atan(0.5 * (Math.exp(q) - Math.exp(-q))) / RAD;
-    return { lat: lat, lon: lon };
-  },
-
-  /* v2 tile cache wants the tile-size segment BEFORE the zoom:
-     {host}{path}/{size}/{z}/{x}/{y}/{color}/{smooth}.png
-     (size 256, or 512 on retina displays). Zooms above MAX_Z return a
-     "Zoom Level Not Supported" placeholder, so the app clamps to it. */
-  MAX_Z: 7,
-  tileUrl: function (frame, z, tx, ty) {
-    var n = Math.pow(2, z);
-    var wx = ((tx % n) + n) % n;
-    var size = window.devicePixelRatio >= 2 ? 512 : 256;
-    return this.TILE_HOST + frame.path + "/" + size + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
-  },
-
-  layout: function () {
-    var map = this.els.map;
-    var w = map.clientWidth, h = map.clientHeight;
-    if (!w || !h || this.lat === null || !this.frames.length) return;
-    var c = this.project(this.lat, this.lon, this.z);
-    var cx = c.x * 256, cy = c.y * 256;
-    var n = Math.pow(2, this.z);
-    var x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256) + 1;
-    var y0 = Math.floor((cy - h / 2) / 256), y1 = Math.floor((cy + h / 2) / 256) + 1;
-
-    for (var li = 0; li < this.layers.length; li++) {
-      var layer = this.layers[li];
-      var frame = this.frames[li];
-      var need = {};
-      for (var tx = x0; tx <= x1; tx++) {
-        for (var ty = y0; ty <= y1; ty++) {
-          if (ty < 0 || ty >= n) continue;
-          var key = tx + "," + ty;
-          need[key] = [tx, ty];
-        }
-      }
-      for (var k in layer._tiles) {
-        if (!need[k]) { layer._tiles[k].remove(); delete layer._tiles[k]; }
-      }
-      for (var key2 in need) {
-        var pos = need[key2];
-        var img = layer._tiles[key2];
-        if (!img) {
-          img = document.createElement("img");
-          img.className = "radar-tile";
-          img.onerror = function () { this.style.display = "none"; };
-          img.src = this.tileUrl(frame, this.z, pos[0], pos[1]);
-          layer.appendChild(img);
-          layer._tiles[key2] = img;
-        }
-        img.style.left = (pos[0] * 256 - cx + w / 2) + "px";
-        img.style.top = (pos[1] * 256 - cy + h / 2) + "px";
-      }
-    }
-  },
-
-  /* if nearly all tiles 404, RainViewer has no coverage here */
-  checkCoverage: function () {
-    var self = this;
-    setTimeout(function () {
-      if (self.idx !== self.frames.length - 1) return;
-      var layer = self.layers[self.idx];
-      if (!layer) return;
-      var imgs = layer.querySelectorAll("img");
-      if (!imgs.length) return;
-      var broken = 0;
-      for (var i = 0; i < imgs.length; i++) if (imgs[i].style.display === "none") broken++;
-      if (broken >= imgs.length * 0.8) {
-        self.els.note.textContent = "Looks like there's no radar coverage for this area.";
-      }
-    }, 2500);
-  },
-
-  setZoom: function (nz, evt) {
-    nz = clamp(Math.round(nz), 3, 7);
-    if (nz === this.z) return;
-    var map = this.els.map;
-    var rect = map.getBoundingClientRect();
-    var w = rect.width, h = rect.height;
-    var px = w / 2, py = h / 2;
-    if (evt && typeof evt.clientX === "number") {
-      px = evt.clientX - rect.left;
-      py = evt.clientY - rect.top;
-    }
-    var c = this.project(this.lat, this.lon, this.z);
-    var ratio = Math.pow(2, nz - this.z);
-    var wpx = (c.x * 256 - w / 2 + px) * ratio;
-    var wpy = (c.y * 256 - h / 2 + py) * ratio;
-    this.z = nz;
-    var n = Math.pow(2, nz);
-    var p = this.unproject(
-      clamp(wpx - (px - w / 2), 0, n * 256) / 256,
-      clamp(wpy - (py - h / 2), 0, n * 256) / 256,
-      nz
-    );
-    this.lat = clamp(p.lat, -85, 85);
-    this.lon = ((p.lon + 180) % 360 + 360) % 360 - 180;
-    Store.settings.radarZoom = this.z;
-    Store.save();
-    this.els.z.textContent = this.z;
-    this.layout();
-  },
-
-  bindGestures: function () {
-    var map = this.els.map, self = this, drag = null;
-    map.addEventListener("pointerdown", function (e) {
-      drag = { x: e.clientX, y: e.clientY, lat: self.lat, lon: self.lon };
-      try { map.setPointerCapture(e.pointerId); } catch (err) {}
-      e.preventDefault();
-    });
-    map.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-      var c = self.project(drag.lat, drag.lon, self.z);
-      var n = Math.pow(2, self.z);
-      var nx = c.x - dx / 256;
-      var ny = clamp(c.y - dy / 256, 0, n);
-      var p = self.unproject(nx, ny, self.z);
-      self.lat = clamp(p.lat, -85, 85);
-      self.lon = p.lon;
-      self.layout();
-    });
-    map.addEventListener("pointerup", function () { drag = null; });
-    map.addEventListener("pointercancel", function () { drag = null; });
-    map.addEventListener("wheel", function (e) {
-      e.preventDefault();
-      self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
-    }, { passive: false });
-    map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
-    window.addEventListener("resize", function () { if (self.onScreen()) self.layout(); });
-  },
-
-  /* ---- frame animation ---- */
-  startPlay: function () {
-    if (this.frames.length < 2) return;
-    this.playing = true;
-    this.els.play.innerHTML = svgIcon("pause");
-    var self = this;
-    this.timer = setInterval(function () {
-      self.idx = (self.idx + 1) % self.frames.length;
-      self.setFrame(self.idx);
-    }, 450);
-  },
-  stopPlay: function () {
-    this.playing = false;
-    if (this.els.play) this.els.play.innerHTML = svgIcon("play");
-    clearInterval(this.timer);
-  },
-  setFrame: function (i) {
-    for (var j = 0; j < this.layers.length; j++) {
-      this.layers[j].style.opacity = (j === i) ? "1" : "0";
-    }
-    var f = this.frames[i];
-    if (!f) return;
-    var label = Time.short(new Date(f.time * 1000));
-    if (i >= this.nowcastStart && this.frames.length) {
-      var base = this.frames[Math.max(0, this.nowcastStart - 1)];
-      var diff = Math.round((f.time - base.time) / 60);
-      label += "  (+" + diff + "m forecast)";
-    }
-    this.els.frame.textContent = label;
-  }
 };
+
+/* ================================================================
+   RADAR — a link out, not a map in
+   The radar button pops open an external rain-radar map centred on the
+   saved location (Windy.com's shareable rain view). A popup window where
+   the browser allows one, a plain tab otherwise. Nothing to build, fetch
+   or cache here — the map lives on the other side of the link.
+   ================================================================ */
+function openRadarPopup() {
+  var s = Store.settings;
+  if (s.lat === null || s.lon === null) {
+    toast("Set your location in Settings to see the radar");
+    return;
+  }
+  var url = "https://www.windy.com/-Rain-THUNDER?rain," +
+    s.lat.toFixed(3) + "," + s.lon.toFixed(3) + ",8";
+  var w = window.open(url, "radar-popup",
+    "width=" + Math.min(1100, Math.round(window.innerWidth * 0.86)) +
+    ",height=" + Math.min(820, Math.round(window.innerHeight * 0.86)));
+  if (!w) window.open(url, "_blank", "noopener");   /* popup blocked → tab */
+}
 
 /* ================================================================
    VIEW: NEWS  (Hacker News official Firebase API — no key)
@@ -1678,15 +1406,8 @@ var FoodView = {
    two-card stage (news / food). Swipe or the labelled pills move the
    carousel; the tap arrows page through the stories or the dishes
    inside the card you're looking at. It also rotates on an interval
-   chosen in settings. Radar unfolds from the weather card.
+   chosen in settings. Its radar pill links out to the external map.
    ================================================================ */
-/* the single radar map lives in whichever weather section is open */
-function placeRadar(where) {
-  var root = $("#radar-root");
-  var slot = where === "sp" ? $("#sp-radar-slot") : $("#wx-radar-slot");
-  if (!root || !slot) return;
-  if (root.parentNode !== slot) slot.appendChild(root);
-}
 
 var ShowcaseView = {
   /* what the carousel cycles through. Weather used to be the first of
@@ -1702,8 +1423,7 @@ var ShowcaseView = {
       sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
       right: $("#sp-right"), track: $("#sp-track"), segs: $("#sp-segs"), side: $("#sp-side"),
       bar: $("#sp-bar"), prev: $("#sp-prev"), next: $("#sp-next"), count: $("#sp-count"),
-      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food"),
-      radarSlot: $("#sp-radar-slot")
+      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food")
     };
     this.SEGS.forEach(function (s, k) {
       var b = document.createElement("button");
@@ -1727,16 +1447,16 @@ var ShowcaseView = {
       self.swipe = null;
       if (Math.abs(dx) >= 48) self._swipedAt = Date.now();
       if (Math.abs(dx) < 48 || Math.abs(dy) > 80) return;
-      if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
+      if (e.target.closest && e.target.closest(".scroll-x")) return;
       self.go(self.idx + (dx < 0 ? 1 : -1));
     }, { passive: true });
     /* the tap arrows: previous / next story or dish */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
-    /* weather card: its radar pill unfolds the corner map; a tap anywhere
+    /* weather card: its radar pill pops the external map; a tap anywhere
        else on the card opens the full weather view (a swipe never counts) */
     this.els.wx.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { openRadarPopup(); return; }
       if (Date.now() - (self._swipedAt || 0) < 600) return;
       App.show("weather");
     });
@@ -1770,17 +1490,11 @@ var ShowcaseView = {
     this.markSegs();
     this.showBar(2200);
     this.renderSlide();
-    if (this.els.radarSlot.classList.contains("open")) {
-      placeRadar("sp");
-      RadarView.show();
-    }
     this.startTimers();
   },
 
   hide: function () {
     this.stopTimers();
-    placeRadar("wx");
-    RadarView.hide();
   },
 
   /* move between the two cards. rearm === false is the rotation talking to
@@ -1967,18 +1681,9 @@ var ShowcaseView = {
         "</span>" +
       "</div>" +
       '<div class="wxh-btns">' +
-        '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
+        '<button class="btn" data-wxradar title="Open the rain radar in a popup">' + svgIcon("radar") + " Radar" + "</button>" +
       "</div>";
-    this.syncRadarBtn();
     this.fitHub();
-  },
-
-  /* the radar pill doubles as the map's close button while it's open */
-  syncRadarBtn: function () {
-    var btn = this.els.wx.querySelector("[data-wxradar]");
-    if (!btn) return;
-    var open = this.els.radarSlot.classList.contains("open");
-    btn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
   },
 
   /* both showcase cards are built by one function: photo over a wash, one
@@ -2078,23 +1783,6 @@ var ShowcaseView = {
     var meals = FoodView.meals;
     if (!meals || !meals.length) return;
     FoodSheet.open(meals[this.slot(this.foodIdx, meals.length)]);
-  },
-
-  toggleRadar: function () {
-    var open = !this.els.radarSlot.classList.contains("open");
-    this.els.radarSlot.classList.toggle("open", open);
-    this.els.right.classList.toggle("radar-open", open);   /* keeps the type clear of the map */
-    this.syncRadarBtn();
-    /* keep the pager up while the map is open so Close stays reachable */
-    if (open) this.showBar(0); else this.showBar(1500);
-    if (open) {
-      placeRadar("sp");
-      RadarView.show();
-      setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
-    } else {
-      placeRadar("wx");
-      RadarView.hide();
-    }
   },
 
   /* One interval, not three: every beat hands the stage to the other card and
@@ -2319,13 +2007,13 @@ var App = {
     });
 
     /* swipe navigation between tabs — except where touch is spoken for:
-       the radar map pans, the showcase carousel slides */
+       the showcase carousel slides */
     var viewsEl = $("#views"), tx = 0, ty = 0;
     viewsEl.addEventListener("touchstart", function (e) {
       var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
     }, { passive: true });
     viewsEl.addEventListener("touchend", function (e) {
-      if (e.target.closest && (e.target.closest("#radar-root") || e.target.closest(".hub-stage"))) return;
+      if (e.target.closest && e.target.closest(".hub-stage")) return;
       var t = e.changedTouches[0];
       var dx = t.clientX - tx, dy = t.clientY - ty;
       if (Math.abs(dx) > 70 && Math.abs(dy) < 90) {
@@ -2343,7 +2031,7 @@ var App = {
     /* deep links: #weather etc. switch views without a reload */
     window.addEventListener("hashchange", function () {
       var id = (location.hash || "").replace("#", "");
-      if (id === "radar") id = "weather";   // radar now lives inside weather
+      if (id === "radar") id = "weather";   // legacy alias: the weather tab
       if (id === "split") id = "showcase";  // pre-rebrand deep links
       if (self.viewById(id) && id !== self.current) self.show(id);
     });
@@ -2472,9 +2160,6 @@ var App = {
     NewsView.lastFetch = 0;
     NewsView.loadFromCache();
     NewsView.refresh(this.current === "news" || this.current === "showcase");
-    RadarView.frames = [];
-    RadarView.layers = [];
-    if (RadarView.onScreen()) RadarView.show();
   },
 
   useGPS: function () {
@@ -2896,7 +2581,6 @@ function boot() {
   Rain.init();
   ClockView.init();
   WeatherView.init();
-  RadarView.init();
   NewsView.init();
   FoodView.init();
   ShowcaseView.init();
@@ -2913,7 +2597,6 @@ function boot() {
      picks up any published change without touching anything */
   setTimeout(function () { location.reload(); }, 30 * 60 * 1000);
   App.updateLocLabel();
-  placeRadar("wx");
   Battery.init();
   ClockView.updateSkyDependents(true);
   clockTick();

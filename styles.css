@@ -416,13 +416,14 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .food-actions { display: flex; gap: 8px; padding: 10px 14px 14px; margin-top: auto; }
 .food-actions .btn { flex: 1; justify-content: center; }
 
-/* food action sheet — tapping a meal image opens the two options */
-#fs-backdrop {
+/* food action sheet — tapping a meal image opens the two options;
+   the go sheet (confirmation before leaving the dashboard) shares its shape */
+#fs-backdrop, #go-backdrop {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
   background: rgba(0,0,0,0.45); display: none;
 }
-#fs-backdrop.show { display: block; }
-#fs-sheet {
+#fs-backdrop.show, #go-backdrop.show { display: block; }
+#fs-sheet, #go-sheet {
   position: fixed; left: 50%; bottom: 0; z-index: 61;
   width: min(430px, calc(100% - 24px));
   border-radius: 22px 22px 0 0;
@@ -431,10 +432,10 @@ body.chrome-off #views { top: 0; bottom: 0; }
   transform: translate(-50%, 115%);
   transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
 }
-#fs-sheet.show { transform: translate(-50%, 0); }
-#fs-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 8px; }
-#fs-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
-#fs-sheet .btn.fs-cancel { justify-content: center; color: var(--fg-dim); }
+#fs-sheet.show, #go-sheet.show { transform: translate(-50%, 0); }
+#fs-name, #go-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 8px; }
+#fs-sheet .btn, #go-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
+#fs-sheet .btn.fs-cancel, #go-sheet .btn.go-cancel { justify-content: center; color: var(--fg-dim); }
 
 /* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
@@ -897,3 +898,48 @@ body.chrome-off #tabbar {
   max-width: 86vw; text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ================= severe-weather alerts =================
+   Amber for a heads-up, red-edged for the severe ones: the clock
+   strip, the showcase line and the weather cards share one list */
+.wx-alerts { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; }
+.alert-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 16px;
+  background: rgba(255, 176, 32, 0.10);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  color: var(--fg);
+}
+.alert-card .ic { width: 22px; height: 22px; flex: 0 0 auto; color: #ffb020; }
+.alert-card.sev2 { background: rgba(255, 96, 64, 0.10); border-color: rgba(255, 96, 64, 0.5); }
+.alert-card.sev2 .ic { color: #ff6040; }
+.al-title { font-size: 15px; font-weight: 600; }
+.al-detail { font-size: 13px; color: var(--fg-dim); margin-top: 2px; }
+.al-src {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+  color: var(--fg-dim); border: 1px solid var(--card-line);
+  border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
+}
+.ck-alerts {
+  margin-top: 2.4vmin; display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 20px; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 176, 32, 0.12);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  font-size: clamp(14px, 2vmin, 20px); color: var(--fg);
+}
+.ck-alerts .ic { width: 1.2em; height: 1.2em; flex: 0 0 auto; color: #ffb020; }
+.ck-alerts.sev2 { background: rgba(255, 96, 64, 0.12); border-color: rgba(255, 96, 64, 0.5); }
+.ck-alerts.sev2 .ic { color: #ff6040; }
+.al-more { color: var(--fg-dim); font-size: 0.85em; }
+/* the showcase weather card's line */
+.wxh-alert {
+  margin-top: 8px; display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 12px;
+  background: rgba(255, 176, 32, 0.14);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; cursor: pointer;
+}
+.wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
+.wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
+.wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }
+.wxh-alert.sev2 .ic { color: #ff6040; }

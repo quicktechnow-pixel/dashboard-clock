@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v25";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v26";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -95,6 +95,9 @@ var IC = {
   pause:   '<path d="M7 5h3.1v14H7ZM13.9 5H17v14h-3.1Z" fill="currentColor" stroke="none"/>',
   chevL:   '<path d="M15 5.2 8.2 12 15 18.8"/>',
   chevR:   '<path d="M9 5.2 15.8 12 9 18.8"/>',
+  /* severe-weather glyphs */
+  bolt:    '<path d="M13 2.2 4.8 13.4h5.6L9.6 21.8 19.2 10h-5.9z"/>',
+  snow:    '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
   /* stat-chip glyphs: the weather chips carry an icon instead of a word */
   thermo:  '<path d="M14 14.8V4.5a2.5 2.5 0 0 0-5 0v10.3a4.5 4.5 0 1 0 5 0Z"/>',
   up:      '<path d="M12 19V5"/><path d="m6.5 10.5 5.5-5.5 5.5 5.5"/>',
@@ -177,7 +180,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -738,7 +741,7 @@ var WeatherView = {
     var wind = s.units === "imperial" ? "mph" : "kmh";
     return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
-      "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_gusts_10m,is_day" +
       "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset" +
       "&forecast_days=7&timezone=auto" +
       "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
@@ -864,6 +867,13 @@ var WeatherView = {
     var s = Store.settings;
     var windUnit = s.units === "imperial" ? "mph" : "km/h";
 
+    /* severe-weather heads-ups ride along with every render: the clock
+       strip, the showcase line and the weather cards read one list */
+    Alerts.list = Alerts.pick(d);
+    Store.cache("alerts", Alerts.list);
+    Alerts.render();
+    Alerts.maybeFetch();
+
     /* current conditions */
     var c = d.current;
     var w = wmo(c.weather_code, WeatherView.isDayNow());
@@ -983,6 +993,152 @@ var WeatherView = {
     return -1;
   }
 };/* ================================================================
+   ALERTS — severe-weather heads-ups.
+   Open-Meteo ships no official warnings feed and the national CAP
+   sources are regional (NWS is US-only), so these are derived from
+   the same forecast the weather view already renders, and are
+   labelled as what they are. An official feed, wired in later, slots
+   its items into the front of the same list and the same render.
+   ================================================================ */
+var Alerts = {
+  list: [],
+
+  windHi: function () { return Store.settings.units === "imperial" ? 45 : 70; },
+  windLo: function () { return Store.settings.units === "imperial" ? 30 : 50; },
+  hotHi: function () { return Store.settings.units === "imperial" ? 95 : 35; },
+  coldLo: function () { return Store.settings.units === "imperial" ? 5 : -15; },
+  windUnit: function () { return Store.settings.units === "imperial" ? "mph" : "km/h"; },
+
+  _fetchAt: 0,
+
+  /* official alerts win where the NWS covers the location; the derived
+     heads-ups are the fallback for everywhere else */
+  pick: function (d) {
+    var c = Store.getCached("alerts.nws");
+    if (c && c.d && c.d.length) return c.d;
+    return this.from(d);
+  },
+
+  maybeFetch: function () {
+    if (Date.now() - this._fetchAt < 10 * 60000) return;
+    this._fetchAt = Date.now();
+    this.fetchNws();
+  },
+
+  /* NWS active alerts for the saved point. Outside US coverage the
+     point query 404s and we simply keep the derived list. */
+  fetchNws: function () {
+    var s = Store.settings;
+    if (s.lat === null) return;
+    var self = this;
+    fetch("https://api.weather.gov/alerts/active?point=" + s.lat + "," + s.lon)
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (geo) {
+        var feats = (geo && geo.features) || [];
+        var list = [];
+        for (var i = 0; i < feats.length && list.length < 6; i++) {
+          var p = feats[i].properties || {};
+          list.push({
+            icon: self.nwsIcon(p.event),
+            sev: (p.severity === "Extreme" || p.severity === "Severe") ? 2 : 1,
+            title: p.event || "Weather alert",
+            detail: (p.headline || p.summary || p.areaDesc || "").slice(0, 96),
+            official: true
+          });
+        }
+        Store.cache("alerts.nws", list);
+        self.list = list;
+        self.render();
+      })
+      .catch(function () { /* no coverage or offline: derived list stands */ });
+  },
+
+  nwsIcon: function (ev) {
+    var e = (ev || "").toLowerCase();
+    if (e.indexOf("tornado") >= 0 || e.indexOf("thunder") >= 0) return "bolt";
+    if (e.indexOf("wind") >= 0) return "wind";
+    if (e.indexOf("snow") >= 0 || e.indexOf("ice") >= 0 || e.indexOf("freeze") >= 0 ||
+        e.indexOf("blizzard") >= 0 || e.indexOf("winter") >= 0) return "snow";
+    if (e.indexOf("flood") >= 0 || e.indexOf("rain") >= 0 || e.indexOf("storm") >= 0) return "drop";
+    return "info";
+  },
+
+  /* scan the next 24 hours of the forecast for warning-grade conditions */
+  from: function (d) {
+    var out = [];
+    if (!d || !d.hourly || !d.hourly.time || !d.hourly.weather_code) return out;
+    var h = d.hourly;
+    var i0 = WeatherView.startIndex();
+    if (i0 < 0) i0 = 0;
+    var end = Math.min(h.time.length, i0 + 24);
+    var storm = false, ice = false, snow = false, wet = false, run = 0, gust = 0;
+    for (var i = i0; i < end; i++) {
+      var c = h.weather_code[i];
+      if (c === 95 || c === 96 || c === 99) storm = true;
+      if (c === 56 || c === 57 || c === 66 || c === 67) ice = true;
+      if (c === 75 || c === 86) snow = true;
+      var pp = h.precipitation_probability ? h.precipitation_probability[i] : 0;
+      if (pp >= 70 && (c === 63 || c === 65 || c === 81 || c === 82)) { run++; wet = true; } else run = 0;
+      var g = h.wind_gusts_10m ? h.wind_gusts_10m[i] : 0;
+      if (g > gust) gust = g;
+    }
+    if (storm) out.push({ icon: "bolt", sev: 2, title: "Thunderstorm expected", detail: "Within the next 24 hours" });
+    if (ice) out.push({ icon: "snow", sev: 2, title: "Freezing rain or ice", detail: "Within the next 24 hours" });
+    if (snow) out.push({ icon: "snow", sev: 1, title: "Heavy snow expected", detail: "Within the next 24 hours" });
+    if (wet) out.push({ icon: "drop", sev: 1, title: "Heavy rain expected", detail: "Sustained high rain probability" });
+    if (gust >= this.windHi()) out.push({ icon: "wind", sev: 2, title: "Storm-force gusts", detail: "Up to " + Math.round(gust) + " " + this.windUnit() });
+    else if (gust >= this.windLo()) out.push({ icon: "wind", sev: 1, title: "Strong wind expected", detail: "Gusts up to " + Math.round(gust) + " " + this.windUnit() });
+    if (d.daily && d.daily.temperature_2m_max && d.daily.temperature_2m_min) {
+      if (d.daily.temperature_2m_max[0] >= this.hotHi())
+        out.push({ icon: "thermo", sev: 1, title: "Extreme heat today", detail: "High " + Math.round(d.daily.temperature_2m_max[0]) + "°" });
+      else if (d.daily.temperature_2m_min[0] <= this.coldLo())
+        out.push({ icon: "thermo", sev: 1, title: "Extreme cold today", detail: "Low " + Math.round(d.daily.temperature_2m_min[0]) + "°" });
+    }
+    return out;
+  },
+
+  /* the weather-view cards */
+  cards: function (list) {
+    var html = "";
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      html += '<div class="alert-card sev' + a.sev + '">' + svgIcon(a.icon) +
+        '<div><div class="al-title">' + esc(a.title) +
+        (a.official ? ' <span class="al-src">NWS</span>' : "") + "</div>" +
+        '<div class="al-detail">' + esc(a.detail) + "</div></div></div>";
+    }
+    return html;
+  },
+
+  /* the one-line strip: the first alert plus a count */
+  strip: function (list) {
+    if (!list.length) return "";
+    var a = list[0];
+    return svgIcon(a.icon) + "<span>" + esc(a.title) + "</span>" +
+      (list.length > 1 ? '<span class="al-more">+' + (list.length - 1) + " more</span>" : "");
+  },
+
+  /* push the list onto every surface at once */
+  render: function () {
+    var l = this.list, sev2 = !!(l.length && l[0].sev === 2);
+    var box = $("#wx-alerts");
+    if (box) { box.hidden = !l.length; box.innerHTML = l.length ? this.cards(l) : ""; }
+    var ck = $("#ck-alerts");
+    if (ck) {
+      ck.hidden = !l.length;
+      ck.className = "ck-alerts" + (sev2 ? " sev2" : "");
+      ck.innerHTML = l.length ? this.strip(l) : "";
+    }
+    var sp = $("#sp-alert");
+    if (sp) {
+      sp.hidden = !l.length;
+      sp.className = "wxh-alert" + (sev2 ? " sev2" : "");
+      sp.innerHTML = l.length ? this.strip(l) : "";
+    }
+  }
+};
+
+/* ================================================================
    VIEW: RADAR  (RainViewer public API — no key needed)
    Dependency-free slippy-map renderer: drag to pan, buttons/wheel
    to zoom, double-tap to zoom in, the play button animates frames.
@@ -1741,6 +1897,63 @@ var FoodView = {
 };
 
 /* ================================================================
+   GO SHEET — the confirmation gate for leaving the dashboard.
+   A stray tap must never fling the kiosk at an external page: every
+   outbound link (a story card, the radar source, a news list row) is
+   intercepted page-wide and answered with this sheet — open it, or
+   stay. Contexts that are already a deliberate choice (the food
+   sheet's own buttons, the settings panel) are excluded, and a tap
+   that only woke the chrome, or a swipe that only moved, is swallowed
+   silently instead of being asked about.
+   ================================================================ */
+var GoSheet = {
+  els: null,
+
+  init: function () {
+    this.els = {
+      back: $("#go-backdrop"), sheet: $("#go-sheet"), name: $("#go-name"),
+      open: $("#go-open"), cancel: $("#go-cancel")
+    };
+    this.els.back.onclick = function () { GoSheet.close(); };
+    this.els.cancel.onclick = function () { GoSheet.close(); };
+    /* one capture listener for the whole page: everything outbound
+       passes through here before anything else can act on the click */
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t.closest) return;
+      if (t.closest("#go-sheet, #fs-sheet, #settings")) return;  /* deliberate */
+      var a = t.closest("a[href^='http']");
+      if (!a) return;
+      var woke = Chrome._wakeAt && Date.now() - Chrome._wakeAt < 900;
+      var swiped = Date.now() - (ShowcaseView._swipedAt || 0) < 660;
+      e.preventDefault();
+      e.stopPropagation();
+      if (woke || swiped) return;
+      GoSheet.ask(a.href, goLabel(a));
+    }, true);
+  },
+
+  ask: function (url, label) {
+    this.els.name.textContent = label;
+    this.els.open.href = url;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+  }
+};
+function goLabel(a) {
+  var card = a.closest(".sp-card");
+  var title = card ? card.querySelector(".sp-card-title") : null;
+  if (title && title.textContent) return "Open “" + title.textContent.trim() + "”?";
+  try { return "Open " + new URL(a.href).hostname + "?"; } catch (e) { return "Open this link?"; }
+}
+
+/* ================================================================
    VIEW: SHOWCASE — clock + a compact weather card floating over a
    two-card stage (news / food). Swipe or the labelled pills move the
    carousel; the tap arrows page through the stories or the dishes
@@ -1783,16 +1996,13 @@ var ShowcaseView = {
       self.els.segs.appendChild(b);
     });
     /* swipe on the stage — the clock and weather cards ride along with it.
-       A touch while the chrome is hidden is a wake tap: it should surface
-       the bars and the pager, not open a story. Record that here — the
-       stage's bubble listener runs before Chrome's window-level wake —
-       so the click guard below can swallow the tap's selection. And the
-       news/food switcher surfaces on every touch, so it is one tap away
-       whether the chrome was hiding or not. */
+       The pager surfaces on every touch, so the news/food switcher is one
+       tap away whether the chrome was hiding or not. Outbound links are
+       not decided here: GoSheet's page-level intercept answers them (with
+       a confirmation), and Chrome stamps wake taps for that intercept. */
     this.els.right.addEventListener("touchstart", function (e) {
       var t = e.touches[0];
       self.swipe = { x: t.clientX, y: t.clientY };
-      self._wakeTapAt = Chrome.off ? Date.now() : 0;
       self.showBar(2200);
     }, { passive: true });
     this.els.right.addEventListener("touchend", function (e) {
@@ -1805,21 +2015,8 @@ var ShowcaseView = {
       if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
       self.go(self.idx + (dx < 0 ? 1 : -1));
     }, { passive: true });
-    /* capture-phase guard: a tap whose only job was to wake the UI — or
-       a swipe that only moved — must not count as a choice. Swallow it
-       before it reaches anything inside the stage, so a story link never
-       opens and the weather card never navigates on the tap that merely
-       surfaced the chrome. The wake mark is consumed here: a second tap
-       acts normally, double-tap-to-open included. */
-    this.els.right.addEventListener("click", function (e) {
-      var woke = self._wakeTapAt && Date.now() - self._wakeTapAt < 900;
-      var moved = Date.now() - (self._swipedAt || 0) < 660;
-      if (!woke && !moved) return;
-      self._wakeTapAt = 0;
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
-    /* the tap arrows: previous / next story or dish */
+    /* the tap arrows: previous / next story or dish — always live, even
+       on the tap that wakes the chrome (only outbound links are gated) */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
     /* weather card: its radar pill unfolds the corner map; a tap anywhere
@@ -2254,17 +2451,20 @@ var Battery = {
 };
 
 /* ================================================================
-   NIGHT MODE — the kiosk hands the screen to the clock in the evening
-   and takes it back for the showcase in the morning. Both times are the
-   device's own clock and a span may cross midnight (20:00 -> 06:00).
-
-   Only the boundary is acted on. A tap that moves the screen by hand is
-   left alone until the next boundary, and a page parked on weather, news
-   or food is never pulled away: night mode owns the clock/showcase pair
-   and nothing else.
+   NIGHT MODE — inside the night window the screen follows hands, not
+   a schedule: after NIGHT IDLE minutes without a touch the clock takes
+   it, and the first touch hands it back. No boundary ever yanks a page
+   mid-use, and a page parked on weather, news or food is never pulled
+   away. The idle mark survives reloads (localStorage), so a self-refresh
+   mid-use resumes the same clock instead of booting you off the
+   showcase; a refresh while the screen has been idle all along boots
+   straight to the clock.
    ================================================================ */
 var NightMode = {
-  was: null,                 /* which side of the window we last acted on */
+  owns: false,               /* we put the screen on the clock via idle */
+  _mem: 0,                   /* last activity seen this session */
+  _lastPersist: 0,
+  _t: null,
 
   /* "20:00" -> 1200, or null if it is not a time of day */
   minutes: function (hhmm) {
@@ -2274,7 +2474,7 @@ var NightMode = {
     return (h > 23 || mi > 59) ? null : h * 60 + mi;
   },
 
-  /* true while the clock owns the screen */
+  /* true while the night window applies */
   active: function (now) {
     var s = Store.settings;
     if (!s.nightOn) return false;
@@ -2284,16 +2484,77 @@ var NightMode = {
     return a < b ? (t >= a && t < b) : (t >= a || t < b);    /* a<b: same day */
   },
 
-  /* force re-reads the times after an edit; otherwise only the boundary
-     moving from one side to the other changes what is on screen */
-  check: function (force) {
-    if (!Store.settings.nightOn) { this.was = null; return; }
-    var on = this.active(new Date());
-    if (!force && this.was === on) return;
-    this.was = on;
-    var want = on ? "clock" : "showcase";
-    if (App.current === want) return;
-    if (App.current === "clock" || App.current === "showcase") App.show(want);
+  limitMs: function () { return (Store.settings.nightIdle || 5) * 60000; },
+
+  lastActiveMs: function () {
+    var p = 0;
+    try { p = parseInt(localStorage.getItem("dash.lastactive"), 10) || 0; } catch (e) {}
+    return Math.max(this._mem, p);
+  },
+  idleMs: function () { return Date.now() - this.lastActiveMs(); },
+
+  _persist: function () {
+    this._lastPersist = Date.now();
+    try { localStorage.setItem("dash.lastactive", String(this._mem || Date.now())); } catch (e) {}
+  },
+
+  /* a touch or key re-arms the exact moment the clock should take over,
+     and hands the screen back if we parked it on the clock */
+  onActivity: function () {
+    this._mem = Date.now();
+    if (this._mem - this._lastPersist > 30000) this._persist();
+    if (Store.settings.nightOn && this.owns && App.current === "clock") {
+      this.owns = false;
+      App.show("showcase");
+    }
+    this.schedule();
+  },
+
+  schedule: function () {
+    clearTimeout(this._t);
+    if (!Store.settings.nightOn) return;
+    var left = this.limitMs() - this.idleMs();
+    this._t = setTimeout(function () { NightMode.check(); }, clamp(left, 0, 60000) + 100);
+  },
+
+  check: function () {
+    if (!Store.settings.nightOn) { this.owns = false; this.schedule(); return; }
+    var inWin = this.active(new Date());
+    /* morning (or a hand on the glass elsewhere): release our claim */
+    if (this.owns && !inWin) {
+      this.owns = false;
+      if (App.current === "clock") App.show("showcase");
+    } else if (this.owns && App.current !== "clock" && App.current !== "showcase") {
+      this.owns = false;
+    }
+    /* night, idle, and still on the showcase: take the screen */
+    if (inWin && !this.owns && App.current === "showcase" && this.idleMs() >= this.limitMs()) {
+      this.owns = true;
+      App.show("clock");
+    }
+    this.schedule();
+  },
+
+  /* the boot view: the clock only when the screen has *already* been idle
+     past the limit — a reload mid-use must not boot you off the showcase */
+  bootView: function () {
+    if (!Store.settings.nightOn) return "showcase";
+    return this.active(new Date()) && this.idleMs() >= this.limitMs() ? "clock" : "showcase";
+  },
+
+  init: function () {
+    this._mem = this.lastActiveMs();
+    var self = this;
+    /* touch, pen and key only: a wall-mounted kiosk has no mouse, and
+       counting mousemove would keep the clock off a desk forever */
+    ["touchstart", "pointerdown", "keydown"].forEach(function (ev) {
+      window.addEventListener(ev, function () { self.onActivity(); }, { passive: true });
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) self._persist();
+    });
+    window.addEventListener("pagehide", function () { self._persist(); });
+    this.schedule();
   }
 };
 
@@ -2328,8 +2589,12 @@ var App = {
        no flash of the wrong side on the 30-minute reload. An explicit
        ?view= of some other view is left alone. */
     if (Store.settings.nightOn && (start === "" || start === "clock" || start === "showcase"))
-      start = NightMode.active(new Date()) ? "clock" : "showcase";
+      start = NightMode.bootView();
     this.show(this.viewById(start) ? start : "clock");
+    /* if the boot view is the clock because the screen was idle all
+       along, night mode owns it — the first touch takes it back */
+    NightMode.owns = Store.settings.nightOn && this.current === "clock" &&
+      NightMode.active(new Date()) && NightMode.idleMs() >= NightMode.limitMs();
   },
 
   buildTabs: function () {
@@ -2387,6 +2652,16 @@ var App = {
     $("#set-save").onclick = function () { self.saveSettings(); };
     $("#set-gps").onclick = function () { self.useGPS(); };
 
+    /* alert strips: any of them opens the weather view */
+    ["#ck-alerts", "#sp-alert"].forEach(function (sel) {
+      var el = $(sel);
+      if (!el) return;
+      el.onclick = function () { self.show("weather"); };
+      el.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); self.show("weather"); }
+      });
+    });
+
     /* segmented controls */
     $$("#set-fmt button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-fmt", b); };
@@ -2405,6 +2680,9 @@ var App = {
     });
     $$("#set-night button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-night", b); };
+    });
+    $$("#set-nidle button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-nidle", b); };
     });
     $$("#set-news .chip").forEach(function (b) {
       b.onclick = function () { b.classList.toggle("on"); };
@@ -2483,6 +2761,7 @@ var App = {
     this.segMark("#set-lite", s.lite ? "lite" : "standard");
     this.segMark("#set-rot", String(s.splitInterval || 20));
     this.segMark("#set-night", s.nightOn === false ? "0" : "1");
+    this.segMark("#set-nidle", String(s.nightIdle || 5));
     $("#set-night-from").value = s.nightFrom || "20:00";
     $("#set-night-to").value = s.nightTo || "06:00";
     var ns = s.newsSources || {};
@@ -2532,6 +2811,7 @@ var App = {
     s.nightOn = this.segValue("#set-night") !== "0";
     s.nightFrom = nFrom;
     s.nightTo = nTo;
+    s.nightIdle = parseInt(this.segValue("#set-nidle") || "5", 10);
     s.lat = Math.round(lat * 10000) / 10000;
     s.lon = Math.round(lon * 10000) / 10000;
     s.label = $("#set-label").value.trim();
@@ -2556,7 +2836,8 @@ var App = {
     /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
     if (s.lite) Rain.setOn(false);
     else Rain.sync(WeatherView.data || (Store.getCached("weather") || {}).d);
-    NightMode.check(true);       /* the new times take effect immediately */
+    NightMode.check();           /* the new window / idle limit take effect now */
+    NightMode.schedule();
     ClockView.updateSkyDependents(true);
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
@@ -2679,6 +2960,10 @@ var Chrome = {
       apply(true);
     }
     function wake() {
+      /* a touch that had to surface the chrome is a wake tap, not a
+         choice: GoSheet's intercept reads this stamp and swallows any
+         outbound link that rode along with it */
+      if (self.off) self._wakeAt = Date.now();
       apply(false);
       clearTimeout(self.timer);
       self.timer = setTimeout(sleep, self.idleMs);
@@ -3004,6 +3289,8 @@ function boot() {
   FoodView.init();
   ShowcaseView.init();
   FoodSheet.init();
+  GoSheet.init();
+  NightMode.init();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
   WeatherView.onData = function () { if (App.current === "showcase") ShowcaseView.renderWeather(); };
@@ -3012,18 +3299,19 @@ function boot() {
   App.init();
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
-  /* kiosk longevity: a fresh load every 30 min clears slow leaks and
-     picks up any published change without touching anything — unless
-     someone is mid-edit, in which case wait a minute and try again */
+  /* kiosk longevity: a fresh load every 4 hours clears slow leaks and
+     picks up any published change. It waits out an open dialog or a hand
+     on the glass, so a refresh lands when nobody is mid-read; a screen
+     nobody has touched for two minutes refreshes immediately. */
   function kioskReload() {
-    if ($("#modal-backdrop").classList.contains("show") ||
-        $("#fs-backdrop").classList.contains("show")) {
-      setTimeout(kioskReload, 60000);
-      return;
-    }
-    location.reload();
+    var editing = $("#modal-backdrop").classList.contains("show") ||
+                  $("#fs-backdrop").classList.contains("show") ||
+                  $("#go-sheet").classList.contains("show");
+    var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
+    if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
+    setTimeout(kioskReload, 60000);
   }
-  setTimeout(kioskReload, 30 * 60 * 1000);
+  setTimeout(kioskReload, 4 * 60 * 60 * 1000);
   App.updateLocLabel();
   placeRadar("wx");
   Battery.init();
@@ -3039,7 +3327,8 @@ function boot() {
   ensureLocation();
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
-                  Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView };
+                  Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
+                  Alerts: Alerts, Go: GoSheet };
 }
 
 if (document.readyState === "loading") {

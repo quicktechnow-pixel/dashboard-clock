@@ -8,7 +8,7 @@
 <title>Dashboard</title>
 <!--
   ============================================================
-  TABLET DASHBOARD (v25) — three files, no build step, no dependencies
+  TABLET DASHBOARD (v26) — three files, no build step, no dependencies
     index.html   this markup
     styles.css   every rule, including the glass recipe the sky repaints
     app.js       the app: views, fetchers, and the rain worker source
@@ -64,6 +64,8 @@
     </div>
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
+    <div class="ck-alerts" id="ck-alerts" hidden role="button" tabindex="0"
+         title="Open the weather view"></div>
   </section>
 
   <!-- ============ VIEW: SHOWCASE — clock + weather read-out over a news/food stage ============ -->
@@ -96,6 +98,8 @@
             <span class="skel g-b"></span>
           </div>
         </div>
+        <div class="wxh-alert" id="sp-alert" hidden role="button" tabindex="0"
+             title="Open the weather view"></div>
         <div class="radar-slot" id="sp-radar-slot"></div>
       </div>
       <div class="sp-track" id="sp-track">
@@ -126,6 +130,7 @@
       <div id="wx-tzwarn-text"></div>
       <button class="btn mini" id="wx-tz-fix"><span data-ic="pin"></span> Use device location</button>
     </div>
+    <div class="wx-alerts" id="wx-alerts" hidden></div>
     <div class="wx-now card" id="wx-now"><div class="wx-skel" aria-hidden="true"><span class="skel a"></span><div class="chips"><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div></div>
     <div class="section-title">Rest of today</div>
     <div class="hr-wrap" id="wx-hourly"></div>
@@ -232,15 +237,21 @@
     </div>
     <div class="set-cols">
       <div class="set-row">
-        <label>CLOCK AT</label>
+        <label>NIGHT FROM</label>
         <input type="time" id="set-night-from" step="60">
       </div>
       <div class="set-row">
-        <label>SHOWCASE AT</label>
+        <label>NIGHT TO</label>
         <input type="time" id="set-night-to" step="60">
       </div>
     </div>
-    <p class="fineprint set-hint">The clock takes the screen at the first time, the showcase at the second. A span may cross midnight — 20:00 until 06:00.</p>
+    <div class="set-row">
+      <label>IDLE → CLOCK AFTER</label>
+      <div class="seg" id="set-nidle">
+        <button data-v="2">2m</button><button data-v="5">5m</button><button data-v="10">10m</button><button data-v="30">30m</button>
+      </div>
+    </div>
+    <p class="fineprint set-hint">Between these times the clock takes the screen after that long without a touch; the first touch brings the showcase back. A span may cross midnight — 20:00 until 06:00.</p>
     <div class="set-row">
       <label>NEWS SOURCES</label>
       <div class="chips" id="set-news">
@@ -274,6 +285,14 @@
   <a class="btn" id="fs-recipe" href="#" target="_blank" rel="noopener"><span data-ic="book"></span> View recipe</a>
   <a class="btn" id="fs-search" href="#" target="_blank" rel="noopener"><span data-ic="search"></span> Search for recipes</a>
   <button class="btn fs-cancel" id="fs-cancel">Cancel</button>
+</div>
+
+<!-- ============ GO CONFIRMATION SHEET — asked before leaving the dashboard ============ -->
+<div id="go-backdrop"></div>
+<div id="go-sheet" class="lg">
+  <div id="go-name"></div>
+  <a class="btn" id="go-open" href="#" target="_blank" rel="noopener"><span data-ic="ext"></span> Open in a new tab</a>
+  <button class="btn go-cancel" id="go-cancel">Stay on the dashboard</button>
 </div>
 
 <script src="app.js" defer></script>

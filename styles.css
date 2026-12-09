@@ -21,6 +21,9 @@
   --lg-bf: blur(12px) saturate(160%);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
+/* the hidden attribute must beat any display rule further down —
+   .ck-alerts / .wx-alerts / .wxh-alert set display themselves */
+[hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }
 body {
   font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial,

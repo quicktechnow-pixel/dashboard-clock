@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v23";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v24";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -177,7 +177,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -470,8 +470,10 @@ var Sky = {
     rs.setProperty("--star-op", starOp.toFixed(2));
     /* a fully transparent full-screen canvas still costs a composited
        layer — drop it entirely while the sky is bright, and let the
-       starfield catch up the moment it becomes visible again */
-    var dark = starOp > 0.01;
+       starfield catch up the moment it becomes visible again.
+       Lite mode parks the starfield too: one less full-viewport layer
+       for an older tablet to composite. */
+    var dark = starOp > 0.01 && !Store.settings.lite;
     document.documentElement.classList.toggle("stars-off", !dark);
     if (dark && Stars.pending) Stars.draw();
 
@@ -998,6 +1000,14 @@ var RadarView = {
       map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
       note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
     };
+    /* Basemap: RainViewer tiles are the precipitation overlay only — on
+       their own they read as clouds adrift in nothing. One dark CARTO
+       (OSM data) layer underneath gives the map its geography. It is a
+       single tile holder shared by every radar frame, at 256px. */
+    var base = document.createElement("div");
+    base.className = "radar-base";
+    this.els.map.appendChild(base);
+    this.base = { el: base, _tiles: {} };
     this.z = clamp(Store.settings.radarZoom || 6, 3, 7);
     this.els.z.textContent = this.z;
     var self = this;
@@ -1047,7 +1057,8 @@ var RadarView = {
       .then(function (m) {
         var past = (m.radar && m.radar.past) || [];
         var nowc = (m.radar && m.radar.nowcast) || [];
-        self.frames = past.slice(-4).concat(nowc);
+        /* lite mode walks a shorter loop: two past frames + the nowcast */
+        self.frames = past.slice(-(Store.settings.lite ? 2 : 4)).concat(nowc);
         self.nowcastStart = Math.min(past.length, 4);
         if (!self.frames.length) {
           self.els.note.textContent = "No radar frames available right now.";
@@ -1067,16 +1078,22 @@ var RadarView = {
 
   buildLayers: function () {
     var map = this.els.map;
-    map.innerHTML = "";
+    /* remove the old frame layers by class — never innerHTML="" — so the
+       basemap div survives, and so layers orphaned by a settings save
+       (which resets this.layers without touching the DOM) are cleaned too */
+    var olds = map.querySelectorAll(".radar-layer");
+    for (var i = 0; i < olds.length; i++) olds[i].remove();
     this.layers = [];
-    for (var i = 0; i < this.frames.length; i++) {
+    for (var j = 0; j < this.frames.length; j++) {
       var d = document.createElement("div");
       d.className = "radar-layer";
-      d.style.opacity = (i === this.frames.length - 1) ? "1" : "0";
+      d.style.opacity = (j === this.frames.length - 1) ? "1" : "0";
       d._tiles = {};
+      d._frame = this.frames[j];
       map.appendChild(d);
       this.layers.push(d);
     }
+    this.pruneTiles();
   },
 
   /* ---- web-mercator projection ---- */
@@ -1103,48 +1120,94 @@ var RadarView = {
   tileUrl: function (frame, z, tx, ty) {
     var n = Math.pow(2, z);
     var wx = ((tx % n) + n) % n;
-    var size = window.devicePixelRatio >= 2 ? 512 : 256;
-    return this.TILE_HOST + frame.path + "/" + size + "/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
+    /* always 256px. 512px tiles on a retina tablet quadruple the decoded
+       memory per tile, and radar is context, not a photo viewer — the
+       difference between a map that pans smoothly and one that stalls
+       the whole page on older hardware. */
+    return this.TILE_HOST + frame.path + "/256/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
+  },
+
+  /* dark CARTO basemap tile (OpenStreetMap data), rotating the a–d CDN
+     subdomains like every browser map does. Attribution lives in #rd-attr. */
+  BASE_SUBS: ["a", "b", "c", "d"],
+  baseTileUrl: function (tx, ty) {
+    var n = Math.pow(2, this.z);
+    var wx = ((tx % n) + n) % n;
+    var sub = this.BASE_SUBS[(((wx + ty) % 4) + 4) % 4];
+    return "https://" + sub + ".basemaps.cartocdn.com/dark_all/" + this.z + "/" + wx + "/" + ty + ".png";
   },
 
   layout: function () {
     var map = this.els.map;
     var w = map.clientWidth, h = map.clientHeight;
-    if (!w || !h || this.lat === null || !this.frames.length) return;
+    if (!w || !h || this.lat === null) return;
     var c = this.project(this.lat, this.lon, this.z);
     var cx = c.x * 256, cy = c.y * 256;
     var n = Math.pow(2, this.z);
     var x0 = Math.floor((cx - w / 2) / 256), x1 = Math.floor((cx + w / 2) / 256) + 1;
     var y0 = Math.floor((cy - h / 2) / 256), y1 = Math.floor((cy + h / 2) / 256) + 1;
 
+    /* basemap first: the geography is there the moment the panel opens,
+       with or without radar frames on the way */
+    this.fillTiles(this.base, x0, x1, y0, y1, n, cx, cy, w, h, null);
+    if (!this.frames.length) return;
     for (var li = 0; li < this.layers.length; li++) {
-      var layer = this.layers[li];
-      var frame = this.frames[li];
-      var need = {};
-      for (var tx = x0; tx <= x1; tx++) {
-        for (var ty = y0; ty <= y1; ty++) {
-          if (ty < 0 || ty >= n) continue;
-          var key = tx + "," + ty;
-          need[key] = [tx, ty];
-        }
+      /* only the window pruneTiles keeps — filling every frame's tiles
+         is what made the map heavy in the first place */
+      var d = Math.abs(li - this.idx);
+      if (Math.min(d, this.frames.length - d) > 1) continue;
+      this.fillTiles(this.layers[li], x0, x1, y0, y1, n, cx, cy, w, h, this.layers[li]._frame);
+    }
+  },
+
+  /* one tile holder's worth of tiles: position what is in view, load
+     what is missing, drop what scrolled away. Shared by the basemap
+     (a {el,_tiles} wrapper, frame === null) and each radar layer (the
+     div itself, which carries its own _tiles). */
+  fillTiles: function (holder, x0, x1, y0, y1, n, cx, cy, w, h, frame) {
+    var host = holder.el || holder;   /* wrapper or the layer div itself */
+    var need = {};
+    for (var tx = x0; tx <= x1; tx++) {
+      for (var ty = y0; ty <= y1; ty++) {
+        if (ty < 0 || ty >= n) continue;
+        need[tx + "," + ty] = [tx, ty];
       }
-      for (var k in layer._tiles) {
-        if (!need[k]) { layer._tiles[k].remove(); delete layer._tiles[k]; }
+    }
+    var k;
+    for (k in holder._tiles) {
+      if (!need[k]) { holder._tiles[k].remove(); delete holder._tiles[k]; }
+    }
+    for (var key in need) {
+      var pos = need[key];
+      var img = holder._tiles[key];
+      if (!img) {
+        img = document.createElement("img");
+        img.className = "radar-tile";
+        img.decoding = "async";
+        img.onerror = function () { this.style.display = "none"; };
+        img.src = frame ? this.tileUrl(frame, this.z, pos[0], pos[1])
+                        : this.baseTileUrl(pos[0], pos[1]);
+        host.appendChild(img);
+        holder._tiles[key] = img;
       }
-      for (var key2 in need) {
-        var pos = need[key2];
-        var img = layer._tiles[key2];
-        if (!img) {
-          img = document.createElement("img");
-          img.className = "radar-tile";
-          img.onerror = function () { this.style.display = "none"; };
-          img.src = this.tileUrl(frame, this.z, pos[0], pos[1]);
-          layer.appendChild(img);
-          layer._tiles[key2] = img;
-        }
-        img.style.left = (pos[0] * 256 - cx + w / 2) + "px";
-        img.style.top = (pos[1] * 256 - cy + h / 2) + "px";
-      }
+      img.style.left = (pos[0] * 256 - cx + w / 2) + "px";
+      img.style.top = (pos[1] * 256 - cy + h / 2) + "px";
+    }
+  },
+
+  /* keep at most the frame on screen plus one either side. The old code
+     loaded and kept every frame's tiles (up to 8 layers × ~30 tiles at
+     512px on retina) — hundreds of MB of decoded bitmaps parked in the
+     DOM, which is what made the map lag and, on a tablet already tight
+     on memory, what likely took the tab down after a day or more. */
+  pruneTiles: function () {
+    var n = this.frames.length;
+    if (!n) return;
+    for (var j = 0; j < this.layers.length; j++) {
+      var d = Math.abs(j - this.idx);
+      if (Math.min(d, n - d) <= 1) continue;
+      var tiles = this.layers[j]._tiles;
+      for (var k in tiles) { tiles[k].remove(); delete tiles[k]; }
     }
   },
 
@@ -1244,6 +1307,10 @@ var RadarView = {
     for (var j = 0; j < this.layers.length; j++) {
       this.layers[j].style.opacity = (j === i) ? "1" : "0";
     }
+    /* the frame we just moved to may have been pruned-adjacent: one cheap
+       pass loads it (and preloads the next, so playback stays smooth) */
+    this.pruneTiles();
+    this.layout();
     var f = this.frames[i];
     if (!f) return;
     var label = Time.short(new Date(f.time * 1000));
@@ -1715,10 +1782,18 @@ var ShowcaseView = {
       b.onclick = function () { self.go(k); };
       self.els.segs.appendChild(b);
     });
-    /* swipe on the stage — the clock and weather cards ride along with it */
+    /* swipe on the stage — the clock and weather cards ride along with it.
+       A touch while the chrome is hidden is a wake tap: it should surface
+       the bars and the pager, not open a story. Record that here — the
+       stage's bubble listener runs before Chrome's window-level wake —
+       so the click guard below can swallow the tap's selection. And the
+       news/food switcher surfaces on every touch, so it is one tap away
+       whether the chrome was hiding or not. */
     this.els.right.addEventListener("touchstart", function (e) {
       var t = e.touches[0];
       self.swipe = { x: t.clientX, y: t.clientY };
+      self._wakeTapAt = Chrome.off ? Date.now() : 0;
+      self.showBar(2200);
     }, { passive: true });
     this.els.right.addEventListener("touchend", function (e) {
       if (!self.swipe) return;
@@ -1730,6 +1805,20 @@ var ShowcaseView = {
       if (e.target.closest && (e.target.closest(".scroll-x") || e.target.closest("#radar-root"))) return;
       self.go(self.idx + (dx < 0 ? 1 : -1));
     }, { passive: true });
+    /* capture-phase guard: a tap whose only job was to wake the UI — or
+       a swipe that only moved — must not count as a choice. Swallow it
+       before it reaches anything inside the stage, so a story link never
+       opens and the weather card never navigates on the tap that merely
+       surfaced the chrome. The wake mark is consumed here: a second tap
+       acts normally, double-tap-to-open included. */
+    this.els.right.addEventListener("click", function (e) {
+      var woke = self._wakeTapAt && Date.now() - self._wakeTapAt < 900;
+      var moved = Date.now() - (self._swipedAt || 0) < 660;
+      if (!woke && !moved) return;
+      self._wakeTapAt = 0;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
     /* the tap arrows: previous / next story or dish */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
@@ -2308,6 +2397,9 @@ var App = {
     $$("#set-glass button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-glass", b); };
     });
+    $$("#set-lite button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-lite", b); };
+    });
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
     });
@@ -2388,6 +2480,7 @@ var App = {
     this.segMark("#set-fmt", s.timeFmt);
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
+    this.segMark("#set-lite", s.lite ? "lite" : "standard");
     this.segMark("#set-rot", String(s.splitInterval || 20));
     this.segMark("#set-night", s.nightOn === false ? "0" : "1");
     $("#set-night-from").value = s.nightFrom || "20:00";
@@ -2445,6 +2538,7 @@ var App = {
     s.timeFmt = this.segValue("#set-fmt") || "auto";
     s.units = this.segValue("#set-units") || "metric";
     s.glassTint = this.segValue("#set-glass") || "clear";
+    s.lite = this.segValue("#set-lite") === "lite";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
     if (isNaN(s.splitInterval)) s.splitInterval = 20;
     var nsObj = {};
@@ -2458,6 +2552,10 @@ var App = {
     toast("Settings saved");
 
     /* react to the change */
+    document.documentElement.classList.toggle("lite", s.lite);
+    /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
+    if (s.lite) Rain.setOn(false);
+    else Rain.sync(WeatherView.data || (Store.getCached("weather") || {}).d);
     NightMode.check(true);       /* the new times take effect immediately */
     ClockView.updateSkyDependents(true);
     WeatherView.data = null;
@@ -2772,6 +2870,9 @@ var Rain = {
   },
 
   setOn: function (on) {
+    /* lite mode keeps the rain canvas parked: a full-viewport animated
+       layer is exactly what an older tablet cannot afford */
+    if (on && Store.settings.lite) on = false;
     if (on === this.on) return;
     if (this.transferred && !this.wk) return;
     this.on = on;
@@ -2890,6 +2991,8 @@ function scheduleNextMinute() {
 function boot() {
   Store.load();
   applyUrlParams();
+  /* before first paint: lite mode must never flash the glass version */
+  document.documentElement.classList.toggle("lite", Store.settings.lite);
   /* swap [data-ic] placeholders for their inline SVG icons */
   $$("[data-ic]").forEach(function (el) { el.outerHTML = svgIcon(el.getAttribute("data-ic")); });
   Stars.init();
@@ -2910,8 +3013,17 @@ function boot() {
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
   /* kiosk longevity: a fresh load every 30 min clears slow leaks and
-     picks up any published change without touching anything */
-  setTimeout(function () { location.reload(); }, 30 * 60 * 1000);
+     picks up any published change without touching anything — unless
+     someone is mid-edit, in which case wait a minute and try again */
+  function kioskReload() {
+    if ($("#modal-backdrop").classList.contains("show") ||
+        $("#fs-backdrop").classList.contains("show")) {
+      setTimeout(kioskReload, 60000);
+      return;
+    }
+    location.reload();
+  }
+  setTimeout(kioskReload, 30 * 60 * 1000);
   App.updateLocLabel();
   placeRadar("wx");
   Battery.init();

@@ -169,6 +169,20 @@ body.chrome-off #views { top: 0; bottom: 0; }
   .btn, #loc-btn, #gear-btn, #bat-chip, .chip { background: var(--card); }
 }
 
+/* ================= lite mode =================
+   For older tablets whose compositor can't keep up: every backdrop blur
+   becomes a flat panel (the single most expensive effect on this page —
+   and the one that smeared the weather view whenever the chrome bars
+   animated), the starfield and rain park (JS side), and the sun stops
+   pulsing. Toggled from Settings ▸ Performance; html.lite. */
+.lite { --lg-bf: none; }
+.lite .lg, .lite #tabbar, .lite .hub-clock, .lite .hub-wx, .lite .wx-now {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: var(--card);
+}
+.lite .sun-emblem { animation: none; }
+.lite #stars { visibility: hidden; }
+
 /* ================= clock view ================= */
 #view-clock { align-items: center; justify-content: center; gap: 1.4vmin; text-align: center; }
 .emblem-zone {
@@ -343,6 +357,9 @@ body.chrome-off #views { top: 0; bottom: 0; }
   background: rgba(0,0,0,0.25);
 }
 #radar-map:active { cursor: grabbing; }
+/* dark CARTO basemap under the precipitation overlay — the geography
+   that makes the radar readable (JS keeps its tiles to one holder) */
+.radar-base { position: absolute; top: 0; left: 0; }
 .radar-layer { position: absolute; top: 0; left: 0; transition: opacity 0.25s linear; }
 .radar-tile { position: absolute; width: 256px; height: 256px; pointer-events: none; }
 .radar-hud-title { position: absolute; top: 10px; left: 12px; font-size: 16px; padding: 8px 15px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); }
@@ -357,6 +374,13 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .radar-note:empty { display: none; }
 .radar-src { position: absolute; top: 56px; left: 12px; font-size: 14px; padding: 7px 13px; border-radius: 999px; color: var(--fg); }
+/* map-data attribution (OSM / CARTO): required, tiny, out of the way —
+   sits under the controls and the note rather than fighting them */
+.radar-attr {
+  position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+  font-size: 10px; line-height: 1.3; color: var(--fg-dim); opacity: 0.8;
+  white-space: nowrap; pointer-events: none; z-index: 3;
+}
 
 /* ================= news view ================= */
 #view-news { padding: 0 16px 8px; }

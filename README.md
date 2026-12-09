@@ -24,6 +24,14 @@ Times are the tablet's own clock. The check runs on the minute, and again when
 the page wakes from sleep, so a span walked through while asleep is caught up
 on the next load or wake.
 
+## Performance
+
+Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass
+blur, the starfield, the rain overlay and the sun pulse, and shortens the
+radar loop. Everything still works — only the compositor-heavy effects go.
+The radar itself keeps its memory in check everywhere: a dark OSM/CARTO
+basemap plus at most three frames of 256px tiles are ever loaded.
+
 ## Files
 
 Three files, no build step, no dependencies, no third-party scripts or fonts:

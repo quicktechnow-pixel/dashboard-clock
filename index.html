@@ -8,7 +8,7 @@
 <title>Dashboard</title>
 <!--
   ============================================================
-  TABLET DASHBOARD (v19) — three files, no build step, no dependencies
+  TABLET DASHBOARD (v24) — three files, no build step, no dependencies
     index.html   this markup
     styles.css   every rule, including the glass recipe the sky repaints
     app.js       the app: views, fetchers, and the rain worker source
@@ -16,6 +16,10 @@
   Views: clock · showcase · weather · news · food  (radar lives in weather)
          showcase = clock + a corner weather card over one story/dish card,
                     built by one card template, paged with the tap arrows
+
+  PERFORMANCE: Settings ▸ Performance ▸ Lite drops the glass blur,
+         starfield, rain and sun pulse for older tablets; the radar keeps
+         at most three frames of 256px tiles live (see RadarView.pruneTiles)
 
   TO ADD A NEW VIEW LATER:
     1. Add a <section class="view" id="view-xxx"> with its markup.
@@ -25,6 +29,7 @@
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
+                                          basemap: a–d.basemaps.cartocdn.com (dark_all, © OSM/CARTO)
     News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
               ars technica + techcrunch RSS via api.allorigins.win
     Food    : www.themealdb.com
@@ -139,6 +144,7 @@
           <button class="btn" id="rd-in" title="Zoom in">+</button>
         </div>
         <div class="radar-note" id="rd-note"></div>
+        <div class="radar-attr" id="rd-attr">Precip: RainViewer · Map © OpenStreetMap contributors © CARTO</div>
       </div>
     </div>
     <div class="wx-meta" id="wx-meta"></div>
@@ -206,6 +212,13 @@
       </div>
     </div>
     <div class="set-row">
+      <label>PERFORMANCE</label>
+      <div class="seg" id="set-lite">
+        <button data-v="standard">Standard</button><button data-v="lite">Lite</button>
+      </div>
+    </div>
+    <p class="fineprint set-hint">Lite drops the glass blur, starfield, rain and sun pulse — smoother on older tablets.</p>
+    <div class="set-row">
       <label>SHOWCASE ROTATION</label>
       <div class="seg" id="set-rot">
         <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
@@ -248,7 +261,7 @@
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer (basemap © OpenStreetMap contributors, © CARTO) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 

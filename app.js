@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v27";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v28";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -2510,11 +2510,17 @@ var NightMode = {
     this.schedule();
   },
 
+  /* arm the exact deadline — but only when a switch can actually happen.
+     Re-arming while we already own the clock, or while the user is parked
+     somewhere else, would spin a timer forever on a mounted kiosk; the
+     minute tick and the next touch re-arm when it matters again. */
   schedule: function () {
     clearTimeout(this._t);
     if (!Store.settings.nightOn) return;
+    if (this.owns || !this.active(new Date()) || App.current !== "showcase") return;
     var left = this.limitMs() - this.idleMs();
-    this._t = setTimeout(function () { NightMode.check(); }, clamp(left, 0, 60000) + 100);
+    if (left <= 0) return;   /* already past it: the minute tick decides */
+    this._t = setTimeout(function () { NightMode.check(); }, left + 100);
   },
 
   check: function () {
@@ -3297,6 +3303,7 @@ function boot() {
   NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderNews(); };
   FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderFood(); };
   App.init();
+  NightMode.schedule();   /* arm the idle deadline for the view we booted into */
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
   /* kiosk longevity: a fresh load every 4 hours clears slow leaks and

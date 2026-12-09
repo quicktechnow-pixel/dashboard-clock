@@ -29,7 +29,7 @@ on the next load or wake.
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass
 blur, the starfield, the rain overlay and the sun pulse, and shortens the
 radar loop. Everything still works — only the compositor-heavy effects go.
-The radar itself keeps its memory in check everywhere: a dark OSM/CARTO
+The radar itself keeps its memory in check everywhere: an OpenStreetMap
 basemap plus at most three frames of 256px tiles are ever loaded.
 
 ## Files

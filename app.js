@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v24";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v25";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1001,9 +1001,9 @@ var RadarView = {
       note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
     };
     /* Basemap: RainViewer tiles are the precipitation overlay only — on
-       their own they read as clouds adrift in nothing. One dark CARTO
-       (OSM data) layer underneath gives the map its geography. It is a
-       single tile holder shared by every radar frame, at 256px. */
+       their own they read as clouds adrift in nothing. One OpenStreetMap
+       layer underneath gives the map its geography. It is a single tile
+       holder shared by every radar frame, at 256px. */
     var base = document.createElement("div");
     base.className = "radar-base";
     this.els.map.appendChild(base);
@@ -1127,14 +1127,14 @@ var RadarView = {
     return this.TILE_HOST + frame.path + "/256/" + z + "/" + wx + "/" + ty + "/" + this.TILE_COLOR + "/" + this.TILE_OPTS + ".png";
   },
 
-  /* dark CARTO basemap tile (OpenStreetMap data), rotating the a–d CDN
-     subdomains like every browser map does. Attribution lives in #rd-attr. */
-  BASE_SUBS: ["a", "b", "c", "d"],
+  /* OpenStreetMap basemap tile: free and keyless. (CARTO's anonymous
+     tiles now answer with "API KEY REQUIRED" placeholders, and every
+     other dark-style basemap wants a key — this project takes none.)
+     Attribution lives in #rd-attr, as OSM's tile policy requires. */
   baseTileUrl: function (tx, ty) {
     var n = Math.pow(2, this.z);
     var wx = ((tx % n) + n) % n;
-    var sub = this.BASE_SUBS[(((wx + ty) % 4) + 4) % 4];
-    return "https://" + sub + ".basemaps.cartocdn.com/dark_all/" + this.z + "/" + wx + "/" + ty + ".png";
+    return "https://tile.openstreetmap.org/" + this.z + "/" + wx + "/" + ty + ".png";
   },
 
   layout: function () {

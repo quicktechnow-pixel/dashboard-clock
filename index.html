@@ -8,7 +8,7 @@
 <title>Dashboard</title>
 <!--
   ============================================================
-  TABLET DASHBOARD (v24) — three files, no build step, no dependencies
+  TABLET DASHBOARD (v25) — three files, no build step, no dependencies
     index.html   this markup
     styles.css   every rule, including the glass recipe the sky repaints
     app.js       the app: views, fetchers, and the rain worker source
@@ -29,7 +29,7 @@
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
-                                          basemap: a–d.basemaps.cartocdn.com (dark_all, © OSM/CARTO)
+                                          basemap: tile.openstreetmap.org (© OpenStreetMap contributors)
     News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
               ars technica + techcrunch RSS via api.allorigins.win
     Food    : www.themealdb.com
@@ -144,7 +144,7 @@
           <button class="btn" id="rd-in" title="Zoom in">+</button>
         </div>
         <div class="radar-note" id="rd-note"></div>
-        <div class="radar-attr" id="rd-attr">Precip: RainViewer · Map © OpenStreetMap contributors © CARTO</div>
+        <div class="radar-attr" id="rd-attr">Precip: RainViewer · Map © OpenStreetMap contributors</div>
       </div>
     </div>
     <div class="wx-meta" id="wx-meta"></div>
@@ -261,7 +261,7 @@
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer (basemap © OpenStreetMap contributors, © CARTO) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer (basemap © OpenStreetMap contributors) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 

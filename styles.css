@@ -357,7 +357,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
   background: rgba(0,0,0,0.25);
 }
 #radar-map:active { cursor: grabbing; }
-/* dark CARTO basemap under the precipitation overlay — the geography
+/* OpenStreetMap basemap under the precipitation overlay — the geography
    that makes the radar readable (JS keeps its tiles to one holder) */
 .radar-base { position: absolute; top: 0; left: 0; }
 .radar-layer { position: absolute; top: 0; left: 0; transition: opacity 0.25s linear; }

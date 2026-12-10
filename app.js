@@ -3136,6 +3136,7 @@ var App = {
   addPlace: function () {
     var s = Store.settings;
     if (s.lat === null) { toast("Set a location first"); return; }
+    if (!Array.isArray(s.places)) s.places = [];
     var key = Store.locKey(), i;
     for (i = 0; i < s.places.length; i++) if (placeKey(s.places[i]) === key) { this.renderPlaces(); return; }
     s.places.push({ label: s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2)), lat: s.lat, lon: s.lon });
@@ -3168,8 +3169,15 @@ var App = {
     AirQuality.data = null; AirQuality.lastFetch = 0;
     AirQuality.refresh(false);
     if (this.current === "weather") WeatherView.show();
-    if (this.current === "showcase") ShowcaseView.renderWeather();
+    if (this.current === "showcase") {
+      ShowcaseView.renderClock(true);
+      ShowcaseView.renderWeather();   /* re-reads weather for the new location */
+      ShowcaseView.renderSlide();
+      ShowcaseView.startTimers();
+    }
     ClockView.updateSkyDependents(true);
+    RadarView.frames = [];
+    RadarView.layers = [];
     if (RadarView.onScreen()) RadarView.show();
   }
 };

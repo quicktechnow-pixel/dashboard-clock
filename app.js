@@ -2393,6 +2393,7 @@ var ShowcaseView = {
        else on the card opens the full weather view (a swipe never counts) */
     this.els.wx.addEventListener("click", function (e) {
       if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (wokeRecently()) return;
       if (Date.now() - (self._swipedAt || 0) < 600) return;
       App.show("weather");
     });
@@ -2406,7 +2407,7 @@ var ShowcaseView = {
     this.els.right.addEventListener("click", function (e) {
       var card = e.target.closest ? e.target.closest(".sp-card") : null;
       if (!card) return;
-      if (Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
+      if (wokeRecently() || Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
       if (card.getAttribute("data-card") === "food") self.openFoodSheet();
     });
     /* the dish card is a button, so the keyboard gets it too */
@@ -3070,7 +3071,7 @@ var App = {
     ["#ck-alerts", "#sp-alert"].forEach(function (sel) {
       var el = $(sel);
       if (!el) return;
-      el.onclick = function () { self.show("weather"); };
+      el.onclick = function () { if (wokeRecently()) return; self.show("weather"); };
       el.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); self.show("weather"); }
       });
@@ -3500,8 +3501,6 @@ var Chrome = {
       document.body.classList.toggle("chrome-off", off);
       /* the showcase pager rides along: up while the chrome is, down with it */
       if (off) ShowcaseView.hideBar(); else ShowcaseView.showBar(2200);
-      /* once the layout settles, let size-aware layers re-measure */
-      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
     }
     function sleep() {
       self.timer = null;
@@ -3510,6 +3509,10 @@ var Chrome = {
         self.timer = setTimeout(sleep, 1000);
         return;
       }
+      /* the hub menu is a dialog too: recede it with the chrome rather
+         than leave it floating over a bare screen */
+      var pop = $("#hub-pop");
+      if (pop && pop.classList.contains("show") && typeof HubMenu !== "undefined") HubMenu.close();
       apply(true);
     }
     function wake() {
@@ -3527,6 +3530,13 @@ var Chrome = {
     wake();
   }
 };
+
+/* A gesture that only surfaced the chrome is not a choice: activations
+   inside this window are swallowed, so a tap-to-peek never opens
+   anything. Every gated path reads this one stamp. */
+function wokeRecently() {
+  return Chrome._wakeAt && Date.now() - Chrome._wakeAt < 700;
+}
 
 /* ================================================================
    RAIN — subtle animated streaks over the scene while it's wet

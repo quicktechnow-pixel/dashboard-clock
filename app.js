@@ -1519,7 +1519,7 @@ var RadarView = {
            live at any moment, and the frames array is only {time, path}.
            Lite walks the same loop, just slower. */
         self.frames = past.concat(nowc);
-        /* the past/nowcast boundary is where the kept past frames end —
+        /* the past/nowcast boundary is where the past frames end —
            the scrubber tints against it, the frame label reads from it */
         self.nowcastStart = past.length;
         self.playMs = Store.settings.lite
@@ -1954,6 +1954,11 @@ var RadarView = {
     this.els.play.innerHTML = svgIcon("pause");
     var self = this;
     this.timer = setInterval(function () {
+      /* an off-screen map burns no frames: switching views parks the
+         sweep in place (the tiles hold, no new loads queue) and coming
+         back resumes from the same frame — the playback state stays,
+         only the work stops */
+      if (!self.onScreen()) return;
       self.idx = (self.idx + 1) % self.frames.length;
       self.setFrame(self.idx);
     }, this.playMs);

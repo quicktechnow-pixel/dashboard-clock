@@ -1876,7 +1876,7 @@ var NewsView = {
       var lists = [];
       res.forEach(function (r, k) {
         if (r.status === "fulfilled") {
-          self.srcOk[ids[k]] = Date.now();
+          self.srcOk[ids[k]] = Math.floor(Date.now() / 1000);
           self.srcErr[ids[k]] = 0;
           if (r.value && r.value.length) lists.push(r.value);
         } else {

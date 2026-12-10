@@ -712,6 +712,13 @@ var WeatherView = {
         Store.settings.label = Store.settings.label || "My location";
         Store.save();
         App.updateLocLabel();
+        /* a fetch in flight for the pre-fix location must not land under
+           the post-fix cache keys or render as the new place's weather —
+           the same bump saveSettings and afterLocationChange make. (If
+           one is still in flight the fetching latch swallows the refresh
+           below — same as those two callers; minuteTick re-fetches within
+           the minute, since lastFetch was reset to 0.) */
+        self.gen++; AirQuality.gen++;
         self.data = null; self.lastFetch = 0;
         self.refresh(true);
         AirQuality.data = null; AirQuality.lastFetch = 0;
@@ -924,7 +931,6 @@ var WeatherView = {
     /* severe-weather heads-ups ride along with every render: the clock
        strip, the showcase line and the weather cards read one list */
     Alerts.list = Alerts.pick(d);
-    Store.cache("alerts", Alerts.list);
     Alerts.render();
     Alerts.maybeFetch();
 
@@ -2347,7 +2353,12 @@ var FoodView = {
     if (force || !this.meals) this.els.grid.innerHTML = skelFoodSlots();
     var reqs = [];
     for (var i = 0; i < 6; i++) {
-      reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php").then(function (r) { return r.json(); }));
+      /* the one fetch chain in the file that skipped the r.ok check: a
+         429/503 fulfilled "fine" and only failed later as the generic
+         "no meals returned" — now the rejection carries the status,
+         consistent with every other chain */
+      reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
     }
     allSettled(reqs).then(function (res) {
       var meals = [], seen = {};
@@ -3556,6 +3567,10 @@ var App = {
     NightMode.check();           /* the new window / idle limit take effect now */
     NightMode.schedule();
     ClockView.updateSkyDependents(true);
+    /* the big clock and the tab title carry the format: re-render now
+       instead of leaving the old one on screen until the minute
+       boundary (the showcase clock re-renders below when it's up) */
+    clockTick();
     /* a fetch in flight for the pre-save location must not land under
        the post-save cache keys (see afterLocationChange) */
     WeatherView.gen++; AirQuality.gen++;
@@ -3692,7 +3707,11 @@ function applyUrlParams() {
   var qp = new URLSearchParams(location.search);
   var s = Store.settings;
   var lat = parseFloat(qp.get("lat")), lon = parseFloat(qp.get("lon"));
-  if (!isNaN(lat) && !isNaN(lon)) { s.lat = lat; s.lon = lon; }
+  /* the same range check the settings form enforces: a typo'd
+     provisioning URL (lat=9999) would otherwise poison the location-scoped
+     cache keys, the NWS point query and the forecast URL until someone
+     hand-fixes them */
+  if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) { s.lat = lat; s.lon = lon; }
   var label = qp.get("label"); if (label !== null) s.label = label;
   var fmt = qp.get("fmt"); if (fmt === "12" || fmt === "24") s.timeFmt = fmt;
   var units = qp.get("units"); if (units === "metric" || units === "imperial") s.units = units;
@@ -4108,9 +4127,14 @@ function boot() {
   /* one-time hygiene: the pre-saved-places single-location caches are
      orphaned by the @lat,lon keying (nothing reads the plain keys any
      more) — drop them instead of leaking quota on a kiosk that runs
-     for months */
-  localStorage.removeItem("dash.cache.weather.v1");
-  localStorage.removeItem("dash.cache.aq.v1");
+     for months. Guarded like every other storage touch in the file:
+     where storage access itself throws, hygiene must never outrank
+     boot — an exception here would kill the page before a single
+     view is initialised. */
+  try {
+    localStorage.removeItem("dash.cache.weather.v1");
+    localStorage.removeItem("dash.cache.aq.v1");
+  } catch (e) {}
   applyUrlParams();
   /* before first paint: lite mode must never flash the glass version */
   document.documentElement.classList.toggle("lite", Store.settings.lite);

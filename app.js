@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v28";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v29";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -105,7 +105,9 @@ var IC = {
   wind:    '<path d="M9.6 4.6A2 2 0 1 1 11 8H2.5"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2.5"/><path d="M17.5 7.5a2.5 2.5 0 1 1 1.9 4.2H2.5"/>',
   sun:     '<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
   sunset:  '<path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2.6"/><path d="m9 6 3 3 3-3"/><path d="M2.5 18H5M19 18h2.5"/><path d="M2 21.5h20"/>',
-  cloudrain: '<path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><path d="M8 14.5v3.5M12 16v3.5M16 14.5v3.5"/>'
+  cloudrain: '<path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><path d="M8 14.5v3.5M12 16v3.5M16 14.5v3.5"/>',
+  /* air quality: a gust on the left, particles drifting off to the right */
+  air: '<path d="M3 9.3h9.3a2.5 2.5 0 1 0-2.4-3.2"/><path d="M3 14.3h12.4"/><circle cx="19" cy="8" r="1.5" fill="currentColor" stroke="none"/><circle cx="20.4" cy="13.2" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.8" cy="18" r="1.3" fill="currentColor" stroke="none"/>'
 };
 function svgIcon(name, cls) {
   return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -670,6 +672,8 @@ var WeatherView = {
         App.updateLocLabel();
         self.data = null; self.lastFetch = 0;
         self.refresh(true);
+        AirQuality.data = null; AirQuality.lastFetch = 0;
+        AirQuality.refresh(true);
         ClockView.updateSkyDependents(true);
       }, function () { toast("Couldn't get a fix — set it in Settings"); }, { timeout: 10000, maximumAge: 300000 });
     };
@@ -920,6 +924,7 @@ var WeatherView = {
       chip("cloudrain", "Rain", rain + "%") +
       chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
       chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
+      AirQuality.chipHTML() +
       chip("sun", "UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
         ? Math.round(d.daily.uv_index_max[0]) : "–") +
       chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
@@ -1139,6 +1144,87 @@ var Alerts = {
 };
 
 /* ================================================================
+   AIR QUALITY — US AQI from Open-Meteo's air-quality API (the CAMS
+   global model): free, keyless, the same vendor as the forecast.
+   House rules apply — throttled fetch, last-good cache — and the chip
+   degrades to silence: no coverage or a dead feed simply means no
+   chip, never an error card for something nobody asked for.
+   ================================================================ */
+/* EPA bands, muted to sit with the weather glyph palette; short = the
+   showcase line, long = the chip's title/aria */
+var AQI_BANDS = [
+  { max: 50,       short: "Good",           long: "Good",                           col: "#6cc476" },
+  { max: 100,      short: "Moderate",       long: "Moderate",                       col: "#e3c04b" },
+  { max: 150,      short: "Sensitive",      long: "Unhealthy for sensitive groups", col: "#eda35c" },
+  { max: 200,      short: "Unhealthy",      long: "Unhealthy",                      col: "#e77b72" },
+  { max: 300,      short: "Very unhealthy", long: "Very unhealthy",                 col: "#b98ddb" },
+  { max: Infinity, short: "Hazardous",      long: "Hazardous",                      col: "#bb6f85" }
+];
+
+var AirQuality = {
+  data: null, lastFetch: 0, fetching: false,
+
+  url: function () {
+    var s = Store.settings;
+    return "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + s.lat + "&longitude=" + s.lon +
+      "&current=us_aqi,pm2_5,pm10&timezone=auto";
+  },
+
+  band: function (aqi) {
+    for (var i = 0; i < AQI_BANDS.length; i++) if (aqi <= AQI_BANDS[i].max) return AQI_BANDS[i];
+    return AQI_BANDS[AQI_BANDS.length - 1];
+  },
+
+  /* the number every surface reads, or null when there is nothing */
+  value: function () {
+    var d = this.data;
+    if (!d || d.us_aqi === undefined || d.us_aqi === null) return null;
+    return Math.round(d.us_aqi);
+  },
+
+  refresh: function (force) {
+    if (this.fetching) return;
+    if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
+    if (Store.settings.lat === null) return;
+    var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
+    fetch(this.url())
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
+          throw new Error("no AQI data");
+        self.data = d.current;
+        Store.cache("aq", d.current);
+        if (self.onData) self.onData();
+      })
+      .catch(function () {
+        /* last-good copy stands in for a dead feed; with nothing cached
+           the chip simply never appears */
+        if (!self.data) {
+          var c = Store.getCached("aq");
+          if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null) {
+            self.data = c.d;
+            if (self.onData) self.onData();
+          }
+        }
+      })
+      .then(function () { self.fetching = false; });
+  },
+
+  /* the weather-view chip: the shape of every other stat chip, but the
+     value carries the band colour and the words live in title/aria */
+  chipHTML: function () {
+    var v = this.value();
+    if (v === null) return "";
+    var b = this.band(v);
+    return '<div class="wx-stat" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
+      '<span class="s-label">' + svgIcon("air") + "</span>" +
+      '<span class="s-val" style="color:' + b.col + '">' + v + "</span></div>";
+  }
+};
+
+/* ================================================================
    VIEW: RADAR  (RainViewer public API — no key needed)
    Dependency-free slippy-map renderer: drag to pan, buttons/wheel
    to zoom, double-tap to zoom in, the play button animates frames.
@@ -1154,7 +1240,8 @@ var RadarView = {
   init: function () {
     this.els = {
       map: $("#radar-map"), title: $("#rd-title"), frame: $("#rd-frame"),
-      note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play")
+      note: $("#rd-note"), z: $("#rd-z"), play: $("#rd-play"),
+      scrub: $("#rd-scrub")
     };
     /* Basemap: RainViewer tiles are the precipitation overlay only — on
        their own they read as clouds adrift in nothing. One OpenStreetMap
@@ -1171,12 +1258,14 @@ var RadarView = {
     $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
     this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
     this.bindGestures();
+    this.bindScrub();
   },
 
   show: function () {
     if (Store.settings.lat === null) {
       this.els.map.innerHTML = "";
       this.els.frame.textContent = "";
+      this.els.scrub.hidden = true;
       this.els.note.textContent = "Set your location in Settings to see radar.";
       return;
     }
@@ -1214,14 +1303,19 @@ var RadarView = {
         var past = (m.radar && m.radar.past) || [];
         var nowc = (m.radar && m.radar.nowcast) || [];
         /* lite mode walks a shorter loop: two past frames + the nowcast */
-        self.frames = past.slice(-(Store.settings.lite ? 2 : 4)).concat(nowc);
-        self.nowcastStart = Math.min(past.length, 4);
+        var keep = Store.settings.lite ? 2 : 4;
+        var pastK = past.slice(-keep);
+        self.frames = pastK.concat(nowc);
+        /* the past/nowcast boundary is where the KEPT past frames end —
+           the scrubber tints against it, the frame label reads from it */
+        self.nowcastStart = pastK.length;
         if (!self.frames.length) {
           self.els.note.textContent = "No radar frames available right now.";
           return;
         }
         self.idx = self.frames.length - 1;
         self.buildLayers();
+        self.buildScrub();
         self.layout();
         self.setFrame(self.idx);
         self.els.note.textContent = "";
@@ -1314,6 +1408,17 @@ var RadarView = {
       if (Math.min(d, this.frames.length - d) > 1) continue;
       this.fillTiles(this.layers[li], x0, x1, y0, y1, n, cx, cy, w, h, this.layers[li]._frame);
     }
+  },
+
+  /* pointermove fires at touch input rate and a full layout pass rewrites
+     style.left/top for every tile of three holders — so drags and playback
+     coalesce to one pass per frame instead of one per event. The call
+     sites that must be exact now (open, zoom, resize) keep layout(). */
+  queueLayout: function () {
+    if (this._layoutQ) return;
+    this._layoutQ = true;
+    var self = this;
+    requestAnimationFrame(function () { self._layoutQ = false; self.layout(); });
   },
 
   /* one tile holder's worth of tiles: position what is in view, load
@@ -1431,7 +1536,7 @@ var RadarView = {
       var p = self.unproject(nx, ny, self.z);
       self.lat = clamp(p.lat, -85, 85);
       self.lon = p.lon;
-      self.layout();
+      self.queueLayout();
     });
     map.addEventListener("pointerup", function () { drag = null; });
     map.addEventListener("pointercancel", function () { drag = null; });
@@ -1441,6 +1546,59 @@ var RadarView = {
     }, { passive: false });
     map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
     window.addEventListener("resize", function () { if (self.onScreen()) self.layout(); });
+  },
+
+  /* ---- frame timeline ----
+     One segment per frame; press or drag anywhere on the track to jump.
+     A grab pauses the loop so scrubbing and playback never fight. */
+  bindScrub: function () {
+    var track = this.els.scrub, self = this, scrubbing = false;
+    var pickFrame = function (clientX) {
+      var r = track.getBoundingClientRect();
+      if (!r.width || !self.frames.length) return;
+      var i = Math.floor(clamp((clientX - r.left) / r.width, 0, 0.9999) * self.frames.length);
+      if (i !== self.idx) {
+        if (self.playing) self.stopPlay();
+        /* setFrame reads this.idx (prune, layout and the scrub marker all
+           do) — the caller moves it first, exactly like the play loop */
+        self.idx = i;
+        self.setFrame(i);
+      }
+    };
+    track.addEventListener("pointerdown", function (e) {
+      scrubbing = true;
+      try { track.setPointerCapture(e.pointerId); } catch (err) {}
+      e.preventDefault();
+      pickFrame(e.clientX);
+    });
+    track.addEventListener("pointermove", function (e) {
+      if (scrubbing) { e.preventDefault(); pickFrame(e.clientX); }
+    });
+    track.addEventListener("pointerup", function () { scrubbing = false; });
+    track.addEventListener("pointercancel", function () { scrubbing = false; });
+  },
+
+  /* one segment per frame: past and nowcast tinted apart, the frame in
+     view marked. Rebuilt whenever the frame list changes. */
+  buildScrub: function () {
+    var track = this.els.scrub;
+    if (!track) return;
+    var n = this.frames.length;
+    if (n < 2) { track.hidden = true; track.innerHTML = ""; return; }
+    var html = "";
+    for (var i = 0; i < n; i++) {
+      html += '<div class="rs-seg' + (i >= this.nowcastStart ? " fc" : "") +
+        (i === this.idx ? " on" : "") + '"></div>';
+    }
+    track.innerHTML = html;
+    track.hidden = false;
+  },
+
+  syncScrub: function () {
+    var track = this.els.scrub;
+    if (!track || track.hidden) return;
+    var segs = track.children;
+    for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("on", i === this.idx);
   },
 
   /* ---- frame animation ---- */
@@ -1466,7 +1624,8 @@ var RadarView = {
     /* the frame we just moved to may have been pruned-adjacent: one cheap
        pass loads it (and preloads the next, so playback stays smooth) */
     this.pruneTiles();
-    this.layout();
+    this.queueLayout();
+    this.syncScrub();
     var f = this.frames[i];
     if (!f) return;
     var label = Time.short(new Date(f.time * 1000));
@@ -2251,12 +2410,27 @@ var ShowcaseView = {
           '<span class="wxh-sep">/</span>' +
           '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
         "</span>" +
-      "</div>" +
+      "</div>" + this.aqLine() +
       '<div class="wxh-btns">' +
         '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
       "</div>";
     this.syncRadarBtn();
     this.fitHub();
+  },
+
+  /* the air line: only when the air is the story (AQI 100+) — the same
+     recipe as the alert strip: a translucent band tint, a coloured glyph,
+     and type that stays readable on both skies */
+  aqLine: function () {
+    var v = AirQuality.value();
+    if (v === null || v < 100) return "";
+    var b = AirQuality.band(v);
+    var bc = hexToRgb(b.col).join(",");
+    return '<div class="wxh-aq" style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+      ' title="Air quality — ' + b.long + '">' +
+      '<span style="color:' + b.col + '">' + svgIcon("air") + "</span>" +
+      "<span>Air <b>" + v + "</b> · " + b.short + "</span>" +
+      "</div>";
   },
 
   /* the radar pill doubles as the map's close button while it's open */
@@ -2765,7 +2939,9 @@ var App = {
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
     this.segMark("#set-lite", s.lite ? "lite" : "standard");
-    this.segMark("#set-rot", String(s.splitInterval || 20));
+    /* 0 (Off) is a setting, not an absence: only an unset value falls back
+       to the default, or reopening Settings silently re-arms 20s rotation */
+    this.segMark("#set-rot", String(s.splitInterval == null ? 20 : s.splitInterval));
     this.segMark("#set-night", s.nightOn === false ? "0" : "1");
     this.segMark("#set-nidle", String(s.nightIdle || 5));
     $("#set-night-from").value = s.nightFrom || "20:00";
@@ -2847,6 +3023,11 @@ var App = {
     ClockView.updateSkyDependents(true);
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
+    /* same reset for the air chip: a new location means a new number,
+       and a stale one is worse than a missing one */
+    AirQuality.data = null;
+    AirQuality.lastFetch = 0;
+    AirQuality.refresh(false);
     if (this.current === "weather") WeatherView.show();
     if (this.current === "showcase") {
       ShowcaseView.renderClock(true);
@@ -2922,6 +3103,7 @@ function ensureLocation() {
       App.updateLocLabel();
       ClockView.updateSkyDependents(true);
       WeatherView.refresh(true);
+      AirQuality.refresh(true);
       toast("Using your device location");
     },
     function () {
@@ -3268,6 +3450,7 @@ function minuteTick() {
   try { NightMode.check(); } catch (e) {}
   try { ClockView.updateSkyDependents(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
+  try { AirQuality.refresh(false); } catch (e) {}
   try { NewsView.refresh(false); } catch (e) {}
   try { FoodView.refresh(false); } catch (e) {}
   scheduleNextMinute();
@@ -3300,12 +3483,17 @@ function boot() {
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
   WeatherView.onData = function () { if (App.current === "showcase") ShowcaseView.renderWeather(); };
+  AirQuality.onData = function () {
+    if (App.current === "weather") WeatherView.render();
+    else if (App.current === "showcase") ShowcaseView.renderWeather();
+  };
   NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderNews(); };
   FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderFood(); };
   App.init();
   NightMode.schedule();   /* arm the idle deadline for the view we booted into */
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
+  AirQuality.refresh(false);     /* the air chip loads with the first weather */
   /* kiosk longevity: a fresh load every 4 hours clears slow leaks and
      picks up any published change. It waits out an open dialog or a hand
      on the glass, so a refresh lands when nobody is mid-read; a screen
@@ -3335,7 +3523,7 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality };
 }
 
 if (document.readyState === "loading") {

@@ -384,6 +384,19 @@ body.chrome-off #views { top: 0; bottom: 0; }
   font-size: 10px; line-height: 1.3; color: var(--fg-dim); opacity: 0.8;
   white-space: nowrap; pointer-events: none; z-index: 3;
 }
+/* frame timeline: one tap-to-jump segment per radar frame — past and
+   nowcast tinted apart, the frame in view in the accent. Sits above the
+   controls and the note, clear of both, and eats its own gestures. */
+.radar-scrub {
+  position: absolute; left: 12px; right: 12px; bottom: 70px; z-index: 4;
+  display: flex; gap: 3px; padding: 7px 9px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--card-line);
+  touch-action: none; cursor: pointer;
+}
+.radar-scrub[hidden] { display: none; }
+.rs-seg { flex: 1 1 0; height: 9px; border-radius: 5px; background: var(--fg-dim); opacity: 0.25; transition: opacity 0.18s, background 0.18s; }
+.rs-seg.fc { opacity: 0.45; }
+.rs-seg.on { background: var(--accent); opacity: 1; }
 
 /* ================= news view ================= */
 #view-news { padding: 0 16px 8px; }
@@ -647,6 +660,14 @@ body.chrome-off #views { top: 0; bottom: 0; }
   font-size: clamp(14px, 2.1vmin, 22px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
+/* the air line on the showcase card — only present at AQI 100+; the band
+   tint arrives inline from JS, the same recipe as .wxh-alert below */
+.wxh-aq {
+  display: flex; align-items: center; gap: 8px; margin-top: clamp(6px, 1.1vmin, 10px);
+  padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
+  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
+}
+.wxh-aq b { color: var(--fg); font-weight: 600; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {
   flex: 1; justify-content: center; padding: 8px 10px;
@@ -667,6 +688,8 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
 .hub-side .radar-src { display: none; }
 .hub-side .radar-frame, .hub-side .radar-note { font-size: 14px; padding: 6px 11px; }
+.hub-side .radar-scrub { bottom: 58px; padding: 5px 7px; gap: 2px; }
+.hub-side .rs-seg { height: 7px; }
 /* with the map unfolded that column is furniture, not backdrop: the
    headline and dish name wrap out of it instead of running underneath */
 .hub-stage.radar-open .sp-card-body { padding-right: calc(var(--wx-w) + 3vw); }

@@ -41,6 +41,14 @@ conditions (thunderstorm, ice, heavy snow or rain, storm-force gusts,
 extreme heat or cold) are derived from the Open-Meteo forecast and labelled
 as a heads-up. Both are cached like the rest of the weather.
 
+## Air quality
+
+The weather view carries a **US AQI** chip — Open-Meteo's keyless
+air-quality API (the CAMS global model), tinted by EPA band — and when
+the air crosses **100** the showcase card grows a line for it, the same
+way a severe-weather alert does. A region the model doesn't cover
+simply means no chip; the rest of the dashboard never misses it.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

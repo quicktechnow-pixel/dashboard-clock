@@ -8,7 +8,7 @@
 <title>Dashboard</title>
 <!--
   ============================================================
-  TABLET DASHBOARD (v28) — three files, no build step, no dependencies
+  TABLET DASHBOARD (v29) — three files, no build step, no dependencies
     index.html   this markup
     styles.css   every rule, including the glass recipe the sky repaints
     app.js       the app: views, fetchers, and the rain worker source
@@ -29,6 +29,7 @@
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
+    Air     : air-quality-api.open-meteo.com (US AQI)
                                           basemap: tile.openstreetmap.org (© OpenStreetMap contributors)
     News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
               ars technica + techcrunch RSS via api.allorigins.win
@@ -142,6 +143,7 @@
         <div class="radar-hud-title" id="rd-title">Radar</div>
         <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener"><span data-ic="info"></span> Radar source</a>
         <div class="radar-frame" id="rd-frame"></div>
+        <div class="radar-scrub" id="rd-scrub" hidden aria-label="Radar timeline — tap or drag to move between frames"></div>
         <div class="radar-controls">
           <button class="btn" id="rd-play" title="Animate frames"><span data-ic="play"></span></button>
           <button class="btn" id="rd-out" title="Zoom out">−</button>
@@ -272,7 +274,7 @@
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: RainViewer (basemap © OpenStreetMap contributors) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather & air quality: Open-Meteo · Radar: RainViewer (basemap © OpenStreetMap contributors) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 

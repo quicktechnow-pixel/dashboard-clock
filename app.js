@@ -1233,9 +1233,11 @@ var AirQuality = {
    CALENDAR — an opt-in ICS feed on the clock. The URL is the user's
    own and rides the allorigins CORS proxy like the RSS feeds, so the
    Settings row says so plainly. Parsing is deliberately minimal:
-   VEVENT unfolding, DTSTART/DTEND/SUMMARY/LOCATION, DATE values and
+   VEVENT unfolding, DTSTART/SUMMARY/LOCATION, DATE values and
    Z-vs-floating times — enough for the feeds a wall calendar actually
-   uses, none of the RFC's edge cabinets. Off until a URL is set.
+   uses, none of the RFC's edge cabinets. Recurrence (RRULE) is not
+   expanded: a repeating event shows only while its listed start is
+   still upcoming. Off until a URL is set.
    ================================================================ */
 var Calendar = {
   data: null, lastFetch: 0, fetching: false,
@@ -1259,20 +1261,34 @@ var Calendar = {
       })
       .catch(function () {
         /* last-good copy of THIS feed stands in; with nothing cached the
-           clock simply shows no events */
+           clock simply shows no events. The cache round-trips through
+           JSON, so the Dates come back as strings — revive them here or
+           upcoming()'s getTime() throws on exactly the fallback path
+           this exists for (kiosk reboot into a dead feed). */
         if (!self.data) {
           var c = Store.getCached("calendar:" + url);
-          if (c && c.d) { self.data = c.d; self.render(); }
+          if (c && c.d) {
+            self.data = c.d.map(function (e) {
+              e.start = new Date(e.start);
+              return e;
+            });
+            self.render();
+          }
         }
       })
-      .then(function () { self.fetching = false; });
+      /* both settle paths clear the latch: a throw inside the catch above
+         must not pin fetching=true and silence the feed for the session */
+      .then(function () { self.fetching = false; }, function () { self.fetching = false; });
   },
 
+  /* RFC 5545 unescaping in one left-to-right pass: \n or \N is a space,
+     any other \<char> is the char itself. Chained replaces get the legal
+     sequence \\n wrong, because the backslash half is decoded last. */
   unesc: function (s) {
-    return s.replace(/\\n/gi, " ").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+    return s.replace(/\\(.)/g, function (_, c) { return (c === "n" || c === "N") ? " " : c; });
   },
 
-  /* one DTSTART/DTEND value -> Date, or null. DATE values anchor at
+  /* one DTSTART value -> Date, or null. DATE values anchor at
      midnight; Z means UTC, anything else floats on the device clock —
      the pragmatic reading for feeds without TZID. */
   when: function (v) {
@@ -1303,7 +1319,6 @@ var Calendar = {
       var key = line.slice(0, ci).split(";")[0].toUpperCase();
       var val = line.slice(ci + 1);
       if (key === "DTSTART") { cur.start = this.when(val.trim()); cur.allDay = val.indexOf("T") < 0; }
-      else if (key === "DTEND") cur.end = this.when(val.trim());
       else if (key === "SUMMARY") cur.title = this.unesc(val);
       else if (key === "LOCATION") cur.where = this.unesc(val);
     }
@@ -1334,7 +1349,8 @@ var Calendar = {
       var e = up[i], s = e.start;
       var diffDays = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - day0) / 86400000);
       var when;
-      if (e.allDay) when = diffDays === 0 ? "Today" : diffDays === 1 ? "Tomorrow" : DAYS_SHORT[s.getDay()];
+      if (e.allDay) when = diffDays === 0 ? "Today" : diffDays === 1 ? "Tomorrow"
+        : diffDays > 7 ? MONTHS[s.getMonth()] + " " + s.getDate() : DAYS_SHORT[s.getDay()];
       else when = (diffDays === 0 ? "" : DAYS_SHORT[s.getDay()] + " ") + Time.short(s);
       html += '<div class="ck-ev" title="' + esc(e.where || e.title || "") + '">' +
         '<span class="ck-ev-when">' + esc(when) + "</span>" +
@@ -3116,9 +3132,18 @@ var App = {
   saveSettings: function () {
     var s = Store.settings;
     var calBefore = s.calendarUrl || "";
-    var lat = parseFloat($("#set-lat").value);
-    var lon = parseFloat($("#set-lon").value);
-    if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lon) || lon < -180 || lon > 180) {
+    /* location is optional: blank lat/lon means "no place yet" (the
+       Store default), so an opt-in feature like the calendar feed can
+       be saved before geolocation ever succeeds */
+    var latRaw = $("#set-lat").value.trim(), lonRaw = $("#set-lon").value.trim();
+    if ((latRaw === "") !== (lonRaw === "")) {
+      toast("Enter both latitude and longitude, or leave both empty");
+      return;
+    }
+    var lat = latRaw === "" ? null : parseFloat(latRaw);
+    var lon = lonRaw === "" ? null : parseFloat(lonRaw);
+    if ((lat !== null && (isNaN(lat) || lat < -90 || lat > 90)) ||
+        (lon !== null && (isNaN(lon) || lon < -180 || lon > 180))) {
       toast("Please enter a valid latitude (-90..90) and longitude (-180..180)");
       return;
     }
@@ -3131,8 +3156,8 @@ var App = {
     s.nightFrom = nFrom;
     s.nightTo = nTo;
     s.nightIdle = parseInt(this.segValue("#set-nidle") || "5", 10);
-    s.lat = Math.round(lat * 10000) / 10000;
-    s.lon = Math.round(lon * 10000) / 10000;
+    s.lat = lat === null ? null : Math.round(lat * 10000) / 10000;
+    s.lon = lon === null ? null : Math.round(lon * 10000) / 10000;
     s.label = $("#set-label").value.trim();
     s.timeFmt = this.segValue("#set-fmt") || "auto";
     s.units = this.segValue("#set-units") || "metric";

@@ -52,11 +52,13 @@ simply means no chip; the rest of the dashboard never misses it.
 ## Calendar
 
 Settings ▸ **Calendar feed** takes an ICS URL (opt-in, off by default) and
-puts the next three events on the clock — timed as times, all-day as
-Today / Tomorrow / weekday. The URL is fetched through the allorigins CORS
-proxy like the RSS feeds, so don't paste one you wouldn't share. Parsing is
-deliberately minimal: VEVENTs, summaries, locations, and the two DTSTART
-shapes feeds actually use.
+puts the next three events on the clock — timed as times on the tablet's
+clock, all-day as Today / Tomorrow / weekday. The URL is fetched through
+the allorigins CORS proxy like the RSS feeds, so treat it like a password:
+the proxy sees it and free proxies may log it. Parsing is deliberately
+minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
+actually use. Recurrence is not expanded — a repeating event shows only
+while its listed start is still upcoming.
 
 ## Performance
 

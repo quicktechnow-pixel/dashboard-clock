@@ -49,6 +49,14 @@ the air crosses **100** the showcase card grows a line for it, the same
 way a severe-weather alert does. A region the model doesn't cover
 simply means no chip; the rest of the dashboard never misses it.
 
+## Saved places
+
+Settings ▸ **Saved places** keeps a few locations side by side: **＋ save
+current** stores the one you're at, tapping a chip switches to it (weather,
+air and the radar follow it; news and food are place-independent), and the
+**×** removes a place. Each place keeps its own cached weather and air
+data, so switching back is instant even offline.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

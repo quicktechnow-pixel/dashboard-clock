@@ -734,6 +734,9 @@ var WeatherView = {
           slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }, 460);
       } else {
+        /* closing the slot is a fresh intent: a pause asked for before the
+           close must not freeze the map on the next open */
+        RadarView.userPaused = false;
         RadarView.hide();
       }
     };
@@ -1430,6 +1433,7 @@ var RadarView = {
   lastOk: 0, errs: 0,
   playing: false, timer: null, refreshTimer: null, playMs: 450,
   autoArm: false, _glide: 0, _pinchStep: 0, _layoutQ: false,
+  _fetching: false, userPaused: false,
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
   TILE_COLOR: "2",      // colour scheme — verified against live API
@@ -1454,9 +1458,22 @@ var RadarView = {
     var self = this;
     $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
     $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
-    this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
+    this.els.play.onclick = function () {
+      /* a pause the visitor asked for is remembered across view switches
+         and the ten-minute refresh; an explicit play — or closing the
+         slot, which is a fresh intent — clears it */
+      if (self.playing) { self.userPaused = true; self.stopPlay(); }
+      else { self.userPaused = false; self.startPlay(); }
+    };
     this.bindGestures();
     this.bindScrub();
+    /* onScreen() gates layout() while the tab is hidden, so a ten-minute
+       refresh that lands while hidden mints layers nobody positioned —
+       re-layout the moment the document is visible again. The gate makes
+       it a no-op when the map is closed or its view is not active. */
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) self.layout();
+    });
   },
 
   show: function () {
@@ -1482,13 +1499,18 @@ var RadarView = {
                                  not re-arm the autoplay behind a paused map */
       this.layout();
       this.setFrame(this.idx);
-      if (this.frames.length > 1 && !this.playing) this.startPlay();
+      /* …unless the visitor paused this map: coming back from another
+         view hands it back in the state it was left in */
+      if (this.frames.length > 1 && !this.playing && !this.userPaused) this.startPlay();
     }
     var self = this;
     requestAnimationFrame(function () { self.layout(); });
     clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(function () {
-      RadarView.frames = [];
+      /* refetch into place without emptying frames first: the loop keeps
+         sweeping the current list until the new one lands (and keeps
+         sweeping it if the refetch fails), so the map never blanks or
+         divides by a zero-length frame list mid-refresh */
       RadarView.fetchFrames();
     }, 10 * 60000);
   },
@@ -1500,15 +1522,35 @@ var RadarView = {
     clearTimeout(this.refreshTimer);
   },
 
-  /* the map lives inside whichever weather section is open right now */
+  /* the map is on screen only when the view holding it is active, its
+     slot is open, and the document is not hidden. offsetParent cannot
+     answer this: inactive views are only visibility:hidden (a layout
+     box still exists) and a closed slot is height:0, so the old check
+     was always true — a radar left open behind another view kept
+     advancing frames and minting fresh tile requests (to the OSM and
+     RainViewer CDNs) until the four-hour reload. */
   onScreen: function () {
     var root = $("#radar-root");
-    return !!root && !!root.offsetParent;
+    if (!root || document.hidden) return false;
+    var slot = root.closest(".radar-slot");
+    if (!slot || !slot.classList.contains("open")) return false;
+    var v = slot.closest(".view");
+    return !!v && v.classList.contains("active");
   },
 
   fetchFrames: function () {
+    /* one fetch at a time: a settings save can reach show() twice in the
+       same tick, and two parallel metadata fetches race to buildLayers */
+    if (this._fetching) return;
+    this._fetching = true;
     var self = this;
-    fetch("https://api.rainviewer.com/public/weather-maps.json")
+    var req;
+    /* a synchronous throw (the spec says fetch shouldn't, but the latch
+       must not stay pinned if one does) becomes a rejection like any
+       other failure */
+    try { req = fetch("https://api.rainviewer.com/public/weather-maps.json"); }
+    catch (e) { req = Promise.reject(e); }
+    req
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (m) {
         var past = (m.radar && m.radar.past) || [];
@@ -1544,14 +1586,25 @@ var RadarView = {
            arm-and-consume flag */
         if (self.autoArm) {
           self.autoArm = false;
-          if (self.frames.length > 1 && !self.playing) self.startPlay();
+          /* …and a settings change that cleared frames and re-armed this
+             flag must not yank a paused map back into playback either */
+          if (self.frames.length > 1 && !self.playing && !self.userPaused) self.startPlay();
         }
         self.checkCoverage();
       })
       .catch(function (e) {
         self.errs++;
-        self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
-      });
+        /* a failed ten-minute refresh with frames still on screen is not
+           "unavailable" — the loop keeps sweeping the last good list;
+           only say so when there is nothing left to show */
+        if (!self.frames.length) {
+          self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+        }
+      })
+      /* both arms release the latch: even a throw inside the catch handler
+         (which would otherwise skip a plain onFulfilled) must not pin it */
+      .then(function () { self._fetching = false; },
+            function () { self._fetching = false; });
   },
 
   buildLayers: function () {
@@ -1663,6 +1716,11 @@ var RadarView = {
   },
 
   layout: function () {
+    /* no pass while the map is hidden: positions are cheap, but fillTiles
+       would mint tile requests nobody can see — and the ten-minute
+       refresh can land at any moment, including behind another view or
+       with the screen off. Re-entry always re-layouts (show()). */
+    if (!this.onScreen()) return;
     var map = this.els.map;
     var w = map.clientWidth, h = map.clientHeight;
     if (!w || !h || this.lat === null) return;
@@ -1706,7 +1764,12 @@ var RadarView = {
     for (var tx = x0; tx <= x1; tx++) {
       for (var ty = y0; ty <= y1; ty++) {
         if (ty < 0 || ty >= n) continue;
-        need[tx + "," + ty] = [tx, ty];
+        /* the zoom is part of the key: a tile coordinate means a
+           different place at every zoom level. Without it, a zoom
+           change reuses the old-zoom <img> at the new position and
+           paints the wrong geography — guaranteed at z3–z4, where the
+           whole world is 8–16 tiles wide and every coordinate overlaps. */
+        need[this.z + ":" + tx + "," + ty] = [tx, ty];
       }
     }
     var k;
@@ -1958,8 +2021,9 @@ var RadarView = {
       /* an off-screen map burns no frames: switching views parks the
          sweep in place (the tiles hold, no new loads queue) and coming
          back resumes from the same frame — the playback state stays,
-         only the work stops */
-      if (!self.onScreen()) return;
+         only the work stops. The length guard keeps the modulo honest
+         if a refresh ever lands an empty frame list. */
+      if (!self.onScreen() || !self.frames.length) return;
       self.idx = (self.idx + 1) % self.frames.length;
       self.setFrame(self.idx);
     }, this.playMs);
@@ -2919,6 +2983,7 @@ var ShowcaseView = {
       setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
     } else {
       placeRadar("wx");
+      RadarView.userPaused = false;   /* closing the slot is a fresh intent */
       RadarView.hide();
     }
   },

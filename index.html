@@ -150,12 +150,16 @@
         <div class="radar-hud-title" id="rd-title">Radar</div>
         <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener"><span data-ic="info"></span> Radar source</a>
         <div class="radar-frame" id="rd-frame"></div>
-        <div class="radar-scrub" id="rd-scrub" hidden aria-label="Radar timeline — tap or drag to move between frames"></div>
-        <div class="radar-controls">
-          <button class="btn" id="rd-play" title="Animate frames"><span data-ic="play"></span></button>
-          <button class="btn" id="rd-out" title="Zoom out">−</button>
-          <span id="rd-z">6</span>
-          <button class="btn" id="rd-in" title="Zoom in">+</button>
+        <!-- one bottom deck: the frame timeline and the play/zoom buttons
+             share a single pill, so nothing floats across the map -->
+        <div class="radar-deck">
+          <div class="radar-scrub" id="rd-scrub" hidden aria-label="Radar timeline — tap or drag to move between frames"></div>
+          <div class="radar-controls">
+            <button class="btn" id="rd-play" title="Animate frames"><span data-ic="play"></span></button>
+            <button class="btn" id="rd-out" title="Zoom out">−</button>
+            <span id="rd-z">6</span>
+            <button class="btn" id="rd-in" title="Zoom in">+</button>
+          </div>
         </div>
         <div class="radar-note" id="rd-note"></div>
         <div class="radar-attr" id="rd-attr">Precip: RainViewer · Map © OpenStreetMap contributors</div>

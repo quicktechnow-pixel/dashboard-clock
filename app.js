@@ -34,8 +34,16 @@ function esc(s) {
    response would skip the confirmation sheet and execute on tap. Anything
    else comes back null and the caller renders the text without a link. */
 function safeUrl(u) {
+  /* empty must mean empty: new URL("") resolves to the base itself and
+     new URL(null) to "<base>/null" — both truthy http(s) links that would
+     silently replace the caller's working fallback (a meal's youtube url,
+     the recipe search) with a 404 or a link back to the dashboard itself.
+     Credential-bearing urls are never legitimate in a feed, and the
+     confirmation sheet would display them verbatim. */
+  if (typeof u !== "string" || !u.trim()) return null;
   try {
     var p = new URL(u, location.href);
+    if (p.username || p.password) return null;
     return (p.protocol === "https:" || p.protocol === "http:") ? p.href : null;
   } catch (e) { return null; }
 }
@@ -2839,7 +2847,7 @@ var ShowcaseView = {
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
       : (o.food
           ? '<div class="sp-card" role="button" tabindex="0" data-card="food">'
-          : '<div class="sp-card">');
+          : '<div class="sp-card sp-card-inert">');
     return open +
       '<div class="sp-card-wash"></div>' +
       (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +

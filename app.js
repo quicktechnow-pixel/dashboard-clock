@@ -800,7 +800,11 @@ var WeatherView = {
     fetch(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
+        /* a fresh load after data was null (e.g. a location switch) is the
+           natural point to collapse an opened "+k" chip overflow */
+        var fresh = !self.data;
         self.data = data;
+        if (fresh) self.chipsOpen = false;
         Store.cache("weather", data);
         self.render();
         Rain.sync(data);

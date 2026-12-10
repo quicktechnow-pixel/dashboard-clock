@@ -269,7 +269,7 @@ var Astro = {
     if (cosH0 > 1) return { polarNight: true };
     var H0 = Math.acos(cosH0) / RAD;               // hour angle, degrees
     var noonUTC = 12 - lon / 15 - p.eot / 60;      // solar noon in UTC hours
-    var mid = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    var mid = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
     return {
       sunrise: new Date(mid + (noonUTC - H0 / 15) * 3600000),
       sunset:  new Date(mid + (noonUTC + H0 / 15) * 3600000)
@@ -637,7 +637,7 @@ var ClockView = {
        the sun stays put (polar day / night). */
     if (this.els.astro) {
       var st = Store.settings;
-      var ss = st.lat !== null ? Astro.sunriseSunset(now, st.lat, st.lon) : null;
+      var ss = (st.lat !== null && st.lon !== null) ? Astro.sunriseSunset(now, st.lat, st.lon) : null;
       if (ss && ss.sunrise) {
         var mins = Math.max(0, Math.round((ss.sunset - ss.sunrise) / 60000));
         this.els.astro.hidden = false;

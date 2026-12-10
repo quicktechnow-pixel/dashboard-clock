@@ -1,0 +1,12 @@
+{
+  "name": "dashboard-clock-dev",
+  "private": true,
+  "type": "module",
+  "description": "Dev-only tooling for the dashboard clock; the shipped page stays dependency-free",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

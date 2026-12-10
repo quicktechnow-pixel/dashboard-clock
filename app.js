@@ -3024,7 +3024,30 @@ var HubMenu = {
     $$("#hub-pop .hub-item").forEach(function (b) {
       b.onclick = function () { App.show(b.getAttribute("data-view")); self.close(); };
     });
-    fab.onclick = function () { self.toggle(); };
+    /* pointer-events:none alone cannot keep a wake tap off the FAB: the
+       browser re-hit-tests at click time, and Chrome surfaces the chrome
+       synchronously on touchstart — by the click the FAB is live again,
+       and it is exactly what the tap lands on. So the gesture is judged
+       where it began: a press that started while the chrome was hidden
+       only surfaced the chrome, and its click is swallowed here; a press
+       that started with the FAB already visible toggles as usual —
+       quick follow-up taps included. */
+    var wokePress = false;
+    function pressStart(e) {
+      wokePress = false;
+      if (!self.els || !document.body.classList.contains("chrome-off")) return;
+      var p = e.touches ? e.touches[0] : e;
+      if (!p) return;
+      var r = self.els.fab.getBoundingClientRect();
+      if (p.clientX >= r.left && p.clientX <= r.right &&
+          p.clientY >= r.top && p.clientY <= r.bottom) wokePress = true;
+    }
+    document.addEventListener("pointerdown", pressStart, true);
+    document.addEventListener("touchstart", pressStart, true);
+    fab.onclick = function () {
+      if (wokePress) { wokePress = false; return; }
+      self.toggle();
+    };
 
     /* a tap anywhere else — or Escape — dismisses the popover; the FAB
        and the popover itself are exempt so their own clicks don't

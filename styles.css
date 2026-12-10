@@ -736,10 +736,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .sp-card-grad { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0.10) 52%, rgba(0,0,0,0.02) 100%); }
 /* where you are in the stack: small, bottom-right, under the arrow column
    and clear of the pager pills */
-/* position in the list: a thin progress line under the right arrow.
+/* position in the list: a thin progress line under the right arrow,
+   parked left of the hub FAB's corner (the FAB only exists while the
+   chrome is up, but the line never moves with it — constant geometry).
    The numbers live in title/aria; the line says it at a glance. */
 .sp-count {
-  position: absolute; right: clamp(10px, 1.8vw, 24px); bottom: 14px; z-index: 6;
+  position: absolute; right: 80px; bottom: 14px; z-index: 6;
   width: clamp(56px, 8vw, 96px); height: 4px; border-radius: 999px;
   background: rgba(255,255,255,0.25); overflow: hidden;
   pointer-events: none; opacity: 0; transition: opacity 0.3s ease;

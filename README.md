@@ -49,6 +49,16 @@ the air crosses **100** the showcase card grows a line for it, the same
 way a severe-weather alert does. A region the model doesn't cover
 simply means no chip; the rest of the dashboard never misses it.
 
+## Calm
+
+Settings ▸ **Density ▸ Calm** (or **Auto**, which follows the screen's
+short edge — an 8" tablet lands there on its own) spends the screen's
+scarce items first: four stat chips, a short hour strip, a four-day row.
+Overflow waits behind one dashed **"+k"** chip — tap it to show the rest.
+The bars (location, gear, tabs) are ghosts over a fixed content box, so
+waking them never moves a pixel or clamps a scroll, and a vertical
+gesture is locked to scrolling even if the finger drifts.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

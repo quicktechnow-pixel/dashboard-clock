@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v34";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v35";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -81,6 +81,7 @@ var IC = {
   weather: '<circle cx="8" cy="6.8" r="2.9"/><path d="M18 11.2h-1.26A8 8 0 1 0 9 21.2h9a5 5 0 0 0 0-10z"/>',
   news:    '<rect x="4" y="3.6" width="16" height="16.8" rx="2.2"/><path d="M8 8.4h8M8 12h8M8 15.6h4.6"/>',
   food:    '<path d="M5.6 3.4v4.2a2.4 2.4 0 0 0 4.8 0V3.4"/><path d="M8 3.4v4.2"/><path d="M8 10v10.6"/><path d="M16.9 3c2.1 1.9 3.2 4.3 3.2 7 0 2.2-1.2 3.9-3.2 4.6v6"/>',
+  grid:    '<rect x="3.6" y="3.6" width="7" height="7" rx="1.9"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.9"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.9"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.9"/>',
   pin:     '<path d="M20 10.4c0 5.8-8 11.6-8 11.6s-8-5.8-8-11.6a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10.2" r="2.9"/>',
   gear:    '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   radar:   '<circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.2"/><path d="m12 12 5.9-5.9"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
@@ -2166,8 +2167,10 @@ var FoodView = {
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
     this.els.shuffle.onclick = function () { FoodView.refresh(true); };
-    /* tapping a card image opens the recipe options sheet */
+    /* tapping a card image opens the recipe options sheet — but a tap
+       that only surfaced the chrome never does (see wokeRecently) */
     this.els.grid.addEventListener("click", function (e) {
+      if (wokeRecently()) return;
       if (e.target && e.target.closest && e.target.closest(".food-actions")) return;
       var card = e.target && e.target.closest ? e.target.closest(".food-card") : null;
       if (!card || card.getAttribute("data-i") === null) return;
@@ -2393,6 +2396,7 @@ var ShowcaseView = {
        else on the card opens the full weather view (a swipe never counts) */
     this.els.wx.addEventListener("click", function (e) {
       if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (wokeRecently()) return;
       if (Date.now() - (self._swipedAt || 0) < 600) return;
       App.show("weather");
     });
@@ -2406,7 +2410,7 @@ var ShowcaseView = {
     this.els.right.addEventListener("click", function (e) {
       var card = e.target.closest ? e.target.closest(".sp-card") : null;
       if (!card) return;
-      if (Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
+      if (wokeRecently() || Date.now() - (self._swipedAt || 0) < 660) { e.preventDefault(); return; }
       if (card.getAttribute("data-card") === "food") self.openFoodSheet();
     });
     /* the dish card is a button, so the keyboard gets it too */
@@ -2950,7 +2954,7 @@ var NightMode = {
 };
 
 /* ================================================================
-   APP — view registry, tab bar, swipe navigation, settings, init
+   APP — view registry, hub menu, swipe navigation, settings, init
    ================================================================ */
 /* Each view module must implement init() and show(); hide() optional.
    The registry stores the module object so `this` stays bound correctly. */
@@ -2961,6 +2965,12 @@ var VIEWS = [
   { id: "news",    icon: svgIcon("news"),    label: "News",    mod: NewsView },
   { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
 ];
+
+/* The swipe/arrow ring: every section except the clock. The clock is the
+   night/idle surface — night mode parks the screen on it, a deep link can
+   open it — but it is not a paging stop; a step from it enters the ring
+   at the showcase, the home of it. */
+var NAV_IDS = ["showcase", "weather", "news", "food"];
 
 /* Settings ▸ feed health: one glance at whether each feed is alive.
    lastOk is stamped on success and errs counts failed attempts, so a
@@ -2985,11 +2995,109 @@ function feedHealth() {
   ].join(" · ");
 }
 
+/* ================================================================
+   HUB MENU — the tab bar is gone. In its place: one small floating
+   button (bottom-right, rides with the auto-hiding chrome) that opens
+   a glass popover listing the sections — every view but the clock,
+   reusing each view's own icon and label. The clock is deliberately
+   not a menu item: it is the night/idle surface, reached by night
+   mode or a deep link, not a destination you tap toward.
+   ================================================================ */
+var HubMenu = {
+  els: null,   /* { fab, pop }, cached by init(); every method guards on it */
+
+  init: function () {
+    var self = this;
+    var fab = $("#hub-fab"), pop = $("#hub-pop");
+    if (!fab || !pop) return;   /* markup missing: the menu simply doesn't exist */
+    this.els = { fab: fab, pop: pop };
+
+    /* one menu item per section; the click shows the section and then
+       gets out of the way */
+    var html = "";
+    VIEWS.forEach(function (v) {
+      if (v.id === "clock") return;
+      html += '<button class="hub-item" data-view="' + v.id + '" role="menuitem">' +
+        v.icon + "<span>" + v.label + "</span></button>";
+    });
+    pop.innerHTML = html;
+    $$("#hub-pop .hub-item").forEach(function (b) {
+      b.onclick = function () { App.show(b.getAttribute("data-view")); self.close(); };
+    });
+    /* pointer-events:none alone cannot keep a wake tap off the FAB: the
+       browser re-hit-tests at click time, and Chrome surfaces the chrome
+       synchronously on touchstart — by the click the FAB is live again,
+       and it is exactly what the tap lands on. So the gesture is judged
+       where it began: a press that started while the chrome was hidden
+       only surfaced the chrome, and its click is swallowed here; a press
+       that started with the FAB already visible toggles as usual —
+       quick follow-up taps included. */
+    var wokePress = false;
+    function pressStart(e) {
+      wokePress = false;
+      if (!self.els || !document.body.classList.contains("chrome-off")) return;
+      var p = e.touches ? e.touches[0] : e;
+      if (!p) return;
+      var r = self.els.fab.getBoundingClientRect();
+      if (p.clientX >= r.left && p.clientX <= r.right &&
+          p.clientY >= r.top && p.clientY <= r.bottom) wokePress = true;
+    }
+    document.addEventListener("pointerdown", pressStart, true);
+    document.addEventListener("touchstart", pressStart, true);
+    fab.onclick = function () {
+      if (wokePress) { wokePress = false; return; }
+      self.toggle();
+    };
+
+    /* a tap anywhere else — or Escape — dismisses the popover; the FAB
+       and the popover itself are exempt so their own clicks don't
+       instantly close what they just opened */
+    document.addEventListener("click", function (e) {
+      if (!self.els) return;
+      if (self.els.pop.contains(e.target) || self.els.fab.contains(e.target)) return;
+      self.close();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") self.close();
+    });
+    this.mark();
+  },
+
+  open: function () {
+    if (!this.els) return;
+    this.els.pop.classList.add("show");
+    this.els.fab.setAttribute("aria-expanded", "true");
+  },
+
+  /* idempotent, and safe to call before init or without the markup —
+     Chrome.sleep calls this on the way to the idle kiosk picture */
+  close: function () {
+    if (!this.els) return;
+    this.els.pop.classList.remove("show");
+    this.els.fab.setAttribute("aria-expanded", "false");
+  },
+
+  toggle: function () {
+    if (!this.els) return;
+    if (this.els.pop.classList.contains("show")) this.close();
+    else this.open();
+  },
+
+  /* highlight the item for the view on screen (App.show calls this;
+     the clock, having no item, simply lights nothing) */
+  mark: function () {
+    if (!this.els) return;
+    $$("#hub-pop .hub-item").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-view") === App.current);
+    });
+  }
+};
+
 var App = {
   current: "clock",
 
   init: function () {
-    this.buildTabs();
+    HubMenu.init();
     this.bindGlobal();
     var start = (location.hash || "").replace("#", "");
     if (!start) {
@@ -3011,19 +3119,6 @@ var App = {
       NightMode.active(new Date()) && NightMode.idleMs() >= NightMode.limitMs();
   },
 
-  buildTabs: function () {
-    var bar = $("#tabbar");
-    var self = this;
-    VIEWS.forEach(function (v) {
-      var b = document.createElement("button");
-      b.className = "tab";
-      b.id = "tab-" + v.id;
-      b.innerHTML = '<span class="tab-ic">' + v.icon + '</span><span class="tab-lb">' + v.label + "</span>";
-      b.onclick = function () { self.show(v.id); };
-      bar.appendChild(b);
-    });
-  },
-
   show: function (id) {
     var prev = this.viewById(this.current);
     if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
@@ -3032,10 +3127,9 @@ var App = {
     for (var i = 0; i < VIEWS.length; i++) {
       var v = VIEWS[i], on = v.id === id;
       v.el = v.el || $("#view-" + v.id);       /* the registry caches its own nodes */
-      v.tab = v.tab || $("#tab-" + v.id);
       v.el.classList.toggle("active", on);
-      v.tab.classList.toggle("active", on);
     }
+    HubMenu.mark();
     var cur = this.viewById(id);
     if (cur && cur.mod && cur.mod.show) cur.mod.show();
     try { history.replaceState(null, "", "#" + id); } catch (e) {}
@@ -3046,11 +3140,14 @@ var App = {
     return null;
   },
 
+  /* swipe / arrow paging: walk the section ring (NAV_IDS), wrapping at
+     both ends. The clock sits outside the ring — from it, any step
+     enters at the showcase */
   step: function (dir) {
-    var i = -1;
-    for (var j = 0; j < VIEWS.length; j++) if (VIEWS[j].id === this.current) i = j;
-    var ni = i + dir;
-    if (ni >= 0 && ni < VIEWS.length) this.show(VIEWS[ni].id);
+    var i = NAV_IDS.indexOf(this.current);
+    if (i === -1) { this.show(NAV_IDS[0]); return; }
+    var ni = (i + dir + NAV_IDS.length) % NAV_IDS.length;
+    this.show(NAV_IDS[ni]);
   },
 
   bindGlobal: function () {
@@ -3070,7 +3167,7 @@ var App = {
     ["#ck-alerts", "#sp-alert"].forEach(function (sel) {
       var el = $(sel);
       if (!el) return;
-      el.onclick = function () { self.show("weather"); };
+      el.onclick = function () { if (wokeRecently()) return; self.show("weather"); };
       el.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); self.show("weather"); }
       });
@@ -3490,7 +3587,7 @@ function ensureLocation() {
    they're gone, so a mounted dashboard runs edge-to-edge.
    ================================================================ */
 var Chrome = {
-  off: false, timer: null, idleMs: 2800,
+  off: false, timer: null, idleMs: 2800, _pendWake: false,
 
   init: function () {
     var self = this;
@@ -3500,33 +3597,59 @@ var Chrome = {
       document.body.classList.toggle("chrome-off", off);
       /* the showcase pager rides along: up while the chrome is, down with it */
       if (off) ShowcaseView.hideBar(); else ShowcaseView.showBar(2200);
-      /* once the layout settles, let size-aware layers re-measure */
-      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
     }
     function sleep() {
       self.timer = null;
-      /* keep the bars up while a dialog is open — its controls live up there */
-      if ($("#modal-backdrop").classList.contains("show")) {
+      /* keep the bars up while a dialog is open — its controls live up there
+         (the settings sheet, the food sheet, the go confirmation: the same
+         three kioskReload waits out before a self-refresh) */
+      if ($("#modal-backdrop").classList.contains("show") ||
+          $("#fs-backdrop").classList.contains("show") ||
+          $("#go-backdrop").classList.contains("show")) {
         self.timer = setTimeout(sleep, 1000);
         return;
       }
+      /* the hub menu is a dialog too: recede it with the chrome rather
+         than leave it floating over a bare screen */
+      var pop = $("#hub-pop");
+      if (pop && pop.classList.contains("show") && typeof HubMenu !== "undefined") HubMenu.close();
       apply(true);
     }
     function wake() {
       /* a touch that had to surface the chrome is a wake tap, not a
          choice: GoSheet's intercept reads this stamp and swallows any
-         outbound link that rode along with it */
-      if (self.off) self._wakeAt = Date.now();
+         outbound link that rode along with it. The pending flag lets
+         the touchend below re-stamp once, for a long press. */
+      if (self.off) { self._wakeAt = Date.now(); self._pendWake = true; }
+      else self._pendWake = false;   /* already up: nothing to protect */
       apply(false);
       clearTimeout(self.timer);
       self.timer = setTimeout(sleep, self.idleMs);
     }
+    /* a finger held past the swallow window would otherwise expire it
+       before the browser fires the click — a tap meant only as a wake
+       ends up opening the dialog anyway. The touchend of the gesture
+       that surfaced the chrome re-stamps the window once, so it is
+       measured from the lift, never from a later deliberate tap. */
+    window.addEventListener("touchend", function () {
+      if (self._pendWake && self._wakeAt && Date.now() - self._wakeAt < 5000) {
+        self._wakeAt = Date.now();
+      }
+      self._pendWake = false;
+    }, { passive: true });
     window.addEventListener("mousemove", wake, { passive: true });
     window.addEventListener("touchstart", wake, { passive: true });
     window.addEventListener("keydown", wake);
     wake();
   }
 };
+
+/* A gesture that only surfaced the chrome is not a choice: activations
+   inside this window are swallowed, so a tap-to-peek never opens
+   anything. Every gated path reads this one stamp. */
+function wokeRecently() {
+  return Chrome._wakeAt && Date.now() - Chrome._wakeAt < 700;
+}
 
 /* ================================================================
    RAIN — subtle animated streaks over the scene while it's wet
@@ -3897,7 +4020,7 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu };
 }
 
 if (document.readyState === "loading") {

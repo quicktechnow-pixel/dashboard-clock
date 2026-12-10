@@ -82,9 +82,10 @@ try {
 
   /* 1. routing */
   await page.evaluate(() => Dash.App.show("news"));
-  ok("routing: App.show switches view + tab", await page.evaluate(
+  ok("routing: App.show switches view + menu mark", await page.evaluate(
     () => Dash.App.current === "news" && document.getElementById("view-news").classList.contains("active")
-      && document.getElementById("tab-news").classList.contains("active")));
+      && document.querySelector("#hub-pop .hub-item.on")
+      && document.querySelector("#hub-pop .hub-item.on").getAttribute("data-view") === "news"));
 
   /* 2. keyboard guards: arrows inert behind the modal, Escape closes,
         free arrows still navigate (the v30 fix) */

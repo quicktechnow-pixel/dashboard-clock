@@ -764,7 +764,8 @@ var WeatherView = {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         self.data = data;
-        self.lastOk = Date.now();
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cache("weather", data);
         self.render();
         Rain.sync(data);
@@ -1204,7 +1205,8 @@ var AirQuality = {
         if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
           throw new Error("no AQI data");
         self.data = d.current;
-        self.lastOk = Date.now();
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cache("aq", d.current);
         if (self.onData) self.onData();
       })
@@ -1330,7 +1332,8 @@ var RadarView = {
           return;
         }
         self.idx = self.frames.length - 1;
-        self.lastOk = Date.now();
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         self.buildLayers();
         self.buildScrub();
         self.layout();
@@ -1874,6 +1877,7 @@ var NewsView = {
       res.forEach(function (r, k) {
         if (r.status === "fulfilled") {
           self.srcOk[ids[k]] = Date.now();
+          self.srcErr[ids[k]] = 0;
           if (r.value && r.value.length) lists.push(r.value);
         } else {
           self.srcErr[ids[k]] = (self.srcErr[ids[k]] || 0) + 1;
@@ -2022,7 +2026,8 @@ var FoodView = {
       });
       if (!meals.length) throw new Error("no meals returned");
       self.meals = meals;
-      self.lastOk = Date.now();
+      self.lastOk = Math.floor(Date.now() / 1000);
+      self.errs = 0;
       Store.cache("food", meals);
       self.render();
       if (self.onData) self.onData();

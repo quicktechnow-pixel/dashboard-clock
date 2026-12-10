@@ -592,7 +592,8 @@ var ClockView = {
   init: function () {
     this.els = {
       time: $("#ck-time"), date: $("#ck-date"),
-      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap")
+      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap"),
+      astro: $("#ck-astro")
     };
   },
 
@@ -628,6 +629,25 @@ var ClockView = {
         size: size,
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
       });
+    }
+
+    /* sunrise/sunset + day length: the same NOAA math the emblem already
+       uses, so the clock carries the day's shape, not just its hour.
+       Computed, not fetched — and hidden when there is no location or
+       the sun stays put (polar day / night). */
+    if (this.els.astro) {
+      var st = Store.settings;
+      var ss = st.lat !== null ? Astro.sunriseSunset(now, st.lat, st.lon) : null;
+      if (ss && ss.sunrise) {
+        var mins = Math.max(0, Math.round((ss.sunset - ss.sunrise) / 60000));
+        this.els.astro.hidden = false;
+        this.els.astro.innerHTML =
+          svgIcon("sun") + "<span>" + Time.short(ss.sunrise) + "</span>" +
+          svgIcon("sunset") + "<span>" + Time.short(ss.sunset) + "</span>" +
+          '<span class="ck-daylen">' + Math.floor(mins / 60) + "h " + pad(mins % 60) + "m of daylight</span>";
+      } else {
+        this.els.astro.hidden = true;
+      }
     }
   },
 

@@ -58,9 +58,19 @@ function fetchT(url, ms) {
   if (typeof AbortController === "undefined") return fetch(url);
   var ctl = new AbortController();
   var timer = setTimeout(function () { ctl.abort(); }, ms || 15000);
-  return fetch(url, { signal: ctl.signal }).then(
+  var p;
+  try { p = fetch(url, { signal: ctl.signal }); }
+  /* a synchronous throw would leak the timer and escape the caller's
+     chain before it could pin a latch — hand it back as a rejection */
+  catch (e) { clearTimeout(timer); return Promise.reject(e); }
+  return p.then(
     function (r) { clearTimeout(timer); return r; },
-    function (e) { clearTimeout(timer); throw e; }
+    function (e) {
+      clearTimeout(timer);
+      /* "The user aborted a request" reads wrong on a kiosk with no user;
+         the surfaces that print e.message should say what happened */
+      throw (e && e.name === "AbortError") ? new Error("request timed out") : e;
+    }
   );
 }
 

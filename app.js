@@ -2167,8 +2167,10 @@ var FoodView = {
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
     this.els.shuffle.onclick = function () { FoodView.refresh(true); };
-    /* tapping a card image opens the recipe options sheet */
+    /* tapping a card image opens the recipe options sheet — but a tap
+       that only surfaced the chrome never does (see wokeRecently) */
     this.els.grid.addEventListener("click", function (e) {
+      if (wokeRecently()) return;
       if (e.target && e.target.closest && e.target.closest(".food-actions")) return;
       var card = e.target && e.target.closest ? e.target.closest(".food-card") : null;
       if (!card || card.getAttribute("data-i") === null) return;
@@ -3562,7 +3564,7 @@ function ensureLocation() {
    they're gone, so a mounted dashboard runs edge-to-edge.
    ================================================================ */
 var Chrome = {
-  off: false, timer: null, idleMs: 2800,
+  off: false, timer: null, idleMs: 2800, _pendWake: false,
 
   init: function () {
     var self = this;
@@ -3575,8 +3577,12 @@ var Chrome = {
     }
     function sleep() {
       self.timer = null;
-      /* keep the bars up while a dialog is open — its controls live up there */
-      if ($("#modal-backdrop").classList.contains("show")) {
+      /* keep the bars up while a dialog is open — its controls live up there
+         (the settings sheet, the food sheet, the go confirmation: the same
+         three kioskReload waits out before a self-refresh) */
+      if ($("#modal-backdrop").classList.contains("show") ||
+          $("#fs-backdrop").classList.contains("show") ||
+          $("#go-backdrop").classList.contains("show")) {
         self.timer = setTimeout(sleep, 1000);
         return;
       }
@@ -3589,12 +3595,25 @@ var Chrome = {
     function wake() {
       /* a touch that had to surface the chrome is a wake tap, not a
          choice: GoSheet's intercept reads this stamp and swallows any
-         outbound link that rode along with it */
-      if (self.off) self._wakeAt = Date.now();
+         outbound link that rode along with it. The pending flag lets
+         the touchend below re-stamp once, for a long press. */
+      if (self.off) { self._wakeAt = Date.now(); self._pendWake = true; }
+      else self._pendWake = false;   /* already up: nothing to protect */
       apply(false);
       clearTimeout(self.timer);
       self.timer = setTimeout(sleep, self.idleMs);
     }
+    /* a finger held past the swallow window would otherwise expire it
+       before the browser fires the click — a tap meant only as a wake
+       ends up opening the dialog anyway. The touchend of the gesture
+       that surfaced the chrome re-stamps the window once, so it is
+       measured from the lift, never from a later deliberate tap. */
+    window.addEventListener("touchend", function () {
+      if (self._pendWake && self._wakeAt && Date.now() - self._wakeAt < 5000) {
+        self._wakeAt = Date.now();
+      }
+      self._pendWake = false;
+    }, { passive: true });
     window.addEventListener("mousemove", wake, { passive: true });
     window.addEventListener("touchstart", wake, { passive: true });
     window.addEventListener("keydown", wake);

@@ -72,14 +72,13 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 #gear-btn { font-size: 19px; width: 42px; height: 42px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--fg); }
 
 /* ================= views ================= */
-#views {
-  position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1;
-  transition: top 0.34s cubic-bezier(0.22, 0.9, 0.3, 1),
-              bottom 0.34s cubic-bezier(0.22, 0.9, 0.3, 1);
-}
-/* kiosk chrome: while idle the bars recede and the content reclaims
-   their strips (Chrome module toggles body.chrome-off) */
-body.chrome-off #views { top: 0; bottom: 0; }
+/* The content box never resizes: the bars are ghosts over a fixed
+   stage, so waking them (or losing them) moves zero pixels. Before,
+   a touch mid-scroll shrank #views by 128px and the scroll container
+   clamped — the list bounced under the finger and the showcase slab
+   re-fit a beat later. Views that touch the edges reserve the bars'
+   strips as padding instead of letting the stage resize around them. */
+#views { position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 1; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   display: flex; flex-direction: column; overflow: hidden;
@@ -221,7 +220,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
    the scroller — and its children never shrink (a flex item with its own
    overflow would otherwise collapse to a sliver on short screens). */
 #view-weather {
-  padding: 0 16px 8px;
+  padding: 44px 16px 84px;
   overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin; scrollbar-color: var(--card-line) transparent;
@@ -273,6 +272,13 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .wx-stat .s-label { display: block; color: var(--fg-dim); }
 .wx-stat .s-label .ic { width: clamp(19px, 2.7vmin, 27px); height: clamp(19px, 2.7vmin, 27px); }
 .wx-stat .s-val { display: block; font-size: clamp(18px, 3vmin, 30px); font-weight: 600; color: var(--fg); margin-top: 3px; font-variant-numeric: tabular-nums; }
+/* the overflow chip: dashed and flat so it reads as "more lives here",
+   not as another reading */
+.wx-more {
+  border: 1.5px dashed var(--card-line); background: transparent; box-shadow: none;
+  color: var(--fg-dim); font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
@@ -399,7 +405,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .rs-seg.on { background: var(--accent); opacity: 1; }
 
 /* ================= news view ================= */
-#view-news { padding: 0 16px 8px; }
+#view-news { padding: 44px 16px 84px; }
 .news-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; max-width: 900px; width: 100%; margin: 0 auto; padding: 6px 2px; }
 .news-item { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--card-line); }
 .news-rank { font-size: 18px; color: var(--fg-dim); font-weight: 600; min-width: 26px; text-align: right; padding-top: 2px; }
@@ -410,7 +416,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .news-src { color: var(--accent); font-weight: 600; letter-spacing: 0.02em; }
 
 /* ================= food view ================= */
-#view-food { padding: 0 16px 8px; }
+#view-food { padding: 44px 16px 84px; }
 .food-grid {
   flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -465,6 +471,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
   --hub-top: clamp(280px, 52vmin, 520px);   /* scrim depth; ShowcaseView.fitHub measures it */
   --wx-w: clamp(190px, 25vw, 360px);        /* weather card / radar column */
   --hub-k: 1;                               /* clock shrink-to-fit, set by fitHub */
+  padding-bottom: 84px;                     /* the tab bar's strip, reserved not resized */
 }
 .hub-stage {
   flex: 1; min-width: 0; position: relative; overflow: hidden;

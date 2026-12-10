@@ -183,7 +183,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, density: "auto", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -212,6 +212,43 @@ var Store = {
       this._raw[name] = raw; this._c[name] = rec;
       return rec;
     } catch (e) { return null; }
+  }
+};
+
+/* ================================================================
+   DENSITY — glance budgets. A wall screen gets calmer the shorter
+   its short edge: an 8" tablet shows four stat chips, a short hour
+   strip and a four-day row; a desktop-sized window shows everything.
+   Overflow is not deleted — it waits behind one dashed "+k" chip,
+   because visible items are the scarce currency and the first ones
+   on the list earn their space. Settings can override the auto tier
+   in either direction.
+   ================================================================ */
+var Density = {
+  _last: -1,
+
+  tier: function () {
+    var s = Store.settings.density;
+    if (s === "full") return 2;
+    if (s === "calm") return 0;
+    var m = Math.min(window.innerWidth, window.innerHeight);
+    return m <= 830 ? 0 : (m <= 1024 ? 1 : 2);
+  },
+  chips: function () { var t = this.tier(); return t === 0 ? 4 : t === 1 ? 6 : 99; },
+  hourly: function () { var t = this.tier(); return t === 0 ? 8 : t === 1 ? 12 : 18; },
+  daily: function () { var t = this.tier(); return t === 0 ? 4 : t === 1 ? 5 : 7; },
+
+  /* re-render the budgeted surfaces when a resize crosses a tier */
+  watch: function () {
+    this._last = this.tier();
+    var self = this;
+    window.addEventListener("resize", function () {
+      var t = self.tier();
+      if (t === self._last) return;
+      self._last = t;
+      if (App.current === "weather") WeatherView.render();
+      if (App.current === "showcase") ShowcaseView.renderWeather();
+    });
   }
 };
 
@@ -658,6 +695,7 @@ function wmo(code, isDay) {
 
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false,
+  chipsOpen: false,
 
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
@@ -808,7 +846,7 @@ var WeatherView = {
 
     var entries = [];
     var count = 0;
-    for (var i = start; i < times.length && count < 18; i++, count++) {
+    for (var i = start; i < times.length && count < Density.hourly(); i++, count++) {
       var t = times[i];
       var dayStr = t.slice(0, 10);
       var isToday = dayStr === todayStr;
@@ -869,6 +907,10 @@ var WeatherView = {
   render: function () {
     if (!this.data) return;
     var els = this.els, d = this.data;
+    /* a re-render must not move the reader: the weather view scrolls and
+       replacing its children mid-scroll clamps to the new height */
+    var scroller = $("#view-weather");
+    var scrollKeep = scroller ? scroller.scrollTop : 0;
     var s = Store.settings;
     var windUnit = s.units === "imperial" ? "mph" : "km/h";
 
@@ -917,18 +959,29 @@ var WeatherView = {
       return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
     }
 
-    /* hero: glass slab, gradient temperature, glowing icon, stat chips */
-    var statsHTML =
-      chip("thermo", "Feels like", Math.round(c.apparent_temperature) + "°") +
-      chip("up", "High", hi === null ? "–" : hi + "°") +
-      chip("down", "Low", lo === null ? "–" : lo + "°") +
-      chip("cloudrain", "Rain", rain + "%") +
-      chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
-      chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
-      AirQuality.chipHTML() +
+    /* hero: glass slab, gradient temperature, glowing icon, stat chips.
+       Glance budget (Density.chips): the chips that earn their space
+       first; the rest wait behind one dashed "+k" chip until tapped. */
+    var chipList = [
+      chip("thermo", "Feels like", Math.round(c.apparent_temperature) + "°"),
+      chip("up", "High", hi === null ? "–" : hi + "°"),
+      chip("down", "Low", lo === null ? "–" : lo + "°"),
+      chip("cloudrain", "Rain", rain + "%"),
+      chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit),
+      chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%"),
+      AirQuality.chipHTML(),
       chip("sun", "UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
-        ? Math.round(d.daily.uv_index_max[0]) : "–") +
-      chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
+        ? Math.round(d.daily.uv_index_max[0]) : "–"),
+      chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""))
+    ].filter(function (h) { return !!h; });
+    var budget = Density.chips(), statsHTML = "", shown = 0, ci;
+    for (ci = 0; ci < chipList.length && shown < budget; ci++, shown++) statsHTML += chipList[ci];
+    if (shown < chipList.length && !this.chipsOpen) {
+      statsHTML += '<button class="wx-stat wx-more" title="Show more readings" aria-label="Show ' +
+        (chipList.length - shown) + " more readings\">+" + (chipList.length - shown) + "</button>";
+    } else {
+      for (; ci < chipList.length; ci++) statsHTML += chipList[ci];
+    }
     els.now.innerHTML =
       '<div class="wx-top">' +
         '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
@@ -936,14 +989,16 @@ var WeatherView = {
         '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + "</div></div>" +
       "</div>" +
       '<div class="wx-stats">' + statsHTML + "</div>";
+    var moreBtn = els.now.querySelector(".wx-more");
+    if (moreBtn) moreBtn.onclick = function () { WeatherView.chipsOpen = true; WeatherView.render(); };
 
-    if (start < 0) { els.hourly.innerHTML = ""; els.daily.innerHTML = ""; return; }
+    if (start < 0) { els.hourly.innerHTML = ""; els.daily.innerHTML = ""; if (scroller) scroller.scrollTop = scrollKeep; return; }
     els.hourly.innerHTML = this.hourlyHTML(d, start);
 
     /* next days */
     if (d.daily && d.daily.time) {
       var dh = "";
-      for (var k = 0; k < d.daily.time.length && k < 7; k++) {
+      for (var k = 0; k < d.daily.time.length && k < Density.daily(); k++) {
         var dw = wmo(d.daily.weather_code ? d.daily.weather_code[k] : 3, true);
         var dowLbl = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
         var dpp = (d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[k] !== undefined)
@@ -960,6 +1015,7 @@ var WeatherView = {
       }
       els.daily.innerHTML = dh;
     }
+    if (scroller) scroller.scrollTop = scrollKeep;
   },
 
   /* is it daylight at the location right now? (sun vs. moon icon) */
@@ -1882,6 +1938,7 @@ var NewsView = {
   render: function (listEl) {
     if (!this.items) return;
     listEl = listEl || this.els.list;
+    var scrollKeep = listEl.scrollTop;
     var html = "";
     for (var i = 0; i < this.items.length; i++) {
       var it = this.items[i];
@@ -1911,6 +1968,7 @@ var NewsView = {
         "</div>";
     }
     listEl.innerHTML = html;
+    listEl.scrollTop = scrollKeep;
   }
 };
 
@@ -2016,6 +2074,7 @@ var FoodView = {
 
   render: function () {
     if (!this.meals) return;
+    var scrollKeep = this.els.grid.scrollTop;
     var html = "";
     for (var i = 0; i < this.meals.length; i++) {
       var m = this.meals[i];
@@ -2038,6 +2097,7 @@ var FoodView = {
         "</div>";
     }
     this.els.grid.innerHTML = html;
+    this.els.grid.scrollTop = scrollKeep;
     /* image load failure -> emoji placeholder */
     $$("#fd-grid .food-img").forEach(function (img) {
       img.addEventListener("error", function () {
@@ -2864,6 +2924,9 @@ var App = {
     $$("#set-lite button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-lite", b); };
     });
+    $$("#set-density button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-density", b); };
+    });
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
     });
@@ -2879,11 +2942,20 @@ var App = {
 
     /* swipe navigation between tabs — except where touch is spoken for:
        the radar map pans, the showcase carousel slides */
-    var viewsEl = $("#views"), tx = 0, ty = 0;
+    var viewsEl = $("#views"), tx = 0, ty = 0, axis = null;
     viewsEl.addEventListener("touchstart", function (e) {
-      var t = e.touches[0]; tx = t.clientX; ty = t.clientY;
+      var t = e.touches[0]; tx = t.clientX; ty = t.clientY; axis = null;
+    }, { passive: true });
+    /* the first clear move locks the gesture's axis: a vertical scroll
+       stays a scroll even if the finger drifts sideways by lift-off */
+    viewsEl.addEventListener("touchmove", function (e) {
+      if (axis) return;
+      var t = e.touches[0];
+      var dx = Math.abs(t.clientX - tx), dy = Math.abs(t.clientY - ty);
+      if (dx > 14 || dy > 14) axis = dy > dx ? "v" : "h";
     }, { passive: true });
     viewsEl.addEventListener("touchend", function (e) {
+      if (axis === "v") return;
       if (e.target.closest && (e.target.closest("#radar-root") || e.target.closest(".hub-stage"))) return;
       var t = e.changedTouches[0];
       var dx = t.clientX - tx, dy = t.clientY - ty;
@@ -2958,6 +3030,7 @@ var App = {
     this.segMark("#set-units", s.units);
     this.segMark("#set-glass", s.glassTint || "clear");
     this.segMark("#set-lite", s.lite ? "lite" : "standard");
+    this.segMark("#set-density", s.density || "auto");
     /* 0 (Off) is a setting, not an absence: only an unset value falls back
        to the default, or reopening Settings silently re-arms 20s rotation */
     this.segMark("#set-rot", String(s.splitInterval == null ? 20 : s.splitInterval));
@@ -3020,6 +3093,7 @@ var App = {
     s.units = this.segValue("#set-units") || "metric";
     s.glassTint = this.segValue("#set-glass") || "clear";
     s.lite = this.segValue("#set-lite") === "lite";
+    s.density = this.segValue("#set-density") || "auto";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
     if (isNaN(s.splitInterval)) s.splitInterval = 20;
     var nsObj = {};
@@ -3154,8 +3228,9 @@ var Chrome = {
       document.body.classList.toggle("chrome-off", off);
       /* the showcase pager rides along: up while the chrome is, down with it */
       if (off) ShowcaseView.hideBar(); else ShowcaseView.showBar(2200);
-      /* once the layout settles, let size-aware layers re-measure */
-      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 400);
+      /* no synthetic resize any more: the content box no longer changes
+         with the chrome, so size-aware layers have nothing to re-measure
+         and waking the bars costs zero relayout */
     }
     function sleep() {
       self.timer = null;
@@ -3499,6 +3574,7 @@ function boot() {
   FoodSheet.init();
   GoSheet.init();
   NightMode.init();
+  Density.watch();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
   WeatherView.onData = function () { if (App.current === "showcase") ShowcaseView.renderWeather(); };
@@ -3542,7 +3618,7 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Density: Density };
 }
 
 if (document.readyState === "loading") {

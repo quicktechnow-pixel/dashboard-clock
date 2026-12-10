@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v32";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v34";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -183,7 +183,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -212,8 +212,27 @@ var Store = {
       this._raw[name] = raw; this._c[name] = rec;
       return rec;
     } catch (e) { return null; }
+  },
+
+  /* location-scoped caches: a saved place's weather and air data must not
+     leak into another place's view. News and food are place-independent
+     and stay on the plain names. The NWS alerts keep their lat/lon stamp
+     (see Alerts.pick) instead of a suffix, so a moved tablet falls
+     through to derived alerts immediately. */
+  locKey: function () {
+    var s = this.settings;
+    return s.lat === null ? "none" : s.lat.toFixed(4) + "," + s.lon.toFixed(4);
+  },
+  cacheL: function (name, val) { this.cache(name + "@" + this.locKey(), val); },
+  getCachedL: function (name) { return this.getCached(name + "@" + this.locKey()); },
+  /* drop one place's location-scoped caches — called when a saved place
+     is removed and it is not the place currently being viewed */
+  dropL: function (name, lat, lon) {
+    try { localStorage.removeItem("dash.cache." + name + "@" + lat.toFixed(4) + "," + lon.toFixed(4) + ".v1"); } catch (e) {}
   }
 };
+
+function placeKey(p) { return p.lat.toFixed(4) + "," + p.lon.toFixed(4); }
 
 /* ================================================================
    ASTRO — sun position, sunrise/sunset, moon phase & drawing
@@ -425,7 +444,7 @@ var Sky = {
          device (stale or mis-set location), a "day" sun there would
          paint the UI light while the device says midnight — trust the
          device's local solar time in that case. */
-      var wd = WeatherView.data || (Store.getCached("weather") || {}).d;
+      var wd = WeatherView.data || (Store.getCachedL("weather") || {}).d;
       if (wd && wd.utc_offset_seconds !== undefined) {
         var locOff = wd.utc_offset_seconds / 3600;
         var devOff = -date.getTimezoneOffset() / 60;
@@ -677,7 +696,7 @@ function wmo(code, isDay) {
 }
 
 var WeatherView = {
-  els: {}, data: null, lastFetch: 0, fetching: false,
+  els: {}, data: null, lastFetch: 0, fetching: false, gen: 0,
   lastOk: 0, errs: 0,
 
   init: function () {
@@ -723,7 +742,7 @@ var WeatherView = {
      device clock) shows up as a ~12h split — e.g. midnight on the tablet but
      "12p" in the hourly strip. Surface it instead of silently mismatching. */
   tzInfo: function () {
-    var wd = this.data || (Store.getCached("weather") || {}).d;
+    var wd = this.data || (Store.getCachedL("weather") || {}).d;
     if (!wd || wd.utc_offset_seconds === undefined) return null;
     var loc = wd.utc_offset_seconds / 3600;
     var dev = -new Date().getTimezoneOffset() / 60;
@@ -756,7 +775,7 @@ var WeatherView = {
       this.els.meta.textContent = "";
       return;
     }
-    var cached = Store.getCached("weather");
+    var cached = Store.getCachedL("weather");
     if (!this.data && cached) { this.data = cached.d; this.render(); }
     this.refresh(false);
   },
@@ -778,15 +797,19 @@ var WeatherView = {
     if (!force && Date.now() - this.lastFetch < 15 * 60000) return;
     if (Store.settings.lat === null) return;
     var self = this;
+    var gen = this.gen;               /* a location change mid-flight invalidates this fetch */
     this.fetching = true;
     this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
     fetch(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
+        /* the old place's response must never land under the new place's
+           cache key or render as its weather — the place moved mid-flight */
+        if (gen !== self.gen) return;
         self.data = data;
         self.lastOk = Math.floor(Date.now() / 1000);
         self.errs = 0;
-        Store.cache("weather", data);
+        Store.cacheL("weather", data);
         self.render();
         Rain.sync(data);
         /* the meta line is a clock glyph and the time; the sentence lives
@@ -799,8 +822,9 @@ var WeatherView = {
       })
       .catch(function (e) {
         self.errs++;
+        if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!self.data) {
-          var c = Store.getCached("weather");
+          var c = Store.getCachedL("weather");
           if (c) {
             self.data = c.d;
             self.render();
@@ -1191,7 +1215,7 @@ var AQI_BANDS = [
 ];
 
 var AirQuality = {
-  data: null, lastFetch: 0, fetching: false,
+  data: null, lastFetch: 0, fetching: false, gen: 0,
   lastOk: 0, errs: 0,
 
   url: function () {
@@ -1217,25 +1241,28 @@ var AirQuality = {
     if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
     if (Store.settings.lat === null) return;
     var self = this;
+    var gen = this.gen;               /* a location change mid-flight invalidates this fetch */
     this.fetching = true;
     this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
     fetch(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
+        if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
           throw new Error("no AQI data");
         self.data = d.current;
         self.lastOk = Math.floor(Date.now() / 1000);
         self.errs = 0;
-        Store.cache("aq", d.current);
+        Store.cacheL("aq", d.current);
         if (self.onData) self.onData();
       })
       .catch(function () {
         self.errs++;
         /* last-good copy stands in for a dead feed; with nothing cached
            the chip simply never appears */
+        if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!self.data) {
-          var c = Store.getCached("aq");
+          var c = Store.getCachedL("aq");
           if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null) {
             self.data = c.d;
             if (self.onData) self.onData();
@@ -3075,6 +3102,32 @@ var App = {
       b.onclick = function () { b.classList.toggle("on"); };
     });
 
+    /* saved places: delegated, because openSettings rebuilds the chips */
+    $("#set-places").addEventListener("click", function (e) {
+      var t = e.target;
+      var chip = t.closest ? t.closest(".chip") : null;
+      if (!chip) return;
+      var i = parseInt(chip.getAttribute("data-i"), 10);
+      if (t.closest && t.closest(".chip-x")) {
+        var pl = Store.settings.places;
+        if (!Array.isArray(pl)) { self.renderPlaces(); return; }
+        if (!isNaN(i) && i >= 0 && i < pl.length) {
+          var gone = pl[i];
+          pl.splice(i, 1); Store.save();
+          /* the removed place's per-location caches are unreachable now;
+             the place being viewed keeps its live last-good copy */
+          if (gone && typeof gone.lat === "number" && placeKey(gone) !== Store.locKey()) {
+            Store.dropL("weather", gone.lat, gone.lon);
+            Store.dropL("aq", gone.lat, gone.lon);
+          }
+        }
+        self.renderPlaces();
+        return;
+      }
+      if (chip.id === "set-place-add") { self.addPlace(); return; }
+      if (!isNaN(i)) self.switchPlace(i);
+    });
+
     /* swipe navigation between tabs — except where touch is spoken for:
        the radar map pans, the showcase carousel slides */
     var viewsEl = $("#views"), tx = 0, ty = 0;
@@ -3169,6 +3222,7 @@ var App = {
       if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
       else b.classList.remove("on");
     });
+    this.renderPlaces();
     var alt = Sky.currentAlt(new Date());
     var mp = Astro.moonPhase(new Date());
     var tz = WeatherView.tzInfo();
@@ -3244,14 +3298,19 @@ var App = {
     this.updateLocLabel();
     toast("Settings saved");
 
-    /* react to the change */
+    /* react to the change — KEEP IN STEP with App.afterLocationChange():
+       a step added to one and not the other silently misses form saves
+       (or chip switches). Deliberate differences are commented at both. */
     document.documentElement.classList.toggle("lite", s.lite);
     /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
     if (s.lite) Rain.setOn(false);
-    else Rain.sync(WeatherView.data || (Store.getCached("weather") || {}).d);
+    else Rain.sync(WeatherView.data || (Store.getCachedL("weather") || {}).d);
     NightMode.check();           /* the new window / idle limit take effect now */
     NightMode.schedule();
     ClockView.updateSkyDependents(true);
+    /* a fetch in flight for the pre-save location must not land under
+       the post-save cache keys (see afterLocationChange) */
+    WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     /* same reset for the air chip: a new location means a new number,
@@ -3300,6 +3359,81 @@ var App = {
     var el = $("#loc-label");
     if (s.lat !== null) el.textContent = s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2));
     else el.textContent = "Set location";
+  },
+
+  /* ---- saved places ---- */
+  renderPlaces: function () {
+    /* corrupted storage must not make Settings unreachable: this runs
+       inside openSettings, before the modal is even shown */
+    var pl = Array.isArray(Store.settings.places) ? Store.settings.places : [];
+    var html = "", i;
+    for (i = 0; i < pl.length; i++) {
+      var act = pl[i].lat === Store.settings.lat && pl[i].lon === Store.settings.lon;
+      html += '<button class="chip' + (act ? " on" : "") + '" data-i="' + i + '">' +
+        esc(pl[i].label) + '<span class="chip-x" title="Remove this place">×</span></button>';
+    }
+    html += '<button class="chip add" id="set-place-add">＋ save current</button>';
+    $("#set-places").innerHTML = html;
+  },
+
+  addPlace: function () {
+    var s = Store.settings;
+    if (s.lat === null) { toast("Set a location first"); return; }
+    if (!Array.isArray(s.places)) s.places = [];
+    var key = Store.locKey(), i;
+    for (i = 0; i < s.places.length; i++) if (placeKey(s.places[i]) === key) { this.renderPlaces(); return; }
+    s.places.push({ label: s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2)), lat: s.lat, lon: s.lon });
+    Store.save();
+    this.renderPlaces();
+    toast("Saved place");
+  },
+
+  switchPlace: function (i) {
+    var p = (Store.settings.places || [])[i];
+    if (!p) return;
+    var s = Store.settings;
+    s.lat = p.lat; s.lon = p.lon; s.label = p.label || "";
+    Store.save();
+    /* keep the open form honest about the new location */
+    $("#set-lat").value = s.lat;
+    $("#set-lon").value = s.lon;
+    $("#set-label").value = s.label;
+    this.renderPlaces();
+    this.afterLocationChange();
+    toast("Location: " + (p.label || "saved place"));
+  },
+
+  /* the reaction every location change needs, shared by saved-place
+     switches: caches are per-place now, so only the live data and the
+     visible surfaces need nudging.
+     KEEP IN STEP with the reaction block in saveSettings — a step added
+     to one and not the other silently misses chip switches (or form
+     saves). The differences are deliberate and commented at both ends. */
+  afterLocationChange: function () {
+    this.updateLocLabel();
+    /* invalidate any fetch still in flight for the old place: its
+       response must not land under the new place's cache keys */
+    WeatherView.gen++; AirQuality.gen++;
+    WeatherView.data = null; WeatherView.lastFetch = 0;
+    AirQuality.data = null; AirQuality.lastFetch = 0;
+    Rain.sync(null);                  /* the old place's rain must not keep animating */
+    AirQuality.refresh(false);
+    /* the old place's official alerts must not linger on the clock:
+       pick(null) clears the stamp mismatch (or keeps a cache that
+       genuinely belongs to the new place); the derived list stays
+       empty until the new place's weather lands */
+    Alerts.list = Alerts.pick(null); Alerts.render();
+    if (this.current === "weather") WeatherView.show();
+    if (this.current === "showcase") {
+      ShowcaseView.renderClock(true);
+      ShowcaseView.renderWeather();   /* re-reads weather for the new location */
+      ShowcaseView.renderSlide();
+      ShowcaseView.startTimers();
+    }
+    ClockView.updateSkyDependents(true);
+    RadarView.frames = [];
+    RadarView.layers = [];
+    if (RadarView.onScreen()) RadarView.show();
   }
 };
 
@@ -3697,6 +3831,12 @@ function scheduleNextMinute() {
 
 function boot() {
   Store.load();
+  /* one-time hygiene: the pre-saved-places single-location caches are
+     orphaned by the @lat,lon keying (nothing reads the plain keys any
+     more) — drop them instead of leaking quota on a kiosk that runs
+     for months */
+  localStorage.removeItem("dash.cache.weather.v1");
+  localStorage.removeItem("dash.cache.aq.v1");
   applyUrlParams();
   /* before first paint: lite mode must never flash the glass version */
   document.documentElement.classList.toggle("lite", Store.settings.lite);

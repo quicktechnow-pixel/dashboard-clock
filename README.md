@@ -49,6 +49,15 @@ the air crosses **100** the showcase card grows a line for it, the same
 way a severe-weather alert does. A region the model doesn't cover
 simply means no chip; the rest of the dashboard never misses it.
 
+## Calendar
+
+Settings ▸ **Calendar feed** takes an ICS URL (opt-in, off by default) and
+puts the next three events on the clock — timed as times, all-day as
+Today / Tomorrow / weekday. The URL is fetched through the allorigins CORS
+proxy like the RSS feeds, so don't paste one you wouldn't share. Parsing is
+deliberately minimal: VEVENTs, summaries, locations, and the two DTSTART
+shapes feeds actually use.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

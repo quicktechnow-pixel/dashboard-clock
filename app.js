@@ -183,7 +183,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -1226,6 +1226,120 @@ var AirQuality = {
     return '<div class="wx-stat" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
       '<span class="s-label">' + svgIcon("air") + "</span>" +
       '<span class="s-val" style="color:' + b.col + '">' + v + "</span></div>";
+  }
+};
+
+/* ================================================================
+   CALENDAR — an opt-in ICS feed on the clock. The URL is the user's
+   own and rides the allorigins CORS proxy like the RSS feeds, so the
+   Settings row says so plainly. Parsing is deliberately minimal:
+   VEVENT unfolding, DTSTART/DTEND/SUMMARY/LOCATION, DATE values and
+   Z-vs-floating times — enough for the feeds a wall calendar actually
+   uses, none of the RFC's edge cabinets. Off until a URL is set.
+   ================================================================ */
+var Calendar = {
+  data: null, lastFetch: 0, fetching: false,
+
+  refresh: function (force) {
+    var url = Store.settings.calendarUrl;
+    if (!url) return;
+    if (this.fetching) return;
+    if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
+    var self = this;
+    this.fetching = true;
+    this.lastFetch = Date.now();
+    fetch(NEWS_PROXY + encodeURIComponent(url))
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (txt) {
+        self.data = self.parse(txt);
+        Store.cache("calendar", self.data);
+        self.render();
+      })
+      .catch(function () {
+        /* last-good copy stands in; with nothing cached the clock
+           simply shows no events */
+        if (!self.data) {
+          var c = Store.getCached("calendar");
+          if (c && c.d) { self.data = c.d; self.render(); }
+        }
+      })
+      .then(function () { self.fetching = false; });
+  },
+
+  unesc: function (s) {
+    return s.replace(/\\n/gi, " ").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\");
+  },
+
+  /* one DTSTART/DTEND value -> Date, or null. DATE values anchor at
+     midnight; Z means UTC, anything else floats on the device clock —
+     the pragmatic reading for feeds without TZID. */
+  when: function (v) {
+    var m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(v || "");
+    if (!m) return null;
+    var y = +m[1], mo = +m[2] - 1, d = +m[3];
+    if (!m[4]) return new Date(y, mo, d);
+    if (m[7]) return new Date(Date.UTC(y, mo, d, +m[4], +m[5], +(m[6] || 0)));
+    return new Date(y, mo, d, +m[4], +m[5], +(m[6] || 0));
+  },
+
+  parse: function (txt) {
+    /* unfold: a line starting with space or tab continues the previous */
+    var lines = String(txt).replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    var flat = [], i;
+    for (i = 0; i < lines.length; i++) {
+      if (/^[ \t]/.test(lines[i]) && flat.length) flat[flat.length - 1] += lines[i].slice(1);
+      else flat.push(lines[i]);
+    }
+    var events = [], cur = null;
+    for (i = 0; i < flat.length; i++) {
+      var line = flat[i];
+      if (/^BEGIN:VEVENT/i.test(line)) { cur = {}; continue; }
+      if (/^END:VEVENT/i.test(line)) { if (cur && cur.start) events.push(cur); cur = null; continue; }
+      if (!cur) continue;
+      var ci = line.indexOf(":");
+      if (ci < 0) continue;
+      var key = line.slice(0, ci).split(";")[0].toUpperCase();
+      var val = line.slice(ci + 1);
+      if (key === "DTSTART") { cur.start = this.when(val.trim()); cur.allDay = val.indexOf("T") < 0; }
+      else if (key === "DTEND") cur.end = this.when(val.trim());
+      else if (key === "SUMMARY") cur.title = this.unesc(val);
+      else if (key === "LOCATION") cur.where = this.unesc(val);
+    }
+    return events;
+  },
+
+  /* the next few events, soonest first; an hour of grace so an event
+     starting right now still reads as upcoming */
+  upcoming: function (n) {
+    var now = Date.now(), out = [], i, e;
+    var list = (this.data || []).slice();
+    for (i = 0; i < list.length; i++) {
+      e = list[i];
+      if (e.start && e.start.getTime() >= now - 3600000) out.push(e);
+    }
+    out.sort(function (a, b) { return a.start.getTime() - b.start.getTime(); });
+    return out.slice(0, n || 3);
+  },
+
+  render: function () {
+    var el = $("#ck-events");
+    if (!el) return;
+    var up = this.upcoming(3);
+    if (!Store.settings.calendarUrl || !up.length) { el.hidden = true; el.innerHTML = ""; return; }
+    var now = new Date(), html = "", i;
+    var day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    for (i = 0; i < up.length; i++) {
+      var e = up[i], s = e.start;
+      var diffDays = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - day0) / 86400000);
+      var when;
+      if (e.allDay) when = diffDays === 0 ? "Today" : diffDays === 1 ? "Tomorrow" : DAYS_SHORT[s.getDay()];
+      else when = (diffDays === 0 ? "" : DAYS_SHORT[s.getDay()] + " ") + Time.short(s);
+      html += '<div class="ck-ev" title="' + esc(e.where || e.title || "") + '">' +
+        '<span class="ck-ev-when">' + esc(when) + "</span>" +
+        '<span class="ck-ev-title">' + esc(e.title || "(event)") + "</span></div>";
+    }
+    el.hidden = false;
+    el.innerHTML = html;
   }
 };
 
@@ -2965,6 +3079,7 @@ var App = {
     this.segMark("#set-nidle", String(s.nightIdle || 5));
     $("#set-night-from").value = s.nightFrom || "20:00";
     $("#set-night-to").value = s.nightTo || "06:00";
+    $("#set-cal").value = s.calendarUrl || "";
     var ns = s.newsSources || {};
     $$("#set-news .chip").forEach(function (b) {
       if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
@@ -2998,6 +3113,7 @@ var App = {
 
   saveSettings: function () {
     var s = Store.settings;
+    var calBefore = s.calendarUrl || "";
     var lat = parseFloat($("#set-lat").value);
     var lon = parseFloat($("#set-lon").value);
     if (isNaN(lat) || lat < -90 || lat > 90 || isNaN(lon) || lon < -180 || lon > 180) {
@@ -3027,6 +3143,8 @@ var App = {
       nsObj[b.getAttribute("data-v")] = b.classList.contains("on");
     });
     s.newsSources = nsObj;
+    s.calendarUrl = $("#set-cal").value.trim();
+    if (s.calendarUrl !== calBefore) { Calendar.data = null; Calendar.lastFetch = 0; Calendar.refresh(false); }
     Store.save();
     $("#modal-backdrop").classList.remove("show");
     this.updateLocLabel();
@@ -3470,6 +3588,8 @@ function minuteTick() {
   try { ClockView.updateSkyDependents(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
   try { AirQuality.refresh(false); } catch (e) {}
+  try { Calendar.refresh(false); } catch (e) {}
+  try { Calendar.render(); } catch (e) {}
   try { NewsView.refresh(false); } catch (e) {}
   try { FoodView.refresh(false); } catch (e) {}
   scheduleNextMinute();
@@ -3513,6 +3633,7 @@ function boot() {
   Chrome.init();
   Rain.sync(WeatherView.data);   /* cached weather may already be on screen */
   AirQuality.refresh(false);     /* the air chip loads with the first weather */
+  Calendar.refresh(false);       /* and the calendar with its URL, if any */
   /* kiosk longevity: a fresh load every 4 hours clears slow leaks and
      picks up any published change. It waits out an open dialog or a hand
      on the glass, so a refresh lands when nobody is mid-read; a screen
@@ -3542,7 +3663,7 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar };
 }
 
 if (document.readyState === "loading") {

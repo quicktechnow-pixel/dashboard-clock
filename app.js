@@ -658,6 +658,7 @@ function wmo(code, isDay) {
 
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false,
+  lastOk: 0, errs: 0,
 
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
@@ -763,6 +764,7 @@ var WeatherView = {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         self.data = data;
+        self.lastOk = Date.now();
         Store.cache("weather", data);
         self.render();
         Rain.sync(data);
@@ -775,6 +777,7 @@ var WeatherView = {
         if (self.onData) self.onData();
       })
       .catch(function (e) {
+        self.errs++;
         if (!self.data) {
           var c = Store.getCached("weather");
           if (c) {
@@ -1168,6 +1171,7 @@ var AQI_BANDS = [
 
 var AirQuality = {
   data: null, lastFetch: 0, fetching: false,
+  lastOk: 0, errs: 0,
 
   url: function () {
     var s = Store.settings;
@@ -1200,10 +1204,12 @@ var AirQuality = {
         if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
           throw new Error("no AQI data");
         self.data = d.current;
+        self.lastOk = Date.now();
         Store.cache("aq", d.current);
         if (self.onData) self.onData();
       })
       .catch(function () {
+        self.errs++;
         /* last-good copy stands in for a dead feed; with nothing cached
            the chip simply never appears */
         if (!self.data) {
@@ -1236,6 +1242,7 @@ var AirQuality = {
    ================================================================ */
 var RadarView = {
   els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
+  lastOk: 0, errs: 0,
   playing: false, timer: null, refreshTimer: null,
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
@@ -1323,6 +1330,7 @@ var RadarView = {
           return;
         }
         self.idx = self.frames.length - 1;
+        self.lastOk = Date.now();
         self.buildLayers();
         self.buildScrub();
         self.layout();
@@ -1331,6 +1339,7 @@ var RadarView = {
         self.checkCoverage();
       })
       .catch(function (e) {
+        self.errs++;
         self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
       });
   },
@@ -1796,6 +1805,7 @@ var NEWS_CAPS = { hn: 8, devto: 6, gh: 6, ars: 5, tc: 5, bbc: 5, npr: 5, guardia
 
 var NewsView = {
   els: {}, items: null, lastFetch: 0, fetching: false,
+  srcOk: {}, srcErr: {},
 
   init: function () {
     this.els = { list: $("#hn-list"), refresh: $("#hn-refresh") };
@@ -1861,8 +1871,13 @@ var NewsView = {
     });
     allSettled(jobs).then(function (res) {
       var lists = [];
-      res.forEach(function (r) {
-        if (r.status === "fulfilled" && r.value && r.value.length) lists.push(r.value);
+      res.forEach(function (r, k) {
+        if (r.status === "fulfilled") {
+          self.srcOk[ids[k]] = Date.now();
+          if (r.value && r.value.length) lists.push(r.value);
+        } else {
+          self.srcErr[ids[k]] = (self.srcErr[ids[k]] || 0) + 1;
+        }
       });
       if (!lists.length) throw new Error("no sources returned");
       self.items = self.merge(lists);
@@ -1963,6 +1978,7 @@ var FoodSheet = {
 
 var FoodView = {
   els: {}, meals: null, lastFetch: 0, fetching: false,
+  lastOk: 0, errs: 0,
 
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
@@ -2006,10 +2022,12 @@ var FoodView = {
       });
       if (!meals.length) throw new Error("no meals returned");
       self.meals = meals;
+      self.lastOk = Date.now();
       Store.cache("food", meals);
       self.render();
       if (self.onData) self.onData();
     }).catch(function () {
+      self.errs++;
       if (!self.meals) self.renderFallback();
     }).then(function () { self.fetching = false; });
   },
@@ -2760,6 +2778,29 @@ var VIEWS = [
   { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
 ];
 
+/* Settings ▸ feed health: one glance at whether each feed is alive.
+   lastOk is stamped on success and errs counts failed attempts, so a
+   feed that died at 2am on a wall tablet shows as a stale stamp or a
+   ✗n here — instead of being noticed only as an absence. */
+function feedHealth() {
+  function cell(name, t, errs) {
+    return name + " " + (t ? timeAgo(t) : "—") + (errs ? " ✗" + errs : "");
+  }
+  var en = NewsView.enabled(), okN = 0, errN = 0, newest = 0, i;
+  for (i = 0; i < en.length; i++) {
+    if (NewsView.srcOk[en[i]]) okN++;
+    errN += NewsView.srcErr[en[i]] || 0;
+    newest = Math.max(newest, NewsView.srcOk[en[i]] || 0);
+  }
+  return "feeds — " + [
+    cell("wx", WeatherView.lastOk, WeatherView.errs),
+    cell("air", AirQuality.lastOk, AirQuality.errs),
+    cell("news " + okN + "/" + en.length, newest, errN),
+    cell("food", FoodView.lastOk, FoodView.errs),
+    cell("radar", RadarView.lastOk, RadarView.errs)
+  ].join(" · ");
+}
+
 var App = {
   current: "clock",
 
@@ -2978,6 +3019,7 @@ var App = {
       ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
       (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
       " · build " + BUILD;
+    $("#set-health").textContent = feedHealth();
     $("#modal-backdrop").classList.add("show");
   },
 

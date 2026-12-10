@@ -183,7 +183,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true } },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -212,8 +212,22 @@ var Store = {
       this._raw[name] = raw; this._c[name] = rec;
       return rec;
     } catch (e) { return null; }
-  }
+  },
+
+  /* location-scoped caches: a saved place's weather and air data must not
+     leak into another place's view. News and food are place-independent
+     and stay on the plain names. The NWS alerts keep their lat/lon stamp
+     (see Alerts.pick) instead of a suffix, so a moved tablet falls
+     through to derived alerts immediately. */
+  locKey: function () {
+    var s = this.settings;
+    return s.lat === null ? "none" : s.lat.toFixed(4) + "," + s.lon.toFixed(4);
+  },
+  cacheL: function (name, val) { this.cache(name + "@" + this.locKey(), val); },
+  getCachedL: function (name) { return this.getCached(name + "@" + this.locKey()); }
 };
+
+function placeKey(p) { return p.lat.toFixed(4) + "," + p.lon.toFixed(4); }
 
 /* ================================================================
    ASTRO — sun position, sunrise/sunset, moon phase & drawing
@@ -425,7 +439,7 @@ var Sky = {
          device (stale or mis-set location), a "day" sun there would
          paint the UI light while the device says midnight — trust the
          device's local solar time in that case. */
-      var wd = WeatherView.data || (Store.getCached("weather") || {}).d;
+      var wd = WeatherView.data || (Store.getCachedL("weather") || {}).d;
       if (wd && wd.utc_offset_seconds !== undefined) {
         var locOff = wd.utc_offset_seconds / 3600;
         var devOff = -date.getTimezoneOffset() / 60;
@@ -735,7 +749,7 @@ var WeatherView = {
       this.els.meta.textContent = "";
       return;
     }
-    var cached = Store.getCached("weather");
+    var cached = Store.getCachedL("weather");
     if (!this.data && cached) { this.data = cached.d; this.render(); }
     this.refresh(false);
   },
@@ -763,7 +777,7 @@ var WeatherView = {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         self.data = data;
-        Store.cache("weather", data);
+        Store.cacheL("weather", data);
         self.render();
         Rain.sync(data);
         /* the meta line is a clock glyph and the time; the sentence lives
@@ -776,7 +790,7 @@ var WeatherView = {
       })
       .catch(function (e) {
         if (!self.data) {
-          var c = Store.getCached("weather");
+          var c = Store.getCachedL("weather");
           if (c) {
             self.data = c.d;
             self.render();
@@ -1200,14 +1214,14 @@ var AirQuality = {
         if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
           throw new Error("no AQI data");
         self.data = d.current;
-        Store.cache("aq", d.current);
+        Store.cacheL("aq", d.current);
         if (self.onData) self.onData();
       })
       .catch(function () {
         /* last-good copy stands in for a dead feed; with nothing cached
            the chip simply never appears */
         if (!self.data) {
-          var c = Store.getCached("aq");
+          var c = Store.getCachedL("aq");
           if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null) {
             self.data = c.d;
             if (self.onData) self.onData();
@@ -2877,6 +2891,21 @@ var App = {
       b.onclick = function () { b.classList.toggle("on"); };
     });
 
+    /* saved places: delegated, because openSettings rebuilds the chips */
+    $("#set-places").addEventListener("click", function (e) {
+      var t = e.target;
+      var chip = t.closest ? t.closest(".chip") : null;
+      if (!chip) return;
+      var i = parseInt(chip.getAttribute("data-i"), 10);
+      if (t.closest && t.closest(".chip-x")) {
+        if (!isNaN(i)) { Store.settings.places.splice(i, 1); Store.save(); }
+        self.renderPlaces();
+        return;
+      }
+      if (chip.id === "set-place-add") { self.addPlace(); return; }
+      if (!isNaN(i)) self.switchPlace(i);
+    });
+
     /* swipe navigation between tabs — except where touch is spoken for:
        the radar map pans, the showcase carousel slides */
     var viewsEl = $("#views"), tx = 0, ty = 0;
@@ -2970,6 +2999,7 @@ var App = {
       if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
       else b.classList.remove("on");
     });
+    this.renderPlaces();
     var alt = Sky.currentAlt(new Date());
     var mp = Astro.moonPhase(new Date());
     var tz = WeatherView.tzInfo();
@@ -3036,7 +3066,7 @@ var App = {
     document.documentElement.classList.toggle("lite", s.lite);
     /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
     if (s.lite) Rain.setOn(false);
-    else Rain.sync(WeatherView.data || (Store.getCached("weather") || {}).d);
+    else Rain.sync(WeatherView.data || (Store.getCachedL("weather") || {}).d);
     NightMode.check();           /* the new window / idle limit take effect now */
     NightMode.schedule();
     ClockView.updateSkyDependents(true);
@@ -3088,6 +3118,59 @@ var App = {
     var el = $("#loc-label");
     if (s.lat !== null) el.textContent = s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2));
     else el.textContent = "Set location";
+  },
+
+  /* ---- saved places ---- */
+  renderPlaces: function () {
+    var pl = Store.settings.places || [];
+    var html = "", i;
+    for (i = 0; i < pl.length; i++) {
+      var act = pl[i].lat === Store.settings.lat && pl[i].lon === Store.settings.lon;
+      html += '<button class="chip' + (act ? " on" : "") + '" data-i="' + i + '">' +
+        esc(pl[i].label) + '<span class="chip-x" title="Remove this place">×</span></button>';
+    }
+    html += '<button class="chip add" id="set-place-add">＋ save current</button>';
+    $("#set-places").innerHTML = html;
+  },
+
+  addPlace: function () {
+    var s = Store.settings;
+    if (s.lat === null) { toast("Set a location first"); return; }
+    var key = Store.locKey(), i;
+    for (i = 0; i < s.places.length; i++) if (placeKey(s.places[i]) === key) { this.renderPlaces(); return; }
+    s.places.push({ label: s.label || (s.lat.toFixed(2) + ", " + s.lon.toFixed(2)), lat: s.lat, lon: s.lon });
+    Store.save();
+    this.renderPlaces();
+    toast("Saved place");
+  },
+
+  switchPlace: function (i) {
+    var p = (Store.settings.places || [])[i];
+    if (!p) return;
+    var s = Store.settings;
+    s.lat = p.lat; s.lon = p.lon; s.label = p.label || "";
+    Store.save();
+    /* keep the open form honest about the new location */
+    $("#set-lat").value = s.lat;
+    $("#set-lon").value = s.lon;
+    $("#set-label").value = s.label;
+    this.renderPlaces();
+    this.afterLocationChange();
+    toast("Location: " + (p.label || "saved place"));
+  },
+
+  /* the reaction every location change needs, shared by saved-place
+     switches: caches are per-place now, so only the live data and the
+     visible surfaces need nudging */
+  afterLocationChange: function () {
+    this.updateLocLabel();
+    WeatherView.data = null; WeatherView.lastFetch = 0;
+    AirQuality.data = null; AirQuality.lastFetch = 0;
+    AirQuality.refresh(false);
+    if (this.current === "weather") WeatherView.show();
+    if (this.current === "showcase") ShowcaseView.renderWeather();
+    ClockView.updateSkyDependents(true);
+    if (RadarView.onScreen()) RadarView.show();
   }
 };
 

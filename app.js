@@ -734,6 +734,9 @@ var WeatherView = {
           slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }, 460);
       } else {
+        /* closing the slot is a fresh intent: a pause asked for before the
+           close must not freeze the map on the next open */
+        RadarView.userPaused = false;
         RadarView.hide();
       }
     };
@@ -1457,12 +1460,20 @@ var RadarView = {
     $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
     this.els.play.onclick = function () {
       /* a pause the visitor asked for is remembered across view switches
-         and the ten-minute refresh; only an explicit play clears it */
+         and the ten-minute refresh; an explicit play — or closing the
+         slot, which is a fresh intent — clears it */
       if (self.playing) { self.userPaused = true; self.stopPlay(); }
       else { self.userPaused = false; self.startPlay(); }
     };
     this.bindGestures();
     this.bindScrub();
+    /* onScreen() gates layout() while the tab is hidden, so a ten-minute
+       refresh that lands while hidden mints layers nobody positioned —
+       re-layout the moment the document is visible again. The gate makes
+       it a no-op when the map is closed or its view is not active. */
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) self.layout();
+    });
   },
 
   show: function () {
@@ -1533,7 +1544,13 @@ var RadarView = {
     if (this._fetching) return;
     this._fetching = true;
     var self = this;
-    fetch("https://api.rainviewer.com/public/weather-maps.json")
+    var req;
+    /* a synchronous throw (the spec says fetch shouldn't, but the latch
+       must not stay pinned if one does) becomes a rejection like any
+       other failure */
+    try { req = fetch("https://api.rainviewer.com/public/weather-maps.json"); }
+    catch (e) { req = Promise.reject(e); }
+    req
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (m) {
         var past = (m.radar && m.radar.past) || [];
@@ -1569,7 +1586,9 @@ var RadarView = {
            arm-and-consume flag */
         if (self.autoArm) {
           self.autoArm = false;
-          if (self.frames.length > 1 && !self.playing) self.startPlay();
+          /* …and a settings change that cleared frames and re-armed this
+             flag must not yank a paused map back into playback either */
+          if (self.frames.length > 1 && !self.playing && !self.userPaused) self.startPlay();
         }
         self.checkCoverage();
       })
@@ -1582,7 +1601,10 @@ var RadarView = {
           self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
         }
       })
-      .then(function () { self._fetching = false; });
+      /* both arms release the latch: even a throw inside the catch handler
+         (which would otherwise skip a plain onFulfilled) must not pin it */
+      .then(function () { self._fetching = false; },
+            function () { self._fetching = false; });
   },
 
   buildLayers: function () {
@@ -2961,6 +2983,7 @@ var ShowcaseView = {
       setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
     } else {
       placeRadar("wx");
+      RadarView.userPaused = false;   /* closing the slot is a fresh intent */
       RadarView.hide();
     }
   },

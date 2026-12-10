@@ -1242,7 +1242,9 @@ var Calendar = {
 
   refresh: function (force) {
     var url = Store.settings.calendarUrl;
-    if (!url) return;
+    /* no feed configured: drop any stale events and hide the block now,
+       rather than leaving the last URL's events on the clock */
+    if (!url) { this.data = null; this.render(); return; }
     if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
     var self = this;
@@ -1252,14 +1254,14 @@ var Calendar = {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
       .then(function (txt) {
         self.data = self.parse(txt);
-        Store.cache("calendar", self.data);
+        Store.cache("calendar:" + url, self.data);
         self.render();
       })
       .catch(function () {
-        /* last-good copy stands in; with nothing cached the clock
-           simply shows no events */
+        /* last-good copy of THIS feed stands in; with nothing cached the
+           clock simply shows no events */
         if (!self.data) {
-          var c = Store.getCached("calendar");
+          var c = Store.getCached("calendar:" + url);
           if (c && c.d) { self.data = c.d; self.render(); }
         }
       })

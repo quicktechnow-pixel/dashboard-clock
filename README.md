@@ -71,10 +71,20 @@ while its listed start is still upcoming.
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass
-blur, the starfield, the rain overlay and the sun pulse, and shortens the
-radar loop. Everything still works — only the compositor-heavy effects go.
-The radar itself keeps its memory in check everywhere: an OpenStreetMap
-basemap plus at most three frames of 256px tiles are ever loaded.
+blur, the starfield, the rain overlay and the sun pulse, and walks the
+radar loop slower. Everything still works — only the compositor-heavy
+effects go. The radar itself keeps its memory in check everywhere: an
+OpenStreetMap basemap plus at most three frames of 256px tiles are ever
+loaded, whatever the loop length.
+
+## Radar
+
+The weather view carries a precipitation radar — RainViewer frames over an
+OpenStreetMap basemap. Every frame the service publishes (about two hours
+of past, plus the nowcast when it has one) crossfades in a loop the moment
+the panel opens; the timeline in the bottom deck scrubs or pauses it and
+the stamp reads out the minute on screen. The map takes a drag to pan, a
+tap to glide to that point, and a pinch, a wheel or the buttons to zoom.
 
 ## Files
 

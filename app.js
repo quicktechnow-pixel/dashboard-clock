@@ -1418,13 +1418,17 @@ var Calendar = {
 
 /* ================================================================
    VIEW: RADAR  (RainViewer public API — no key needed)
-   Dependency-free slippy-map renderer: drag to pan, buttons/wheel
-   to zoom, double-tap to zoom in, the play button animates frames.
+   Dependency-free slippy-map renderer: every frame the service
+   publishes crossfades in a loop the panel opens into; drag pans,
+   a still tap glides the view to the tapped point, pinch / wheel /
+   buttons zoom, double-tap zooms in. The timeline and the play +
+   zoom controls share one bottom deck so nothing floats on the map.
    ================================================================ */
 var RadarView = {
   els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
   lastOk: 0, errs: 0,
-  playing: false, timer: null, refreshTimer: null,
+  playing: false, timer: null, refreshTimer: null, playMs: 450,
+  autoArm: false, _glide: 0, _pinchStep: 0, _layoutQ: false,
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
   TILE_COLOR: "2",      // colour scheme — verified against live API
@@ -1470,8 +1474,15 @@ var RadarView = {
     this.lon = Store.settings.lon;
     this.els.title.textContent = "Radar" + (Store.settings.label ? " · " + Store.settings.label : "");
     this.els.note.textContent = this.frames.length ? "" : "Loading radar…";
+    this.autoArm = true;
     if (!this.frames.length) this.fetchFrames();
-    else { this.layout(); this.setFrame(this.idx); }
+    else {
+      this.autoArm = false;   /* nothing left to fetch: play now, and do
+                                 not re-arm the autoplay behind a paused map */
+      this.layout();
+      this.setFrame(this.idx);
+      if (this.frames.length > 1 && !this.playing) this.startPlay();
+    }
     var self = this;
     requestAnimationFrame(function () { self.layout(); });
     clearTimeout(this.refreshTimer);
@@ -1483,6 +1494,8 @@ var RadarView = {
 
   hide: function () {
     this.stopPlay();
+    this.cancelGlide();
+    this.autoArm = false;
     clearTimeout(this.refreshTimer);
   },
 
@@ -1499,13 +1512,19 @@ var RadarView = {
       .then(function (m) {
         var past = (m.radar && m.radar.past) || [];
         var nowc = (m.radar && m.radar.nowcast) || [];
-        /* lite mode walks a shorter loop: two past frames + the nowcast */
-        var keep = Store.settings.lite ? 2 : 4;
-        var pastK = past.slice(-keep);
-        self.frames = pastK.concat(nowc);
-        /* the past/nowcast boundary is where the KEPT past frames end —
+        /* Every frame RainViewer publishes, past and nowcast alike: the
+           past runs to about two hours now, and a loop that kept a couple
+           of them read as two stills blinking at each other. Memory is
+           bounded regardless — pruneTiles keeps three layers of tiles
+           live at any moment, and the frames array is only {time, path}.
+           Lite walks the same loop, just slower. */
+        self.frames = past.concat(nowc);
+        /* the past/nowcast boundary is where the kept past frames end —
            the scrubber tints against it, the frame label reads from it */
-        self.nowcastStart = pastK.length;
+        self.nowcastStart = past.length;
+        self.playMs = Store.settings.lite
+          ? clamp(Math.round(14000 / Math.max(1, self.frames.length)), 380, 900)
+          : clamp(Math.round(9000 / Math.max(1, self.frames.length)), 240, 600);
         if (!self.frames.length) {
           self.els.note.textContent = "No radar frames available right now.";
           return;
@@ -1518,6 +1537,14 @@ var RadarView = {
         self.layout();
         self.setFrame(self.idx);
         self.els.note.textContent = "";
+        /* the loop is the point of the panel, so opening it runs the
+           loop — but a ten-minute refresh while the map is open must not
+           yank a map the visitor paused back into playback, hence the
+           arm-and-consume flag */
+        if (self.autoArm) {
+          self.autoArm = false;
+          if (self.frames.length > 1 && !self.playing) self.startPlay();
+        }
         self.checkCoverage();
       })
       .catch(function (e) {
@@ -1543,7 +1570,54 @@ var RadarView = {
       map.appendChild(d);
       this.layers.push(d);
     }
+    this.syncFade();
     this.pruneTiles();
+  },
+
+  /* the crossfade is half the playback step: long enough for one frame
+     to melt into the next, short enough that the loop never lags the
+     timeline. Set inline so a lite-mode slowdown carries the fade with it. */
+  syncFade: function () {
+    var ms = Math.max(120, Math.round(this.playMs * 0.5));
+    for (var j = 0; j < this.layers.length; j++) {
+      this.layers[j].style.transition = "opacity " + ms + "ms linear";
+    }
+  },
+
+  /* ---- tap to pan ----
+     A still, short press is not a drag: glide the centre to the
+     geographic point under the finger, eased, so a tap feels like the
+     map settling under it instead of doing nothing. */
+  tapPan: function (e) {
+    var map = this.els.map, rect = map.getBoundingClientRect();
+    if (!rect.width || !rect.height || this.lat === null) return;
+    var c = this.project(this.lat, this.lon, this.z);
+    var n = Math.pow(2, this.z);
+    var wx = clamp(c.x * 256 - rect.width / 2 + (e.clientX - rect.left), 0, n * 256);
+    var wy = clamp(c.y * 256 - rect.height / 2 + (e.clientY - rect.top), 0, n * 256);
+    var p = this.unproject(wx / 256, wy / 256, this.z);
+    this.glideTo(clamp(p.lat, -85, 85), p.lon);
+  },
+
+  glideTo: function (tla, tlo) {
+    var self = this;
+    this.cancelGlide();
+    var fla = this.lat, flo = this.lon;
+    var dlo = ((tlo - flo + 540) % 360) - 180;   /* shortest way round */
+    var t0 = Date.now(), D = 340;
+    var step = function () {
+      var k = clamp((Date.now() - t0) / D, 0, 1);
+      var e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      self.lat = clamp(fla + (tla - fla) * e, -85, 85);
+      self.lon = ((flo + dlo * e + 180) % 360 + 360) % 360 - 180;
+      self.queueLayout();
+      self._glide = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this._glide = requestAnimationFrame(step);
+  },
+
+  cancelGlide: function () {
+    if (this._glide) { cancelAnimationFrame(this._glide); this._glide = 0; }
   },
 
   /* ---- web-mercator projection ---- */
@@ -1692,6 +1766,7 @@ var RadarView = {
   setZoom: function (nz, evt) {
     nz = clamp(Math.round(nz), 3, 7);
     if (nz === this.z) return;
+    this.cancelGlide();
     var map = this.els.map;
     var rect = map.getBoundingClientRect();
     var w = rect.width, h = rect.height;
@@ -1719,16 +1794,63 @@ var RadarView = {
     this.layout();
   },
 
+  /* ---- map gestures ----
+     Pointer bookkeeping for all of it: one pointer pans (and a still,
+     short tap glides the view to the tapped point), two pinch-zoom. The
+     pinch steps whole zoom levels anchored on the finger midpoint — the
+     same maths the wheel and the +/− buttons already use — because the
+     tile source only publishes integer zooms and a fractional zoom would
+     mean scaling half-decoded tiles on the oldest tablets this runs on.
+     Every listener is on the map itself: the deck, the pills and the
+     timeline are siblings above it and keep their own gestures. */
   bindGestures: function () {
-    var map = this.els.map, self = this, drag = null;
+    var map = this.els.map, self = this;
+    var ptrs = {}, pinch = null, drag = null;
+    var count = function () { var k = 0, id; for (id in ptrs) k++; return k; };
+    var mid = function () {
+      var sx = 0, sy = 0, k = 0, id;
+      for (id in ptrs) { sx += ptrs[id].x; sy += ptrs[id].y; k++; }
+      return k ? { clientX: sx / k, clientY: sy / k } : null;
+    };
+    var spread = function () {
+      var ids = [], id;
+      for (id in ptrs) ids.push(id);
+      if (ids.length < 2) return 0;
+      var a = ptrs[ids[0]], b = ptrs[ids[1]];
+      return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    };
     map.addEventListener("pointerdown", function (e) {
-      drag = { x: e.clientX, y: e.clientY, lat: self.lat, lon: self.lon };
+      self.cancelGlide();
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
       try { map.setPointerCapture(e.pointerId); } catch (err) {}
       e.preventDefault();
+      if (count() === 2) {
+        drag = null;
+        pinch = { d0: spread() || 1, z0: self.z };
+      } else {
+        drag = { x: e.clientX, y: e.clientY, lat: self.lat, lon: self.lon, moved: 0, t: Date.now() };
+      }
     });
     map.addEventListener("pointermove", function (e) {
+      if (!ptrs[e.pointerId]) return;
+      ptrs[e.pointerId].x = e.clientX;
+      ptrs[e.pointerId].y = e.clientY;
+      if (pinch && count() >= 2) {
+        /* one zoom step per 180ms at most: a fast pinch then reads as a
+           smooth stepped zoom instead of a blur of jumps, and the tile
+           CDNs are not asked for a whole map's worth of tiles per frame */
+        if (Date.now() - (self._pinchStep || 0) < 180) return;
+        var zt = pinch.z0 + Math.log(spread() / pinch.d0) / Math.LN2;
+        var nz = clamp(Math.round(zt), 3, self.MAX_Z);
+        if (nz !== self.z) {
+          self._pinchStep = Date.now();
+          self.setZoom(nz, mid());
+        }
+        return;
+      }
       if (!drag) return;
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
       var c = self.project(drag.lat, drag.lon, self.z);
       var n = Math.pow(2, self.z);
       var nx = c.x - dx / 256;
@@ -1738,8 +1860,29 @@ var RadarView = {
       self.lon = p.lon;
       self.queueLayout();
     });
-    map.addEventListener("pointerup", function () { drag = null; });
-    map.addEventListener("pointercancel", function () { drag = null; });
+    var lift = function (e) {
+      /* a lift that leaves the map with a single, still, short pointer
+         down is a tap: glide to the point under it */
+      var tap = drag && count() === 1 && drag.moved < 10 && Date.now() - drag.t < 400;
+      delete ptrs[e.pointerId];
+      if (count() < 2) pinch = null;
+      if (count() === 0) {
+        if (tap) self.tapPan(e);
+        drag = null;
+      } else if (count() === 1) {
+        /* one finger left after a pinch: re-anchor the pan where it is
+           now so the map does not jump under the finger */
+        var id;
+        for (id in ptrs) break;
+        drag = { x: ptrs[id].x, y: ptrs[id].y, lat: self.lat, lon: self.lon, moved: 99, t: 0 };
+      }
+    };
+    map.addEventListener("pointerup", lift);
+    map.addEventListener("pointercancel", function (e) {
+      delete ptrs[e.pointerId];
+      if (count() < 2) pinch = null;
+      drag = null;
+    });
     map.addEventListener("wheel", function (e) {
       e.preventDefault();
       self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
@@ -1801,7 +1944,10 @@ var RadarView = {
     for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("on", i === this.idx);
   },
 
-  /* ---- frame animation ---- */
+  /* ---- frame animation ----
+     The loop step comes from playMs (fetchFrames): the whole published
+     frame list in roughly nine seconds, slower in lite mode, so the
+     animation reads as one continuous sweep whatever the frame count. */
   startPlay: function () {
     if (this.frames.length < 2) return;
     this.playing = true;
@@ -1810,7 +1956,7 @@ var RadarView = {
     this.timer = setInterval(function () {
       self.idx = (self.idx + 1) % self.frames.length;
       self.setFrame(self.idx);
-    }, 450);
+    }, this.playMs);
   },
   stopPlay: function () {
     this.playing = false;

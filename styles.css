@@ -63,7 +63,7 @@ body.raining #rain { opacity: 1; }
   transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
 }
 #topbar:hover { opacity: 1; }
-/* kiosk chrome: top bar recedes with the tab bar while idle */
+/* kiosk chrome: top bar recedes while idle (the hub fab rides along) */
 body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-events: none; }
 #loc-btn {
   font-size: 15px; color: var(--fg); padding: 9px 16px; border-radius: 999px;
@@ -72,14 +72,13 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 #gear-btn { font-size: 19px; width: 42px; height: 42px; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--fg); }
 
 /* ================= views ================= */
+/* Full-bleed and constant: the chrome bars are fixed overlays that
+   surface and recede on their own, so the view area never resizes or
+   shifts with them — that reflow used to jank every transition.
+   (Chrome module toggles body.chrome-off; only the overlays move.) */
 #views {
-  position: fixed; top: 42px; bottom: 86px; left: 0; right: 0; z-index: 1;
-  transition: top 0.34s cubic-bezier(0.22, 0.9, 0.3, 1),
-              bottom 0.34s cubic-bezier(0.22, 0.9, 0.3, 1);
+  position: fixed; top: 0; bottom: 0; left: 0; right: 0; z-index: 1;
 }
-/* kiosk chrome: while idle the bars recede and the content reclaims
-   their strips (Chrome module toggles body.chrome-off) */
-body.chrome-off #views { top: 0; bottom: 0; }
 .view {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   display: flex; flex-direction: column; overflow: hidden;
@@ -108,11 +107,9 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .error-card .err-detail { font-size: 13px; margin-bottom: 14px; word-break: break-word; }
 
 /* ================= icons — inline SVG, no emoji ================= */
-/* .ic: stroke icons that inherit text color (buttons, tab bar, chips) */
+/* .ic: stroke icons that inherit text color (buttons, hub menu, chips) */
 .ic { width: 1.15em; height: 1.15em; flex: 0 0 auto; }
 .btn { gap: 7px; }
-.tab-ic { display: flex; align-items: center; justify-content: center; }
-.tab-ic .ic { width: 24px; height: 24px; }
 #gear-btn .ic { width: 20px; height: 20px; }
 #loc-btn .ic { width: 16px; height: 16px; }
 #bat-chip .ic { width: 24px; height: 15px; }
@@ -129,7 +126,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
    Kept to a handful of big panels — every backdrop-filter layer forces
    the GPU to re-blur whatever is behind it, so small controls below
    deliberately skip it (same rim & fill, slightly denser, much faster). */
-.lg, #tabbar {
+.lg {
   background:
     linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
@@ -157,15 +154,15 @@ body.chrome-off #views { top: 0; bottom: 0; }
   background: linear-gradient(135deg, rgba(255,255,255,0.13) 0%, rgba(255,255,255,0) 42%);
 }
 /* springy press feedback */
-.btn, .tab, #loc-btn, #gear-btn {
+.btn, #loc-btn, #gear-btn {
   transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
 }
-.btn:active, .tab:active, #loc-btn:active, #gear-btn:active {
+.btn:active, #loc-btn:active, #gear-btn:active {
   transform: scale(1.06); filter: brightness(1.18);
 }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
-  .lg, #tabbar, .hub-clock, .hub-wx, .wx-now {
+  .lg, .hub-clock, .hub-wx, .wx-now {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -179,7 +176,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
    animated), the starfield and rain park (JS side), and the sun stops
    pulsing. Toggled from Settings ▸ Performance; html.lite. */
 .lite { --lg-bf: none; }
-.lite .lg, .lite #tabbar, .lite .hub-clock, .lite .hub-wx, .lite .wx-now {
+.lite .lg, .lite .hub-clock, .lite .hub-wx, .lite .wx-now {
   backdrop-filter: none; -webkit-backdrop-filter: none;
   background: var(--card);
 }
@@ -221,7 +218,9 @@ body.chrome-off #views { top: 0; bottom: 0; }
 
 
 /* ================= view header (mini clock) ================= */
-.view-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 4px; }
+/* the generous top padding is the constant clearance for the floating
+   top bar — #views runs full-bleed now, so headers start below it */
+.view-head { display: flex; align-items: center; justify-content: space-between; padding: 52px 20px 4px; }
 .view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* ================= weather view ================= */
@@ -238,7 +237,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 #view-weather::-webkit-scrollbar { width: 6px; }
 #view-weather::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
 #view-weather > * { flex: 0 0 auto; }
-/* hero: a liquid-glass slab echoing the clock / tab bar so the weather reads
+/* hero: a liquid-glass slab echoing the clock / hub menu so the weather reads
    as a designed surface instead of a plain box */
 .wx-now {
   margin-top: 8px; display: block;
@@ -499,9 +498,11 @@ body.chrome-off #views { top: 0; bottom: 0; }
   pointer-events: none;
 }
 /* floating clock cluster — a liquid-glass slab so the date/time keep
-   contrast over full-bleed photos, echoing the tab bar / sheet language */
+   contrast over full-bleed photos, echoing the hub menu / sheet language.
+   The top offset is constant: the floating top bar overlays the stage,
+   so the slab parks below it whether or not the chrome is showing. */
 .hub-clock {
-  position: absolute; top: clamp(12px, 2.2vmin, 26px); left: clamp(14px, 2.6vw, 32px); z-index: 5;
+  position: absolute; top: clamp(50px, 7.2vmin, 74px); left: clamp(14px, 2.6vw, 32px); z-index: 5;
   display: flex; align-items: center; gap: clamp(12px, 2.2vmin, 22px);
   pointer-events: none;   /* swipes pass through to the carousel */
   padding: clamp(14px, 2.6vmin, 30px) clamp(20px, 3.4vmin, 40px);
@@ -616,9 +617,10 @@ body.chrome-off #views { top: 0; bottom: 0; }
 /* nothing to page through (one story, feeds down) — stand down */
 .hub-stage.nav-off .sp-nav { opacity: 0; pointer-events: none; }
 /* compact weather read-out: same glass language as the clock slab, parked
-   top-right like the date. Radar expands in the column beneath it. */
+   top-right like the date (below the floating top bar's constant strip).
+   Radar expands in the column beneath it. */
 .hub-side {
-  position: absolute; top: clamp(12px, 2.2vmin, 26px); right: clamp(14px, 2.6vw, 32px); z-index: 6;
+  position: absolute; top: clamp(50px, 7.2vmin, 74px); right: clamp(14px, 2.6vw, 32px); z-index: 6;
   width: var(--wx-w); display: flex; flex-direction: column; gap: 10px;
 }
 .hub-wx {
@@ -699,7 +701,7 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .hub-side .radar-slot.open { height: clamp(170px, 34vh, 360px); }
 #radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
 #radar-map { border-radius: 20px; }
-/* the hub panel is smaller than the tab's: trim the HUD to match */
+/* the hub panel is smaller than the weather view's: trim the HUD to match */
 .hub-side .radar-hud-title { display: none; }
 .hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
 .hub-side .radar-src { display: none; }
@@ -807,18 +809,18 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .wxh-skel .d-b { width: 62%; height: clamp(14px, 2.4vmin, 26px); }
 .wxh-skel .g-b { width: 82%; height: clamp(18px, 2.9vmin, 30px); }
 
-/* the weather tab hero's shimmer: big temp block over a row of chip slots */
+/* the weather view hero's shimmer: big temp block over a row of chip slots */
 .wx-skel { display: flex; flex-direction: column; gap: clamp(10px, 1.8vmin, 18px); }
 .wx-skel .a { width: 46%; height: clamp(40px, 7vmin, 76px); }
 .wx-skel .chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px; }
 .wx-skel .chips .skel { height: clamp(56px, 9vmin, 84px); border-radius: 14px; }
 
-/* news tab shimmer: a rank square and a headline bar per row */
+/* news view shimmer: a rank square and a headline bar per row */
 .hn-skel .row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 8px; }
 .hn-skel .rk { width: 26px; height: 26px; border-radius: 8px; flex: none; }
 .hn-skel .tt { flex: 1; height: 20px; }
 .hn-skel .tt.short { max-width: 62%; }
-/* food tab shimmer: photo slots sized like the real cards */
+/* food view shimmer: photo slots sized like the real cards */
 .food-grid .fsk { height: 240px; border-radius: 16px; }
 /* the headline keeps to the room the clock slab leaves it: three lines on a
    tall screen, two once that strip takes a bigger share of a shorter one */
@@ -837,24 +839,39 @@ body.chrome-off #views { top: 0; bottom: 0; }
 /* alternating section tint (news rows) */
 .news-item:nth-child(even) { background: transparent; border-color: transparent; }
 
-/* ================= tab bar ================= */
-#tabbar {
-  position: fixed; bottom: 12px; left: 12px; right: 12px; height: 68px; z-index: 20;
-  display: flex; border-radius: 30px; padding: 5px; gap: 4px;
+/* ================= hub menu =================
+   One small floating button + a glass popover — sections a tap away
+   without a bar ever claiming a strip of the screen; rides with the
+   chrome so the idle kiosk picture stays clean. The popover carries
+   .lg (glass); z 30/31 sits above the top bar (20) and the pager (6),
+   below the modals (50). */
+#hub-fab {
+  position: fixed; right: 14px; bottom: 14px; z-index: 30;
+  width: 52px; height: 52px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: var(--fg);
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.06) 45%, var(--glass-lo) 100%) border-box;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
   transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
 }
-body.chrome-off #tabbar {
-  transform: translateY(130%); opacity: 0; pointer-events: none;
+#hub-fab .ic { width: 22px; height: 22px; }
+#hub-fab:active { transform: scale(1.08); }
+body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-events: none; }
+#hub-pop {
+  position: fixed; right: 14px; bottom: 76px; z-index: 31;
+  width: 216px; padding: 8px; border-radius: 24px;
+  display: flex; flex-direction: column; gap: 4px;
+  opacity: 0; visibility: hidden; transform: translateY(10px) scale(0.97);
+  transform-origin: 100% 100%;
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 0.9, 0.3, 1), visibility 0s linear 0.26s;
 }
-.tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--fg-dim); border-radius: 24px; }
-.tab-ic { font-size: 26px; line-height: 1; }
-.tab-lb { font-size: 13px; letter-spacing: 0.03em; }
-.tab.active {
-  color: var(--accent);
-  background: var(--glass-fill);
-  box-shadow: inset 0 1px 0 var(--glass-inset-top), 0 2px 10px rgba(0,0,0,0.18);
-}
-.tab.active .tab-lb { font-weight: 600; }
+#hub-pop.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.22, 0.9, 0.3, 1); }
+#hub-pop .hub-item { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border-radius: 16px; font-size: 16px; color: var(--fg); text-align: left; }
+#hub-pop .hub-item .ic { width: 20px; height: 20px; color: var(--fg-dim); }
+#hub-pop .hub-item.on { background: var(--glass-fill); color: var(--accent); font-weight: 600; }
+#hub-pop .hub-item.on .ic { color: var(--accent); }
 
 /* ================= settings modal ================= */
 #modal-backdrop {
@@ -937,8 +954,11 @@ body.chrome-off #tabbar {
 }
 
 /* ================= toast ================= */
+/* centered and low: the tab bar used to own this strip; now only the
+   corner-anchored hub fab lives down here, and centered-vs-corner never
+   collides */
 #toast {
-  position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%) translateY(20px);
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
   z-index: 60; color: var(--fg);
   font-size: 16px; padding: 12px 22px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s;

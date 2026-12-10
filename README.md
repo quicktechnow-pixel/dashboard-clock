@@ -9,6 +9,16 @@ Open the GitHub Pages URL on the tablet and add it to the home screen:
 - **iOS Safari:** Share → Add to Home Screen
 - **Android Chrome:** Menu → Add to Home screen
 
+## Navigation
+
+The showcase is the home surface: the floating clock and the corner weather
+card over the news/food carousel, edge to edge. A small floating menu button
+in the bottom-right corner — it appears with the auto-hiding chrome — opens
+the sections: **Weather**, **News**, **Food**. Swiping (or the arrow keys)
+still pages between sections. The clock is the night/idle surface: night mode
+parks the screen on it after a spell without a touch, and the first touch
+hands it back.
+
 ## Night mode
 
 Inside the window in Settings ▸ **Night mode** (default **20:00 → 06:00**, on

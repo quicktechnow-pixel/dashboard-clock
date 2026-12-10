@@ -15,7 +15,11 @@
 
   Views: clock · showcase · weather · news · food  (radar lives in weather)
          showcase = clock + a corner weather card over one story/dish card,
-                    built by one card template, paged with the tap arrows
+                    built by one card template, paged with the tap arrows.
+         The showcase is the home surface; the sections (weather · news ·
+         food) live in the hub menu — floating button #hub-fab, popover
+         #hub-pop — and on the swipe ring. The clock is the night/idle
+         surface, not a menu stop.
 
   PERFORMANCE: Settings ▸ Performance ▸ Lite drops the glass blur,
          starfield, rain and sun pulse for older tablets; the radar keeps
@@ -25,7 +29,8 @@
     1. Add a <section class="view" id="view-xxx"> with its markup.
     2. Write a module object: var MyView = { init: function(){}, show: function(){}, hide: function(){} };
     3. Add to the VIEWS array: { id:"xxx", icon:svgIcon("bell"), label:"Alerts", mod: MyView }
-       That's it — tabs, swipe navigation and routing pick it up.
+       and to NAV_IDS (the swipe ring) if it should page. That's it — the
+       hub menu (#hub-fab / #hub-pop) and the routing pick the new view up.
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
@@ -179,7 +184,8 @@
 
 </div>
 
-<div id="tabbar" class="lg"></div>
+<button id="hub-fab" aria-label="Sections" aria-haspopup="menu" aria-expanded="false" aria-controls="hub-pop"><span data-ic="grid"></span></button>
+<div id="hub-pop" class="lg" role="menu" aria-label="Sections"></div>
 
 <!-- ============ SETTINGS ============ -->
 <div id="modal-backdrop">

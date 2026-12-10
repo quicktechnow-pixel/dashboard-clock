@@ -8,7 +8,7 @@
 <title>Dashboard</title>
 <!--
   ============================================================
-  TABLET DASHBOARD (v19) — three files, no build step, no dependencies
+  TABLET DASHBOARD (v31) — three files, no build step, no dependencies
     index.html   this markup
     styles.css   every rule, including the glass recipe the sky repaints
     app.js       the app: views, fetchers, and the rain worker source
@@ -18,6 +18,9 @@
          showcase = clock + a corner weather card over one story/dish card,
                     built by one card template, paged with the tap arrows
 
+  PERFORMANCE: Settings ▸ Performance ▸ Lite drops the glass blur,
+         starfield, rain and sun pulse for older tablets.
+
   TO ADD A NEW VIEW LATER:
     1. Add a <section class="view" id="view-xxx"> with its markup.
     2. Write a module object: var MyView = { init: function(){}, show: function(){}, hide: function(){} };
@@ -26,6 +29,7 @@
 
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: windy.com (external popup)
+    Air     : air-quality-api.open-meteo.com (US AQI)
     News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
               ars technica + techcrunch RSS via api.allorigins.win
     Food    : www.themealdb.com
@@ -60,6 +64,8 @@
     </div>
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
+    <div class="ck-alerts" id="ck-alerts" hidden role="button" tabindex="0"
+         title="Open the weather view"></div>
   </section>
 
   <!-- ============ VIEW: SHOWCASE — clock + weather read-out over a news/food stage ============ -->
@@ -92,6 +98,8 @@
             <span class="skel g-b"></span>
           </div>
         </div>
+        <div class="wxh-alert" id="sp-alert" hidden role="button" tabindex="0"
+             title="Open the weather view"></div>
       </div>
       <div class="sp-track" id="sp-track">
         <div class="sp-slide sp-slide-news">
@@ -121,6 +129,7 @@
       <div id="wx-tzwarn-text"></div>
       <button class="btn mini" id="wx-tz-fix"><span data-ic="pin"></span> Use device location</button>
     </div>
+    <div class="wx-alerts" id="wx-alerts" hidden></div>
     <div class="wx-now card" id="wx-now"><div class="wx-skel" aria-hidden="true"><span class="skel a"></span><div class="chips"><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span><span class="skel"></span></div></div></div>
     <div class="section-title">Rest of today</div>
     <div class="hr-wrap" id="wx-hourly"></div>
@@ -191,6 +200,13 @@
       </div>
     </div>
     <div class="set-row">
+      <label>PERFORMANCE</label>
+      <div class="seg" id="set-lite">
+        <button data-v="standard">Standard</button><button data-v="lite">Lite</button>
+      </div>
+    </div>
+    <p class="fineprint set-hint">Lite drops the glass blur, starfield, rain and sun pulse — smoother on older tablets.</p>
+    <div class="set-row">
       <label>SHOWCASE ROTATION</label>
       <div class="seg" id="set-rot">
         <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
@@ -204,15 +220,21 @@
     </div>
     <div class="set-cols">
       <div class="set-row">
-        <label>CLOCK AT</label>
+        <label>NIGHT FROM</label>
         <input type="time" id="set-night-from" step="60">
       </div>
       <div class="set-row">
-        <label>SHOWCASE AT</label>
+        <label>NIGHT TO</label>
         <input type="time" id="set-night-to" step="60">
       </div>
     </div>
-    <p class="fineprint set-hint">The clock takes the screen at the first time, the showcase at the second. A span may cross midnight — 20:00 until 06:00.</p>
+    <div class="set-row">
+      <label>IDLE → CLOCK AFTER</label>
+      <div class="seg" id="set-nidle">
+        <button data-v="2">2m</button><button data-v="5">5m</button><button data-v="10">10m</button><button data-v="30">30m</button>
+      </div>
+    </div>
+    <p class="fineprint set-hint">Between these times the clock takes the screen after that long without a touch; the first touch brings the showcase back. A span may cross midnight — 20:00 until 06:00.</p>
     <div class="set-row">
       <label>NEWS SOURCES</label>
       <div class="chips" id="set-news">
@@ -233,7 +255,7 @@
       <button class="btn" id="set-cancel">Cancel</button>
       <button class="btn" id="set-save" style="background:var(--accent);color:#0b1220;font-weight:600">Save</button>
     </div>
-    <p class="fineprint">Weather: Open-Meteo · Radar: Windy (opens in a popup) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
+    <p class="fineprint">Weather & air quality: Open-Meteo · Radar: Windy (opens in a popup) · Food: TheMealDB.<br>News: HN, Dev.to, GitHub + Ars Technica, TechCrunch, BBC, NPR, Guardian, Al Jazeera, Science Daily (RSS feeds via allorigins proxy). Data loads from the internet; the last good copy is cached on this device.</p>
   </div>
 </div>
 
@@ -246,6 +268,14 @@
   <a class="btn" id="fs-recipe" href="#" target="_blank" rel="noopener"><span data-ic="book"></span> View recipe</a>
   <a class="btn" id="fs-search" href="#" target="_blank" rel="noopener"><span data-ic="search"></span> Search for recipes</a>
   <button class="btn fs-cancel" id="fs-cancel">Cancel</button>
+</div>
+
+<!-- ============ GO CONFIRMATION SHEET — asked before leaving the dashboard ============ -->
+<div id="go-backdrop"></div>
+<div id="go-sheet" class="lg">
+  <div id="go-name"></div>
+  <a class="btn" id="go-open" href="#" target="_blank" rel="noopener"><span data-ic="ext"></span> Open in a new tab</a>
+  <button class="btn go-cancel" id="go-cancel">Stay on the dashboard</button>
 </div>
 
 <script src="app.js" defer></script>

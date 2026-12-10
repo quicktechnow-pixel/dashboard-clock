@@ -11,18 +11,51 @@ Open the GitHub Pages URL on the tablet and add it to the home screen:
 
 ## Night mode
 
-The kiosk hands the screen to the clock in the evening and takes it back for
-the showcase in the morning. Settings ▸ **Night mode** holds the two times
-(default **20:00 → 06:00**, on by default); a span may cross midnight.
+Inside the window in Settings ▸ **Night mode** (default **20:00 → 06:00**, on
+by default; a span may cross midnight), the screen follows hands instead of a
+schedule: after **Idle → clock after** minutes without a touch (2/5/10/30), the
+clock takes the screen, and the first touch hands it back.
 
-- At the first time the clock view takes over; at the second the showcase does.
-- A tap that moves the screen by hand is left alone until the next boundary.
+- No boundary ever yanks a page mid-use, and the idle mark survives reloads:
+  a self-refresh in the middle of use resumes the same clock instead of
+  booting you off the showcase.
 - A page parked on weather, news or food is never pulled away.
 - Turn it **Off** to leave the view to whoever is holding the tablet.
 
-Times are the tablet's own clock. The check runs on the minute, and again when
-the page wakes from sleep, so a span walked through while asleep is caught up
-on the next load or wake.
+## Leaving the dashboard
+
+Stray taps never fling the kiosk at another site: every outbound link (a story
+card, a news row) is intercepted and answered with a
+confirmation sheet — open it, or stay. The page also refreshes itself every
+four hours, but only when nobody has touched the screen for two minutes and no
+dialog is open.
+
+## Severe weather alerts
+
+When severe weather is present it shows on the clock (a strip under the
+date), on the showcase (a line in the weather card) and as cards at the top
+of the weather view. Tap any of them to jump to the weather view. Where the
+US National Weather Service covers the location (`api.weather.gov`), its
+live alerts are shown with an NWS tag; everywhere else, warning-grade
+conditions (thunderstorm, ice, heavy snow or rain, storm-force gusts,
+extreme heat or cold) are derived from the Open-Meteo forecast and labelled
+as a heads-up. Both are cached like the rest of the weather.
+
+## Air quality
+
+The weather view carries a **US AQI** chip — Open-Meteo's keyless
+air-quality API (the CAMS global model), tinted by EPA band — and when
+the air crosses **100** the showcase card grows a line for it, the same
+way a severe-weather alert does. A region the model doesn't cover
+simply means no chip; the rest of the dashboard never misses it.
+
+## Performance
+
+Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass
+blur, the starfield, the rain overlay and the sun pulse. Everything still
+works — only the compositor-heavy effects go. The radar is no longer built
+in: both radar buttons open Windy's rain map in a popup, so no map tiles
+are ever loaded on the dashboard itself.
 
 ## Files
 

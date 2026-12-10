@@ -209,6 +209,15 @@ body.chrome-off #views { top: 0; bottom: 0; }
 }
 .t-mer { font-size: 0.26em; font-weight: 600; color: var(--accent); margin-left: 0.18em; }
 .date { font-size: 5vmin; font-weight: 450; opacity: 1; color: var(--fg-dim); }
+/* sunrise/sunset + day length under the date (ClockView.updateSkyDependents) */
+.ck-astro {
+  margin-top: 1.8vmin; display: inline-flex; align-items: center; gap: 9px;
+  font-size: clamp(15px, 2.4vmin, 24px); color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ck-astro .ic { width: 1.15em; height: 1.15em; }
+.ck-astro .ck-daylen { opacity: 0.75; margin-left: 8px; }
+.ck-astro[hidden] { display: none; }
 
 
 /* ================= view header (mini clock) ================= */

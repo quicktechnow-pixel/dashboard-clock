@@ -92,3 +92,16 @@ Dash.App.show("weather") // jump to a view
 ```
 
 URL parameters work too — see the comment at the top of `index.html`.
+
+## Smoke test
+
+`dev/smoke.mjs` is dev-only — the shipped page stays three files with no
+dependencies. It serves the repo root itself, boots the page in headless
+Chromium and asserts the things that break silently: view routing, the
+keyboard guards, the rotation Off round-trip, and — when the network
+allows — the weather chips and the radar scrubber.
+
+    cd dev && npm install && npx playwright install chromium && npm run smoke
+
+No bundled browser? It falls back to a system Chrome; set `SMOKE_CHROME`
+to point at one explicitly.

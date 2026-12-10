@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v30";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v32";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -288,7 +288,7 @@ var Astro = {
     if (cosH0 > 1) return { polarNight: true };
     var H0 = Math.acos(cosH0) / RAD;               // hour angle, degrees
     var noonUTC = 12 - lon / 15 - p.eot / 60;      // solar noon in UTC hours
-    var mid = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    var mid = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
     return {
       sunrise: new Date(mid + (noonUTC - H0 / 15) * 3600000),
       sunset:  new Date(mid + (noonUTC + H0 / 15) * 3600000)
@@ -611,7 +611,8 @@ var ClockView = {
   init: function () {
     this.els = {
       time: $("#ck-time"), date: $("#ck-date"),
-      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap")
+      sun: $("#ck-sun"), moon: $("#ck-moon"), moonwrap: $("#ck-moonwrap"),
+      astro: $("#ck-astro")
     };
   },
 
@@ -648,6 +649,25 @@ var ClockView = {
         mirror: Store.settings.lat !== null && Store.settings.lat < 0
       });
     }
+
+    /* sunrise/sunset + day length: the same NOAA math the emblem already
+       uses, so the clock carries the day's shape, not just its hour.
+       Computed, not fetched — and hidden when there is no location or
+       the sun stays put (polar day / night). */
+    if (this.els.astro) {
+      var st = Store.settings;
+      var ss = (st.lat !== null && st.lon !== null) ? Astro.sunriseSunset(now, st.lat, st.lon) : null;
+      if (ss && ss.sunrise) {
+        var mins = Math.max(0, Math.round((ss.sunset - ss.sunrise) / 60000));
+        this.els.astro.hidden = false;
+        this.els.astro.innerHTML =
+          svgIcon("sun") + "<span>" + Time.short(ss.sunrise) + "</span>" +
+          svgIcon("sunset") + "<span>" + Time.short(ss.sunset) + "</span>" +
+          '<span class="ck-daylen">' + Math.floor(mins / 60) + "h " + pad(mins % 60) + "m of daylight</span>";
+      } else {
+        this.els.astro.hidden = true;
+      }
+    }
   },
 
 };
@@ -677,6 +697,7 @@ function wmo(code, isDay) {
 
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false, gen: 0,
+  lastOk: 0, errs: 0,
 
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
@@ -786,6 +807,8 @@ var WeatherView = {
            cache key or render as its weather — the place moved mid-flight */
         if (gen !== self.gen) return;
         self.data = data;
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cacheL("weather", data);
         self.render();
         Rain.sync(data);
@@ -798,6 +821,7 @@ var WeatherView = {
         if (self.onData) self.onData();
       })
       .catch(function (e) {
+        self.errs++;
         if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!self.data) {
           var c = Store.getCachedL("weather");
@@ -1192,6 +1216,7 @@ var AQI_BANDS = [
 
 var AirQuality = {
   data: null, lastFetch: 0, fetching: false, gen: 0,
+  lastOk: 0, errs: 0,
 
   url: function () {
     var s = Store.settings;
@@ -1226,10 +1251,13 @@ var AirQuality = {
         if (!d || !d.current || d.current.us_aqi === undefined || d.current.us_aqi === null)
           throw new Error("no AQI data");
         self.data = d.current;
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cacheL("aq", d.current);
         if (self.onData) self.onData();
       })
       .catch(function () {
+        self.errs++;
         /* last-good copy stands in for a dead feed; with nothing cached
            the chip simply never appears */
         if (gen !== self.gen) return; /* stale: the place moved under this fetch */
@@ -1263,6 +1291,7 @@ var AirQuality = {
    ================================================================ */
 var RadarView = {
   els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
+  lastOk: 0, errs: 0,
   playing: false, timer: null, refreshTimer: null,
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
@@ -1350,6 +1379,8 @@ var RadarView = {
           return;
         }
         self.idx = self.frames.length - 1;
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         self.buildLayers();
         self.buildScrub();
         self.layout();
@@ -1358,6 +1389,7 @@ var RadarView = {
         self.checkCoverage();
       })
       .catch(function (e) {
+        self.errs++;
         self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
       });
   },
@@ -1823,6 +1855,7 @@ var NEWS_CAPS = { hn: 8, devto: 6, gh: 6, ars: 5, tc: 5, bbc: 5, npr: 5, guardia
 
 var NewsView = {
   els: {}, items: null, lastFetch: 0, fetching: false,
+  srcOk: {}, srcErr: {},
 
   init: function () {
     this.els = { list: $("#hn-list"), refresh: $("#hn-refresh") };
@@ -1888,8 +1921,14 @@ var NewsView = {
     });
     allSettled(jobs).then(function (res) {
       var lists = [];
-      res.forEach(function (r) {
-        if (r.status === "fulfilled" && r.value && r.value.length) lists.push(r.value);
+      res.forEach(function (r, k) {
+        if (r.status === "fulfilled") {
+          self.srcOk[ids[k]] = Math.floor(Date.now() / 1000);
+          self.srcErr[ids[k]] = 0;
+          if (r.value && r.value.length) lists.push(r.value);
+        } else {
+          self.srcErr[ids[k]] = (self.srcErr[ids[k]] || 0) + 1;
+        }
       });
       if (!lists.length) throw new Error("no sources returned");
       self.items = self.merge(lists);
@@ -1990,6 +2029,7 @@ var FoodSheet = {
 
 var FoodView = {
   els: {}, meals: null, lastFetch: 0, fetching: false,
+  lastOk: 0, errs: 0,
 
   init: function () {
     this.els = { grid: $("#fd-grid"), shuffle: $("#fd-shuffle") };
@@ -2033,10 +2073,13 @@ var FoodView = {
       });
       if (!meals.length) throw new Error("no meals returned");
       self.meals = meals;
+      self.lastOk = Math.floor(Date.now() / 1000);
+      self.errs = 0;
       Store.cache("food", meals);
       self.render();
       if (self.onData) self.onData();
     }).catch(function () {
+      self.errs++;
       if (!self.meals) self.renderFallback();
     }).then(function () { self.fetching = false; });
   },
@@ -2787,6 +2830,29 @@ var VIEWS = [
   { id: "food",    icon: svgIcon("food"),    label: "Food",    mod: FoodView }
 ];
 
+/* Settings ▸ feed health: one glance at whether each feed is alive.
+   lastOk is stamped on success and errs counts failed attempts, so a
+   feed that died at 2am on a wall tablet shows as a stale stamp or a
+   ✗n here — instead of being noticed only as an absence. */
+function feedHealth() {
+  function cell(name, t, errs) {
+    return name + " " + (t ? timeAgo(t) : "—") + (errs ? " ✗" + errs : "");
+  }
+  var en = NewsView.enabled(), okN = 0, errN = 0, newest = 0, i;
+  for (i = 0; i < en.length; i++) {
+    if (NewsView.srcOk[en[i]]) okN++;
+    errN += NewsView.srcErr[en[i]] || 0;
+    newest = Math.max(newest, NewsView.srcOk[en[i]] || 0);
+  }
+  return "feeds — " + [
+    cell("wx", WeatherView.lastOk, WeatherView.errs),
+    cell("air", AirQuality.lastOk, AirQuality.errs),
+    cell("news " + okN + "/" + en.length, newest, errN),
+    cell("food", FoodView.lastOk, FoodView.errs),
+    cell("radar", RadarView.lastOk, RadarView.errs)
+  ].join(" · ");
+}
+
 var App = {
   current: "clock",
 
@@ -3032,6 +3098,7 @@ var App = {
       ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
       (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
       " · build " + BUILD;
+    $("#set-health").textContent = feedHealth();
     $("#modal-backdrop").classList.add("show");
   },
 

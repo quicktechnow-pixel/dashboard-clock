@@ -407,6 +407,13 @@ body.chrome-off #views { top: 0; bottom: 0; }
 .rs-seg.fc { opacity: 0.45; }
 .rs-seg.on { background: var(--accent); opacity: 1; }
 
+/* upcoming events on the clock (Calendar.render) */
+.ck-events { margin-top: 2vmin; display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.ck-events[hidden] { display: none; }
+.ck-ev { display: flex; gap: 10px; align-items: baseline; font-size: clamp(15px, 2.4vmin, 24px); color: var(--fg-dim); max-width: 92%; }
+.ck-ev-when { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+.ck-ev-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ================= news view ================= */
 #view-news { padding: 0 16px 8px; }
 .news-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; max-width: 900px; width: 100%; margin: 0 auto; padding: 6px 2px; }

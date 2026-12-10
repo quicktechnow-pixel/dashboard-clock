@@ -66,6 +66,7 @@
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
     <div class="ck-astro" id="ck-astro" hidden></div>
+    <div class="ck-events" id="ck-events" hidden></div>
     <div class="ck-alerts" id="ck-alerts" hidden role="button" tabindex="0"
          title="Open the weather view"></div>
   </section>
@@ -259,6 +260,11 @@
       </div>
     </div>
     <p class="fineprint set-hint">Between these times the clock takes the screen after that long without a touch; the first touch brings the showcase back. A span may cross midnight — 20:00 until 06:00.</p>
+    <div class="set-row">
+      <label>CALENDAR FEED (ICS URL)</label>
+      <input type="text" id="set-cal" placeholder="https://example.com/calendar.ics">
+    </div>
+    <p class="fineprint set-hint">Fetched through the allorigins CORS proxy, like the RSS feeds — treat the URL like a password: the proxy sees it and free proxies may log it. Up to three upcoming events show on the clock, timed on this tablet's clock; off until a URL is set. Recurring events are not expanded — a repeat shows only while its listed start is still upcoming.</p>
     <div class="set-row">
       <label>NEWS SOURCES</label>
       <div class="chips" id="set-news">

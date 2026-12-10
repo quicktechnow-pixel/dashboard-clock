@@ -57,6 +57,17 @@ air and the radar follow it; news and food are place-independent), and the
 **×** removes a place. Each place keeps its own cached weather and air
 data, so switching back is instant even offline.
 
+## Calendar
+
+Settings ▸ **Calendar feed** takes an ICS URL (opt-in, off by default) and
+puts the next three events on the clock — timed as times on the tablet's
+clock, all-day as Today / Tomorrow / weekday. The URL is fetched through
+the allorigins CORS proxy like the RSS feeds, so treat it like a password:
+the proxy sees it and free proxies may log it. Parsing is deliberately
+minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
+actually use. Recurrence is not expanded — a repeating event shows only
+while its listed start is still upcoming.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

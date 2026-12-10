@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v29";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v30";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -56,7 +56,8 @@ function allSettled(ps) {
 }
 function timeAgo(ts) {
   var s = Date.now() / 1000 - ts;
-  if (s < 3600) return Math.max(1, Math.floor(s / 60)) + "m ago";
+  if (s < 60) return "now";            /* also covers clock-skewed future stamps */
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
   if (s < 86400) return Math.floor(s / 3600) + "h ago";
   return Math.floor(s / 86400) + "d ago";
 }
@@ -1020,7 +1021,11 @@ var Alerts = {
      heads-ups are the fallback for everywhere else */
   pick: function (d) {
     var c = Store.getCached("alerts.nws");
-    if (c && c.d && c.d.length) return c.d;
+    /* the stamp matters: a tablet that moved would otherwise keep showing
+       the old location's official alerts until the next fetch lands */
+    var s = Store.settings;
+    if (c && c.d && c.d.list && c.d.list.length &&
+        c.d.lat === s.lat && c.d.lon === s.lon) return c.d.list;
     return this.from(d);
   },
 
@@ -1051,7 +1056,7 @@ var Alerts = {
             official: true
           });
         }
-        Store.cache("alerts.nws", list);
+        Store.cache("alerts.nws", { lat: s.lat, lon: s.lon, list: list });
         self.list = list;
         self.render();
       })
@@ -1263,7 +1268,11 @@ var RadarView = {
 
   show: function () {
     if (Store.settings.lat === null) {
-      this.els.map.innerHTML = "";
+      /* clear the frame layers but keep the basemap holder attached:
+         innerHTML="" would detach it for the rest of the session, and a
+         location set later would then render tiles over nothing */
+      var oldLayers = this.els.map.querySelectorAll(".radar-layer");
+      for (var i = 0; i < oldLayers.length; i++) oldLayers[i].remove();
       this.els.frame.textContent = "";
       this.els.scrub.hidden = true;
       this.els.note.textContent = "Set your location in Settings to see radar.";
@@ -1657,7 +1666,7 @@ function fetchHN(limit) {
     .then(function (ids) {
       return allSettled(ids.slice(0, limit).map(function (id) {
         return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
-          .then(function (r) { return r.json(); });
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
       }));
     })
     .then(function (res) {
@@ -2884,10 +2893,20 @@ var App = {
       }
     }, { passive: true });
 
-    /* keyboard (desktop testing) */
+    /* keyboard (desktop testing): arrows page views, Escape closes the
+       settings sheet — but never while a dialog is open or a field has
+       focus, or typing in Settings would swap the view behind the dialog */
     document.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowRight") self.step(1);
-      if (e.key === "ArrowLeft") self.step(-1);
+      if (e.key === "Escape") {
+        $("#modal-backdrop").classList.remove("show");
+        return;
+      }
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      if ($("#modal-backdrop").classList.contains("show")) return;
+      var t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" ||
+                t.isContentEditable)) return;
+      self.step(e.key === "ArrowRight" ? 1 : -1);
     });
 
     /* deep links: #weather etc. switch views without a reload */
@@ -3523,7 +3542,7 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView };
 }
 
 if (document.readyState === "loading") {

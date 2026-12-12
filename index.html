@@ -327,8 +327,11 @@
 </div>
 
 <!-- ============ UV SHEET — today's UV index, hour by hour ============ -->
+<!-- no dialog role, like the food and go sheets: the surface is a sliding
+     panel, and aria-modal would promise an inert background this page
+     doesn't actually build -->
 <div id="uv-backdrop"></div>
-<div id="uv-sheet" class="lg" role="dialog" aria-modal="true" aria-labelledby="uv-name">
+<div id="uv-sheet" class="lg">
   <div id="uv-name"></div>
   <div id="uv-peak"></div>
   <div id="uv-chart"></div>

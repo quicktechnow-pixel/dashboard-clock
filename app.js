@@ -757,6 +757,7 @@ var WeatherView = {
     });
     this.els.now.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.repeat) return;   /* a held key re-opens nothing, as on the card */
       if (e.target.closest && e.target.closest("[data-wxuv]")) { e.preventDefault(); UVSheet.open(); }
     });
     $("#wx-tz-fix").onclick = function () {
@@ -1370,8 +1371,12 @@ var UV_BANDS = [
 ];
 
 var UV = {
+  /* the WHO bands are integer steps and every surface displays the rounded
+     number, so the band is taken off the rounded value too — a 7.4 peak has
+     to read "7 · High" everywhere, never "7 · Very high" */
   band: function (uv) {
-    for (var i = 0; i < UV_BANDS.length; i++) if (uv <= UV_BANDS[i].max) return UV_BANDS[i];
+    var u = Math.round(uv);
+    for (var i = 0; i < UV_BANDS.length; i++) if (u <= UV_BANDS[i].max) return UV_BANDS[i];
     return UV_BANDS[UV_BANDS.length - 1];
   },
 
@@ -1409,7 +1414,7 @@ var UV = {
     return bi;
   },
 
-  /* an hour the way the hourly strip writes it: "1p" / "13:00" */
+  /* an hour the way the chart axis writes it: "1p" / "13" */
   fmtHour: function (h) {
     if (!Time.is12()) return pad(h);
     return (h % 12 || 12) + (h < 12 ? "a" : "p");
@@ -2791,12 +2796,13 @@ var ShowcaseView = {
     this.els.next.onclick = function () { self.stepItem(1); };
     /* weather card: its radar pill unfolds the corner map and its UV pill
        opens the day's curve; a tap anywhere else on the card opens the full
-       weather view (a swipe never counts) */
+       weather view (a swipe never counts — the swipe guard sits above the
+       pills for the same reason) */
     this.els.wx.addEventListener("click", function (e) {
+      if (Date.now() - (self._swipedAt || 0) < 600) return;
       if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
       if (e.target.closest && e.target.closest("[data-wxuv]")) { UVSheet.open(); return; }
       if (wokeRecently()) return;
-      if (Date.now() - (self._swipedAt || 0) < 600) return;
       App.show("weather");
     });
     this.els.wx.addEventListener("keydown", function (e) {

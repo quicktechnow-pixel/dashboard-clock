@@ -284,7 +284,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the UV chip is the one chip that's also a door: it opens the day's
    curve, so it says so with a cursor and a focus ring of its own */
 .wx-stat[data-wxuv] { cursor: pointer; }
-.wx-stat[data-wxuv]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wx-stat[data-wxuv]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
@@ -485,11 +485,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the UV sheet: a little wider so 24 hours of bars get room, the peak
    number carries its band colour, and the chart's text speaks in
    currentColor over the glass */
-#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; }
+#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto; }
 #uv-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
 #uv-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
-#uv-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-#uv-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }
+.uv-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.uv-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }
 #uv-chart { padding: 0 4px; }
 .uv-svg { display: block; width: 100%; height: auto; color: var(--fg-dim); }
 .uv-base { stroke: var(--card-line); stroke-width: 1; }
@@ -770,7 +770,6 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   line-height: 1.3; text-align: left;
 }
 .wxh-uv b { color: var(--fg); font-weight: 600; }
-.wxh-uv .ic { width: 1.1em; height: 1.1em; }
 .wxh-uv:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {

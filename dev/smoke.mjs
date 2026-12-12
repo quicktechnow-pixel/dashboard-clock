@@ -200,8 +200,12 @@ try {
     Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
       request() {
         window.__wk.requests++;
+        /* delayed, so the boot's own pageshow/focus wakes land while the
+           first request is still in flight and cannot mask the ladder */
         if (mode === "reject-once" && window.__wk.requests === 1)
-          return Promise.reject(new DOMException("nope", "NotAllowedError"));
+          return new Promise(function (res, rej) {
+            setTimeout(function () { rej(new DOMException("nope", "NotAllowedError")); }, 150);
+          });
         return Promise.resolve(mk());
       }
     } });
@@ -216,10 +220,11 @@ try {
     await p.waitForFunction(() => !!window.Dash, null, { timeout: 10000 });
     await p.waitForTimeout(settle);
     if (act) await p.evaluate(act);
-    /* the toast is the once-per-boot signal: read it while it lives */
+    /* the toast is the once-per-boot signal, and the request count at this
+       moment is what proves the ladder has not fired early: read both here */
     const early = await p.evaluate(() => {
       const t = document.getElementById("toast");
-      return t && t.classList.contains("show") ? t.textContent : "";
+      return { requests: window.__wk.requests, toast: t && t.classList.contains("show") ? t.textContent : "" };
     });
     /* the backoff ladder's first rung is 5s: outlast it, then look */
     await p.waitForTimeout(7000);
@@ -230,7 +235,8 @@ try {
         status: Dash.Wake.status()
       };
     });
-    w.toast = early;
+    w.earlyRequests = early.requests;
+    w.toast = early.toast;
     w.errs = errs;
     await p.close();
     return w;
@@ -238,17 +244,23 @@ try {
 
   const wAbsent = await wakeRun("absent", 1200);
   ok("wake: no lock API — the owner is told, not left in the dark",
-    !wAbsent.held && /can't keep the screen awake/.test(wAbsent.toast) &&
+    !wAbsent.held && wAbsent.earlyRequests === 0 &&
+    /can't keep the screen awake/.test(wAbsent.toast) &&
     /not offered/.test(wAbsent.status) && wAbsent.errs.length === 0, JSON.stringify(wAbsent));
 
-  const wRetry = await wakeRun("reject-once", 1000);
-  ok("wake: a refused request retries and holds",
-    wRetry.held && wRetry.errs.length === 0, JSON.stringify(wRetry));
+  /* the refusal must wait out the ladder's first rung (5s), then retry and
+     hold: one request at 2.5s, two and a live lock by 9.5s. A ladder that
+     retries early or never at all fails one half of this. */
+  const wRetry = await wakeRun("reject-once", 2500);
+  ok("wake: a refused request waits the first rung, then retries and holds",
+    wRetry.earlyRequests === 1 && wRetry.requests === 2 && wRetry.held &&
+    wRetry.errs.length === 0, JSON.stringify(wRetry));
 
   const wLost = await wakeRun("ok", 1500,
     () => { if (Dash.Wake.lock && Dash.Wake.lock._fire) Dash.Wake.lock._fire(); });
   ok("wake: a lock the OS takes back is re-held while the page stays visible",
-    wLost.releases >= 1 && wLost.held && wLost.errs.length === 0, JSON.stringify(wLost));
+    wLost.earlyRequests === 1 && wLost.releases >= 1 && wLost.requests === 2 &&
+    wLost.held && wLost.errs.length === 0, JSON.stringify(wLost));
 
   /* 6. the real smoke signal: nothing threw */
   ok("no uncaught page errors", pageErrors.length === 0, pageErrors.join("; "));

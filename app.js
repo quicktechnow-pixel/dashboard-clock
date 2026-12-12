@@ -3552,26 +3552,59 @@ var NightMode = {
    ================================================================ */
 var Wake = {
   lock: null,            /* the live lock, while we hold one */
+  heldAt: 0,             /* when the live lock landed, for the quick-steal test */
+  lastQuick: false,      /* the last loss was a quick steal: the ladder climbs */
   pending: false,        /* a request is in flight: don't stack a second */
   fails: 0,              /* straight failed holds, drives the backoff ladder */
   timer: 0,              /* the pending retry, if any */
+  wtimer: 0,             /* the deadline on a request that never settles */
   told: false,           /* the owner has been told once per boot */
   problem: null,         /* "missing" | "failing", once the owner is told */
-  /* re-try ladder after a loss: 5s, 15s, 60s, then every 5min */
+  /* re-try ladder after a loss: the nth loss waits BACKOFF[n-1] — 5s, 15s,
+     60s, then every 5min */
   BACKOFF: [5000, 15000, 60000, 300000],
   /* after this many straight failed holds the owner hears about it too */
   TELL_AFTER: 3,
+  /* a lock the OS steals again almost immediately is a loop, not a hiccup:
+     it keeps counting toward the ladder and the owner notice. A lock that
+     lived before it was stolen is a hiccup — the ladder resets, because
+     the page and the lock agree again. */
+  STEAL_QUICK: 60000,
+  /* a request() that never settles would latch `pending` forever — the
+     same hazard fetchT puts a deadline on */
+  DEADLINE: 15000,
 
-  /* wired once at boot; every entry point is a no-op while a hold is live */
+  /* wired once at boot: the wake events re-hold through revive(), so a
+     refusal's queued retry is never bypassed by the event that follows it */
   init: function () {
     var self = this;
     document.addEventListener("visibilitychange", function () {
-      if (document.visibilityState === "visible") self.hold();
+      if (document.visibilityState === "visible") self.revive();
+      else self.drop();
     });
     /* a bfcache restore or a refocus can leave the page visible with no
        lock; both are cheap places to look again */
-    window.addEventListener("pageshow", function () { self.hold(); });
-    window.addEventListener("focus", function () { self.hold(); });
+    window.addEventListener("pageshow", function () { self.revive(); });
+    window.addEventListener("focus", function () { self.revive(); });
+  },
+
+  /* a wake event: re-hold unless a retry is already queued or a request is
+     in flight — the ladder owns its own timing */
+  revive: function () {
+    if (this.timer || this.pending) return;
+    this.hold();
+  },
+
+  /* hidden: spec-compliant engines drop the lock themselves on hide; doing
+     it here makes that true everywhere, and a retry queued for a hidden
+     page would fire into a page nobody is watching */
+  drop: function () {
+    if (this.lock) {
+      var w = this.lock;
+      this.lock = null;
+      try { w.release(); } catch (e) {}
+    }
+    if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
   },
 
   hold: function () {
@@ -3584,51 +3617,91 @@ var Wake = {
     this.lock = null;
     if (!navigator.wakeLock) { this.tell("missing"); return; }
     this.pending = true;
-    navigator.wakeLock.request("screen").then(function (w) {
-      self.pending = false;
-      /* the page went hidden mid-request: the lock is worthless, let go */
-      if (document.visibilityState !== "visible") { if (w.release) w.release(); return; }
-      self.lock = w;
-      self.fails = 0;
-      /* the OS can take the lock back while the page stays visible —
-         battery saver, a screen cycle the page never saw. Re-hold. */
-      w.addEventListener("release", function () {
-        if (self.lock === w) self.lock = null;
-        if (document.visibilityState === "visible") self.lose();
+    this.watch();
+    try {
+      navigator.wakeLock.request("screen").then(function (w) {
+        self.unwatch();
+        self.pending = false;
+        /* the page went hidden mid-request: the lock is worthless, let go */
+        if (document.visibilityState !== "visible") { if (w.release) w.release(); return; }
+        self.lock = w;
+        self.heldAt = Date.now();
+        /* a quick steal in the loop's memory keeps the ladder climbing;
+           anything else means the lock and the page agree again */
+        if (!self.lastQuick) self.fails = 0;
+        /* the OS can take the lock back while the page stays visible —
+           battery saver, a screen cycle the page never saw. A steal that
+           comes almost at once is a loop and counts as a loss; a lock that
+           lived was a hiccup and resets the ladder. */
+        w.addEventListener("release", function () {
+          if (self.lock === w) self.lock = null;
+          if (document.visibilityState !== "visible") return;
+          if (Date.now() - self.heldAt < self.STEAL_QUICK) { self.fails++; self.lastQuick = true; }
+          else { self.fails = 0; self.lastQuick = false; }
+          self.lose();
+        });
+      }, function () {
+        self.unwatch();
+        self.pending = false;
+        self.fails++;
+        self.lose();
       });
-    }, function () {
+    } catch (e) {
+      /* an engine that throws instead of rejecting must not take the boot
+         down with it: count the loss and let the ladder try again */
+      self.unwatch();
       self.pending = false;
       self.fails++;
       self.lose();
-    });
+    }
   },
+
+  /* the deadline on a request that never settles */
+  watch: function () {
+    var self = this;
+    clearTimeout(this.wtimer);
+    this.wtimer = setTimeout(function () {
+      self.wtimer = 0;
+      if (!self.pending) return;
+      self.pending = false;
+      self.fails++;
+      self.lose();
+    }, this.DEADLINE);
+  },
+  unwatch: function () { clearTimeout(this.wtimer); this.wtimer = 0; },
 
   /* a hold was lost (released or refused): queue the next try on the
      backoff ladder, and tell the owner once if it keeps happening */
   lose: function () {
     if (this.fails >= this.TELL_AFTER) this.tell("failing");
     if (this.timer || document.visibilityState !== "visible") return;
-    var ms = this.BACKOFF[Math.min(this.fails, this.BACKOFF.length - 1)];
+    var ms = this.BACKOFF[Math.min(this.fails - 1, this.BACKOFF.length - 1)];
     var self = this;
     this.timer = setTimeout(function () { self.timer = 0; self.hold(); }, ms);
   },
 
   /* one honest sentence, once per boot: a toast at the screen and a line
-     in Settings ▸ diagnostics. The fix lives in the tablet's own settings,
-     not in this page — that's the whole point of saying it. */
+     in Settings ▸ diagnostics. The words name the cause, because the fix
+     lives in different places for each: the tablet's sleep setting for a
+     browser with no lock, and nothing to set but patience for one that
+     can't hold. */
   tell: function (why) {
     if (this.told) return;
     this.told = true;
     this.problem = why;
-    toast("This browser can't keep the screen awake — raise the tablet's display-sleep timeout in its settings", 8000);
+    toast(why === "missing"
+      ? "This browser can't keep the screen awake — raise the tablet's display-sleep timeout in its settings"
+      : "This browser can't hold a wake lock — the tablet may still sleep on its own timeout", 8000);
   },
 
   /* the Settings ▸ diagnostics line, read live so it never goes stale */
   status: function () {
     if (this.lock && !this.lock.released) return "screen wake lock: held";
     if (!navigator.wakeLock) return "screen wake lock: not offered by this browser — raise the tablet's display-sleep timeout";
-    if (this.problem) return "screen wake lock: keeps failing — raise the tablet's display-sleep timeout";
-    return "screen wake lock: between retries";
+    if (this.problem === "failing") return "screen wake lock: can't hold — the tablet may still sleep on its own timeout";
+    if (this.pending) return "screen wake lock: requesting…";
+    if (this.timer) return "screen wake lock: between retries";
+    return "screen wake lock: not held";
   }
 };
 
@@ -3947,12 +4020,13 @@ var App = {
       if (self.viewById(id) && id !== self.current) self.show(id);
     });
 
-    /* wake lock: keep the screen on while the dashboard is open */
+    /* wake lock: keep the screen on while the dashboard is open. The
+       guardian owns its own wake re-holds (Wake.init wires them); this
+       listener is about the view and the clock catching up instead. */
     Wake.init();
     Wake.hold();
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "visible") {
-        Wake.hold();
         self.resurface();
         clockTick();
         scheduleNextMinute();

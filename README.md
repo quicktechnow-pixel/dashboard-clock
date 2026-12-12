@@ -17,7 +17,10 @@ in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Weather**, **News**, **Food**. Swiping (or the arrow keys)
 still pages between sections. The clock is the night/idle surface: night mode
 parks the screen on it after a spell without a touch, and the first touch
-hands it back.
+hands it back. The story card carries the feed's own description when it has
+one — a GitHub repo's summary between headline and byline — and nothing on
+the showcase renders smaller than the card's smallest line, the radar's HUD
+chips excepted (read at step-up distance): the page is read at arm's length.
 
 ## Night mode
 
@@ -136,3 +139,12 @@ allows — the weather chips and the radar scrubber.
 
 No bundled browser? It falls back to a system Chrome; set `SMOKE_CHROME`
 to point at one explicitly.
+
+`dev/measure-legibility.mjs` is the showcase's legibility gate: it boots the
+page with every feed stubbed at the fetch and network layer, walks the
+display in the states a visitor actually sees, and fails the run if any
+visible text renders below the news card's smallest line — the radar's HUD
+chips excepted, read at step-up distance — or a layout check reports
+overflow or story text under the glass.
+
+    cd dev && npm run legibility   (TEXT_SIZE=1|2 audits the text-size steps)

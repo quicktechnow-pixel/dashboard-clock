@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v36";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v37";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -2258,12 +2258,15 @@ var NewsView = {
       var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
       var bits = [];
       if (it.score) bits.push(icon + " " + esc(it.score));
-      if (it.author) bits.push(esc(it.author));
-      if (it.t) bits.push(timeAgo(it.t));
+      /* the description rides early: for a GitHub repo it is the thing
+         worth reading, and at the tail of the meta line it used to be
+         the first thing nobody saw */
       if (it.desc) bits.push(esc(it.desc));
       else {
         try { bits.push(esc(new URL(it.url).hostname.replace(/^www\./, ""))); } catch (e) {}
       }
+      if (it.author) bits.push(esc(it.author));
+      if (it.t) bits.push(timeAgo(it.t));
       var meta = "<b class=\"news-src\">" + esc(srcName) + "</b>" +
         (bits.length ? " · " + bits.join(" · ") : "");
       var commentsHref = it.commentsUrl ? safeUrl(it.commentsUrl) : null;
@@ -2838,7 +2841,9 @@ var ShowcaseView = {
   /* both showcase cards are built by one function: photo over a wash, one
      headline of type, one kicker. Only the content they carry — and
      what the tap opens — is different. The corner ↗ is the whole hint:
-     it says "opens something" without spelling it out. */
+     it says "opens something" without spelling it out. A feed that carries
+     a description (GitHub trending repos do) gets a line of it between the
+     two — for a repo the description is the story, the full_name the label. */
   card: function (o) {
     /* no href: the food card is a button (a tap opens the options sheet);
        a story whose feed URL failed the scheme check is inert — the
@@ -2855,6 +2860,7 @@ var ShowcaseView = {
       '<div class="sp-card-body">' +
         (o.href || o.food ? '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" : "") +
         '<div class="sp-card-title">' + esc(o.title) + "</div>" +
+        (o.desc ? '<div class="sp-card-desc">' + esc(o.desc) + "</div>" : "") +
         '<div class="sp-card-kicker">' + o.kicker + "</div>" +
       "</div>" +
       (o.href ? "</a>" : "</div>");
@@ -2900,6 +2906,7 @@ var ShowcaseView = {
       href: safeUrl(it.url),
       img: it.img,
       title: it.title,
+      desc: it.desc || "",
       kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : "")
     });
     this.wireImg(this.els.news);

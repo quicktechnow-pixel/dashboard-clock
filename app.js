@@ -28,6 +28,25 @@ function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
           .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+/* Feed-derived links get exactly one scheme: http(s). The kiosk gate only
+   intercepts a[href^='http'], so a javascript: or data: href that rides in
+   from a community-editable field (TheMealDB's strSource!) or a compromised
+   response would skip the confirmation sheet and execute on tap. Anything
+   else comes back null and the caller renders the text without a link. */
+function safeUrl(u) {
+  /* empty must mean empty: new URL("") resolves to the base itself and
+     new URL(null) to "<base>/null" — both truthy http(s) links that would
+     silently replace the caller's working fallback (a meal's youtube url,
+     the recipe search) with a 404 or a link back to the dashboard itself.
+     Credential-bearing urls are never legitimate in a feed, and the
+     confirmation sheet would display them verbatim. */
+  if (typeof u !== "string" || !u.trim()) return null;
+  try {
+    var p = new URL(u, location.href);
+    if (p.username || p.password) return null;
+    return (p.protocol === "https:" || p.protocol === "http:") ? p.href : null;
+  } catch (e) { return null; }
+}
 function hexToRgb(h) {
   h = h.replace("#", "");
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -2020,7 +2039,7 @@ function fetchHN(limit) {
           out.push({
             title: it.title,
             url: it.url || ("https://news.ycombinator.com/item?id=" + it.id),
-            score: it.score || 0, author: it.by || "", t: it.time || 0,
+            score: Number(it.score) || 0, author: it.by || "", t: it.time || 0,
             commentsUrl: "https://news.ycombinator.com/item?id=" + it.id
           });
         }
@@ -2038,10 +2057,10 @@ function fetchDevTo(limit) {
       return arts.slice(0, limit).map(function (a) {
         return {
           title: a.title, url: a.url || ("https://dev.to" + (a.path || "")),
-          score: a.public_reactions_count || 0,
+          score: Number(a.public_reactions_count) || 0,
           author: (a.user && a.user.name) || "",
           t: a.published_timestamp ? Math.floor(Date.parse(a.published_timestamp) / 1000) : 0,
-          comments: a.comments_count || 0,
+          comments: Number(a.comments_count) || 0,
           commentsUrl: a.url || null,
           img: a.cover_image || a.page_front_image || null
         };
@@ -2059,7 +2078,7 @@ function fetchGitHub(limit) {
       return d.items.slice(0, limit).map(function (repo) {
         return {
           title: repo.full_name, url: repo.html_url,
-          score: repo.stargazers_count || 0, author: "",
+          score: Number(repo.stargazers_count) || 0, author: "",
           t: repo.created_at ? Math.floor(Date.parse(repo.created_at) / 1000) : 0,
           desc: (repo.description || "").slice(0, 80),
           commentsUrl: null
@@ -2238,7 +2257,7 @@ var NewsView = {
       var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
       var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
       var bits = [];
-      if (it.score) bits.push(icon + " " + it.score);
+      if (it.score) bits.push(icon + " " + esc(it.score));
       if (it.author) bits.push(esc(it.author));
       if (it.t) bits.push(timeAgo(it.t));
       if (it.desc) bits.push(esc(it.desc));
@@ -2247,15 +2266,19 @@ var NewsView = {
       }
       var meta = "<b class=\"news-src\">" + esc(srcName) + "</b>" +
         (bits.length ? " · " + bits.join(" · ") : "");
-      if (it.commentsUrl) {
-        meta += ' · <a href="' + esc(it.commentsUrl) + '" target="_blank" rel="noopener">' +
-          (it.comments ? it.comments + " comments" : "comments") + "</a>";
+      var commentsHref = it.commentsUrl ? safeUrl(it.commentsUrl) : null;
+      if (commentsHref) {
+        meta += ' · <a href="' + esc(commentsHref) + '" target="_blank" rel="noopener">' +
+          (it.comments ? esc(it.comments) + " comments" : "comments") + "</a>";
       }
+      var titleHref = safeUrl(it.url);
       html +=
         '<div class="news-item">' +
           '<div class="news-rank">' + (i + 1) + "</div>" +
           '<div class="news-body">' +
-            '<a class="news-title" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
+            (titleHref
+              ? '<a class="news-title" href="' + esc(titleHref) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>"
+              : '<span class="news-title">' + esc(it.title) + "</span>") +
             '<div class="news-meta">' + meta + "</div>" +
           "</div>" +
         "</div>";
@@ -2296,7 +2319,10 @@ var FoodSheet = {
   open: function (meal) {
     if (!meal || !this.els) return;
     var search = "https://www.google.com/search?q=" + encodeURIComponent(meal.strMeal + " recipe");
-    var recipe = meal.strSource || meal.strYoutube || search;
+    /* the sheet is deliberately outside the GoSheet intercept, so the
+       scheme check is the only gate between a community-editable
+       TheMealDB field and a live .href assignment */
+    var recipe = safeUrl(meal.strSource) || safeUrl(meal.strYoutube) || search;
     this.els.name.textContent = meal.strMeal || "";
     this.els.recipe.href = recipe;
     this.els.search.href = search;
@@ -2376,7 +2402,9 @@ var FoodView = {
     for (var i = 0; i < this.meals.length; i++) {
       var m = this.meals[i];
       var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
-      var recipe = m.strSource || m.strYoutube || search;
+      /* strSource/strYoutube are community-submitted: scheme-check before
+         they reach an href (an unsafe one just falls back to the search) */
+      var recipe = safeUrl(m.strSource) || safeUrl(m.strYoutube) || search;
       html +=
         '<div class="food-card" data-i="' + i + '">' +
           '<div class="food-imgwrap">' +
@@ -2812,15 +2840,20 @@ var ShowcaseView = {
      what the tap opens — is different. The corner ↗ is the whole hint:
      it says "opens something" without spelling it out. */
   card: function (o) {
+    /* no href: the food card is a button (a tap opens the options sheet);
+       a story whose feed URL failed the scheme check is inert — the
+       headline still reads, nothing tappable happens */
     var open = o.href
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
-      : '<div class="sp-card" role="button" tabindex="0" data-card="food">';
+      : (o.food
+          ? '<div class="sp-card" role="button" tabindex="0" data-card="food">'
+          : '<div class="sp-card sp-card-inert">');
     return open +
       '<div class="sp-card-wash"></div>' +
       (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
       '<div class="sp-card-grad"></div>' +
       '<div class="sp-card-body">' +
-        '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" +
+        (o.href || o.food ? '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" : "") +
         '<div class="sp-card-title">' + esc(o.title) + "</div>" +
         '<div class="sp-card-kicker">' + o.kicker + "</div>" +
       "</div>" +
@@ -2860,11 +2893,11 @@ var ShowcaseView = {
     var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
     var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
     var bits = [];
-    if (it.score) bits.push(scoreIcon + " " + it.score);
+    if (it.score) bits.push(scoreIcon + " " + esc(it.score));
     if (it.author) bits.push(esc(it.author));
     if (it.t) bits.push(timeAgo(it.t));
     this.els.news.innerHTML = this.card({
-      href: it.url,
+      href: safeUrl(it.url),
       img: it.img,
       title: it.title,
       kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : "")
@@ -2889,6 +2922,7 @@ var ShowcaseView = {
     var kicker = "<b>" + esc(m.strCategory || "Recipe") + "</b>";
     if (m.strArea) kicker += " · " + esc(m.strArea);
     this.els.food.innerHTML = this.card({
+      food: true,
       img: m.strMealThumb,
       alt: m.strMeal,
       title: m.strMeal,

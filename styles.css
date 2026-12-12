@@ -733,6 +733,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   display: flex; flex-direction: column; animation: spfade 0.45s ease;
 }
 .sp-card:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* a story whose feed url failed the scheme check: still readable, but the
+   pointer cursor would promise a tap that does nothing */
+.sp-card-inert { cursor: default; }
 @keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
 /* sits under the photo: a feed with no image, or an image that fails to
    load, simply falls back to this wash. A centred logo would end up half

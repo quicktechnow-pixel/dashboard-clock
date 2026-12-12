@@ -950,8 +950,9 @@ body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
 body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
 
 /* the weather card's floor-size lines: condition, day label, the hi/lo
-   pair, meta, the air line, the no-location copy, the radar button, and
-   the alert strip (its "+N more" tail is 1em and follows the step free) */
+   pair, meta, the air line, the UV line, the no-location copy, the radar
+   button, and the alert strip (its "+N more" tail is 1em and follows the
+   step free) */
 body[data-text-size="1"] #view-showcase .wxh-desc, body[data-text-size="2"] #view-showcase .wxh-desc { font-size: calc(clamp(20px, 2.9vmin, 31px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-day, body[data-text-size="2"] #view-showcase .wxh-day { font-size: calc(clamp(20px, 2.4vmin, 24px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-hi, body[data-text-size="2"] #view-showcase .wxh-hi { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
@@ -959,6 +960,7 @@ body[data-text-size="1"] #view-showcase .wxh-sep, body[data-text-size="2"] #view
 body[data-text-size="1"] #view-showcase .wxh-lo, body[data-text-size="2"] #view-showcase .wxh-lo { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-meta, body[data-text-size="2"] #view-showcase .wxh-meta { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-aq, body[data-text-size="2"] #view-showcase .wxh-aq { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-uv, body[data-text-size="2"] #view-showcase .wxh-uv { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-load, body[data-text-size="2"] #view-showcase .wxh-load { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-btns .btn, body[data-text-size="2"] #view-showcase .wxh-btns .btn { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }

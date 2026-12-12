@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v36";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v39";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -27,6 +27,25 @@ function esc(s) {
   if (s.indexOf("&") < 0 && s.indexOf("<") < 0 && s.indexOf(">") < 0 && s.indexOf('"') < 0) return s;
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
           .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+/* Feed-derived links get exactly one scheme: http(s). The kiosk gate only
+   intercepts a[href^='http'], so a javascript: or data: href that rides in
+   from a community-editable field (TheMealDB's strSource!) or a compromised
+   response would skip the confirmation sheet and execute on tap. Anything
+   else comes back null and the caller renders the text without a link. */
+function safeUrl(u) {
+  /* empty must mean empty: new URL("") resolves to the base itself and
+     new URL(null) to "<base>/null" — both truthy http(s) links that would
+     silently replace the caller's working fallback (a meal's youtube url,
+     the recipe search) with a 404 or a link back to the dashboard itself.
+     Credential-bearing urls are never legitimate in a feed, and the
+     confirmation sheet would display them verbatim. */
+  if (typeof u !== "string" || !u.trim()) return null;
+  try {
+    var p = new URL(u, location.href);
+    if (p.username || p.password) return null;
+    return (p.protocol === "https:" || p.protocol === "http:") ? p.href : null;
+  } catch (e) { return null; }
 }
 function hexToRgb(h) {
   h = h.replace("#", "");
@@ -213,7 +232,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, textSize: 0, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -521,6 +540,9 @@ var Sky = {
     rs.setProperty("--accent-rgb", hexToRgb(p.acc).join(","));
     rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
     rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
+    /* the mood's wash rides the sky too: pale day glass swallows a faint
+       tint, so the card's strength steps up once the sun is properly up */
+    rs.setProperty("--wx-mood-day", alt > 6 ? "0.12" : "0");
     var starOp = clamp((-alt - 3) / 11, 0, 1);
     rs.setProperty("--star-op", starOp.toFixed(2));
     /* a fully transparent full-screen canvas still costs a composited
@@ -725,6 +747,31 @@ function wmo(code, isDay) {
   return [label, wmoIcon(code, isDay)];
 }
 
+/* The mood a condition paints the showcase's weather card with — the class
+   suffix (wxm-*) whose tint the card's wash, rim and icon glow are keyed to,
+   so the weather reads from across the room without the label being read.
+   The hues are keyed to the icon art's palette: the sun's amber, the rain's
+   blue, the snow's white — clear night gets the moon's silver instead. */
+function wxMood(code, isDay) {
+  switch (code) {
+    case 0: case 1: return isDay ? "sun" : "moon";
+    /* at night the partly glyph is moon-over-cloud, so the card takes the
+       cloud's neutral grey rather than the day's warm gold */
+    case 2: return isDay ? "partly" : "cloud";
+    case 3: return "overcast";
+    case 45: case 48: return "fog";
+    case 51: case 53: case 55: return "drizzle";
+    case 56: case 57: case 66: case 67: return "freeze";
+    case 61: case 63: case 65:
+    case 80: case 81: case 82: return "rain";
+    case 71: case 73: case 75: case 77:
+    case 85: case 86: return "snow";
+    case 95: return "storm";
+    case 96: case 99: return "hail";
+    default: return "cloud";
+  }
+}
+
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false, gen: 0,
   lastOk: 0, errs: 0,
@@ -732,6 +779,16 @@ var WeatherView = {
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
+    /* the UV chip is a door: a tap, an Enter or a Space opens the
+       day's hour-by-hour curve (delegated — the chips re-render) */
+    this.els.now.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-wxuv]")) UVSheet.open();
+    });
+    this.els.now.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.repeat) return;   /* a held key re-opens nothing, as on the card */
+      if (e.target.closest && e.target.closest("[data-wxuv]")) { e.preventDefault(); UVSheet.open(); }
+    });
     $("#wx-tz-fix").onclick = function () {
       if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
       toast("Finding your location…", 8000);
@@ -741,7 +798,15 @@ var WeatherView = {
         Store.settings.label = Store.settings.label || "My location";
         Store.save();
         App.updateLocLabel();
+        /* a fetch in flight for the pre-fix location must not land under
+           the post-fix cache keys or render as the new place's weather —
+           the same bump saveSettings and afterLocationChange make. (If
+           one is still in flight the fetching latch swallows the refresh
+           below — same as those two callers; minuteTick re-fetches within
+           the minute, since lastFetch was reset to 0.) */
+        self.gen++; AirQuality.gen++;
         self.data = null; self.lastFetch = 0;
+        UVSheet.closeIfOpen();   /* a new place, so the open sheet is stale */
         self.refresh(true);
         AirQuality.data = null; AirQuality.lastFetch = 0;
         AirQuality.refresh(true);
@@ -763,6 +828,9 @@ var WeatherView = {
           slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }, 460);
       } else {
+        /* closing the slot is a fresh intent: a pause asked for before the
+           close must not freeze the map on the next open */
+        RadarView.userPaused = false;
         RadarView.hide();
       }
     };
@@ -816,7 +884,7 @@ var WeatherView = {
     var wind = s.units === "imperial" ? "mph" : "kmh";
     return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
-      "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_gusts_10m,is_day" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_gusts_10m,is_day,uv_index" +
       "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset" +
       "&forecast_days=7&timezone=auto" +
       "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
@@ -953,7 +1021,6 @@ var WeatherView = {
     /* severe-weather heads-ups ride along with every render: the clock
        strip, the showcase line and the weather cards read one list */
     Alerts.list = Alerts.pick(d);
-    Store.cache("alerts", Alerts.list);
     Alerts.render();
     Alerts.maybeFetch();
 
@@ -982,6 +1049,18 @@ var WeatherView = {
         '<span class="s-label">' + svgIcon(icon) + "</span>" +
         '<span class="s-val">' + val + "</span></div>";
     }
+    /* the UV chip is the one chip that's also a door: band-tinted like
+       the air chip, and it opens the day's curve on a tap */
+    function uvChip() {
+      var v = UV.dayMax(d);
+      if (v === null) return chip("sun", "UV", "–");
+      var b = UV.band(v), r = Math.round(v);
+      return '<div class="wx-stat" data-wxuv role="button" tabindex="0"' +
+        ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
+        " aria-label=\"UV index " + r + ", " + b.short + ". Show today's UV curve\">" +
+        '<span class="s-label">' + svgIcon("sun") + "</span>" +
+        '<span class="s-val" style="color:' + b.col + '">' + r + "</span></div>";
+    }
     function band(k) {
       var loP = (dminA[k] - wMin) / rangeSpan * 100;
       var width = Math.max((dmaxA[k] - dminA[k]) / rangeSpan * 100, 5);
@@ -1004,8 +1083,7 @@ var WeatherView = {
       chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
       chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
       AirQuality.chipHTML() +
-      chip("sun", "UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
-        ? Math.round(d.daily.uv_index_max[0]) : "–") +
+      uvChip() +
       chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
     els.now.innerHTML =
       '<div class="wx-top">' +
@@ -1315,6 +1393,74 @@ var AirQuality = {
 };
 
 /* ================================================================
+   UV INDEX — the WHO/EU scale every UV surface tints by, plus the
+   two reads the sheets and chips need: today's peak off the daily
+   row, and today's hour-by-hour curve off the hourly one. The data
+   rides the weather fetch itself (uv_index_max + uv_index) — this
+   module only reads what the feed already delivered.
+   ================================================================ */
+/* the WHO/EU bands, muted to sit with the weather glyph palette the
+   way AQI_BANDS does; advice is the sheet's sun-protection line */
+var UV_BANDS = [
+  { max: 2,        short: "Low",       col: "#6cc476", advice: "Low — no protection needed, safe to be outside." },
+  { max: 5,        short: "Moderate",  col: "#e3c04b", advice: "Moderate — shade at midday; sunscreen if you'll be out a while." },
+  { max: 7,        short: "High",      col: "#eda35c", advice: "High — sun protection essential: shade, sunscreen, a hat." },
+  { max: 10,       short: "Very high", col: "#e77b72", advice: "Very high — extra protection: out of the sun around midday." },
+  { max: Infinity, short: "Extreme",   col: "#b98ddb", advice: "Extreme — stay indoors if you can; cover up completely." }
+];
+
+var UV = {
+  /* the WHO bands are integer steps and every surface displays the rounded
+     number, so the band is taken off the rounded value too — a 7.4 peak has
+     to read "7 · High" everywhere, never "7 · Very high" */
+  band: function (uv) {
+    var u = Math.round(uv);
+    for (var i = 0; i < UV_BANDS.length; i++) if (u <= UV_BANDS[i].max) return UV_BANDS[i];
+    return UV_BANDS[UV_BANDS.length - 1];
+  },
+
+  /* today's peak, straight off the daily row — the number every UV
+     surface shows; null when the feed carries no UV at all */
+  dayMax: function (d) {
+    if (!d || !d.daily || !d.daily.uv_index_max || d.daily.uv_index_max[0] === undefined
+        || d.daily.uv_index_max[0] === null) return null;
+    return d.daily.uv_index_max[0];
+  },
+
+  /* today's hourly curve in location-local order: [{ h, uv }] for the
+     slots of the day the location is in. Null when the feed handed us
+     no hourly uv_index — a cache written before the column existed —
+     so the sheet can say so instead of drawing an empty chart. */
+  todaySeries: function (d) {
+    if (!d || !d.hourly || !d.hourly.time || !d.hourly.uv_index) return null;
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+    var out = [];
+    for (var i = 0; i < d.hourly.time.length; i++) {
+      if (d.hourly.time[i].slice(0, 10) !== todayStr) continue;
+      var uv = d.hourly.uv_index[i];
+      if (uv === undefined || uv === null) continue;
+      out.push({ h: parseInt(d.hourly.time[i].slice(11, 13), 10), uv: d.hourly.uv_index[i] });
+    }
+    return out.length ? out : null;
+  },
+
+  /* index of the tallest bar, or -1 on an empty series */
+  peakIndex: function (series) {
+    var bi = -1, bv = -1;
+    for (var i = 0; i < series.length; i++) if (series[i].uv > bv) { bv = series[i].uv; bi = i; }
+    return bi;
+  },
+
+  /* an hour the way the chart axis writes it: "1p" / "13" */
+  fmtHour: function (h) {
+    if (!Time.is12()) return pad(h);
+    return (h % 12 || 12) + (h < 12 ? "a" : "p");
+  }
+};
+
+/* ================================================================
    CALENDAR — an opt-in ICS feed on the clock. The URL is the user's
    own and rides the allorigins CORS proxy like the RSS feeds, so the
    Settings row says so plainly. Parsing is deliberately minimal:
@@ -1460,6 +1606,7 @@ var RadarView = {
   lastOk: 0, errs: 0,
   playing: false, timer: null, refreshTimer: null, playMs: 450,
   autoArm: false, _glide: 0, _pinchStep: 0, _layoutQ: false,
+  _fetching: false, userPaused: false,
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
   TILE_COLOR: "2",      // colour scheme — verified against live API
@@ -1484,9 +1631,22 @@ var RadarView = {
     var self = this;
     $("#rd-in").onclick = function () { self.setZoom(self.z + 1); };
     $("#rd-out").onclick = function () { self.setZoom(self.z - 1); };
-    this.els.play.onclick = function () { self.playing ? self.stopPlay() : self.startPlay(); };
+    this.els.play.onclick = function () {
+      /* a pause the visitor asked for is remembered across view switches
+         and the ten-minute refresh; an explicit play — or closing the
+         slot, which is a fresh intent — clears it */
+      if (self.playing) { self.userPaused = true; self.stopPlay(); }
+      else { self.userPaused = false; self.startPlay(); }
+    };
     this.bindGestures();
     this.bindScrub();
+    /* onScreen() gates layout() while the tab is hidden, so a ten-minute
+       refresh that lands while hidden mints layers nobody positioned —
+       re-layout the moment the document is visible again. The gate makes
+       it a no-op when the map is closed or its view is not active. */
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) self.layout();
+    });
   },
 
   show: function () {
@@ -1512,13 +1672,18 @@ var RadarView = {
                                  not re-arm the autoplay behind a paused map */
       this.layout();
       this.setFrame(this.idx);
-      if (this.frames.length > 1 && !this.playing) this.startPlay();
+      /* …unless the visitor paused this map: coming back from another
+         view hands it back in the state it was left in */
+      if (this.frames.length > 1 && !this.playing && !this.userPaused) this.startPlay();
     }
     var self = this;
     requestAnimationFrame(function () { self.layout(); });
     clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(function () {
-      RadarView.frames = [];
+      /* refetch into place without emptying frames first: the loop keeps
+         sweeping the current list until the new one lands (and keeps
+         sweeping it if the refetch fails), so the map never blanks or
+         divides by a zero-length frame list mid-refresh */
       RadarView.fetchFrames();
     }, 10 * 60000);
   },
@@ -1530,14 +1695,31 @@ var RadarView = {
     clearTimeout(this.refreshTimer);
   },
 
-  /* the map lives inside whichever weather section is open right now */
+  /* the map is on screen only when the view holding it is active, its
+     slot is open, and the document is not hidden. offsetParent cannot
+     answer this: inactive views are only visibility:hidden (a layout
+     box still exists) and a closed slot is height:0, so the old check
+     was always true — a radar left open behind another view kept
+     advancing frames and minting fresh tile requests (to the OSM and
+     RainViewer CDNs) until the four-hour reload. */
   onScreen: function () {
     var root = $("#radar-root");
-    return !!root && !!root.offsetParent;
+    if (!root || document.hidden) return false;
+    var slot = root.closest(".radar-slot");
+    if (!slot || !slot.classList.contains("open")) return false;
+    var v = slot.closest(".view");
+    return !!v && v.classList.contains("active");
   },
 
   fetchFrames: function () {
+    /* one fetch at a time: a settings save can reach show() twice in the
+       same tick, and two parallel metadata fetches race to buildLayers */
+    if (this._fetching) return;
+    this._fetching = true;
     var self = this;
+    /* fetchT already hands a synchronous throw back as a rejection, so
+       the latch's sync-throw concern is covered and the 15s deadline
+       applies here too */
     fetchT("https://api.rainviewer.com/public/weather-maps.json")
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (m) {
@@ -1574,14 +1756,25 @@ var RadarView = {
            arm-and-consume flag */
         if (self.autoArm) {
           self.autoArm = false;
-          if (self.frames.length > 1 && !self.playing) self.startPlay();
+          /* …and a settings change that cleared frames and re-armed this
+             flag must not yank a paused map back into playback either */
+          if (self.frames.length > 1 && !self.playing && !self.userPaused) self.startPlay();
         }
         self.checkCoverage();
       })
       .catch(function (e) {
         self.errs++;
-        self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
-      });
+        /* a failed ten-minute refresh with frames still on screen is not
+           "unavailable" — the loop keeps sweeping the last good list;
+           only say so when there is nothing left to show */
+        if (!self.frames.length) {
+          self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+        }
+      })
+      /* both arms release the latch: even a throw inside the catch handler
+         (which would otherwise skip a plain onFulfilled) must not pin it */
+      .then(function () { self._fetching = false; },
+            function () { self._fetching = false; });
   },
 
   buildLayers: function () {
@@ -1693,6 +1886,11 @@ var RadarView = {
   },
 
   layout: function () {
+    /* no pass while the map is hidden: positions are cheap, but fillTiles
+       would mint tile requests nobody can see — and the ten-minute
+       refresh can land at any moment, including behind another view or
+       with the screen off. Re-entry always re-layouts (show()). */
+    if (!this.onScreen()) return;
     var map = this.els.map;
     var w = map.clientWidth, h = map.clientHeight;
     if (!w || !h || this.lat === null) return;
@@ -1736,7 +1934,12 @@ var RadarView = {
     for (var tx = x0; tx <= x1; tx++) {
       for (var ty = y0; ty <= y1; ty++) {
         if (ty < 0 || ty >= n) continue;
-        need[tx + "," + ty] = [tx, ty];
+        /* the zoom is part of the key: a tile coordinate means a
+           different place at every zoom level. Without it, a zoom
+           change reuses the old-zoom <img> at the new position and
+           paints the wrong geography — guaranteed at z3–z4, where the
+           whole world is 8–16 tiles wide and every coordinate overlaps. */
+        need[this.z + ":" + tx + "," + ty] = [tx, ty];
       }
     }
     var k;
@@ -1988,8 +2191,9 @@ var RadarView = {
       /* an off-screen map burns no frames: switching views parks the
          sweep in place (the tiles hold, no new loads queue) and coming
          back resumes from the same frame — the playback state stays,
-         only the work stops */
-      if (!self.onScreen()) return;
+         only the work stops. The length guard keeps the modulo honest
+         if a refresh ever lands an empty frame list. */
+      if (!self.onScreen() || !self.frames.length) return;
       self.idx = (self.idx + 1) % self.frames.length;
       self.setFrame(self.idx);
     }, this.playMs);
@@ -2050,7 +2254,7 @@ function fetchHN(limit) {
           out.push({
             title: it.title,
             url: it.url || ("https://news.ycombinator.com/item?id=" + it.id),
-            score: it.score || 0, author: it.by || "", t: it.time || 0,
+            score: Number(it.score) || 0, author: it.by || "", t: it.time || 0,
             commentsUrl: "https://news.ycombinator.com/item?id=" + it.id
           });
         }
@@ -2068,10 +2272,10 @@ function fetchDevTo(limit) {
       return arts.slice(0, limit).map(function (a) {
         return {
           title: a.title, url: a.url || ("https://dev.to" + (a.path || "")),
-          score: a.public_reactions_count || 0,
+          score: Number(a.public_reactions_count) || 0,
           author: (a.user && a.user.name) || "",
           t: a.published_timestamp ? Math.floor(Date.parse(a.published_timestamp) / 1000) : 0,
-          comments: a.comments_count || 0,
+          comments: Number(a.comments_count) || 0,
           commentsUrl: a.url || null,
           img: a.cover_image || a.page_front_image || null
         };
@@ -2089,7 +2293,7 @@ function fetchGitHub(limit) {
       return d.items.slice(0, limit).map(function (repo) {
         return {
           title: repo.full_name, url: repo.html_url,
-          score: repo.stargazers_count || 0, author: "",
+          score: Number(repo.stargazers_count) || 0, author: "",
           t: repo.created_at ? Math.floor(Date.parse(repo.created_at) / 1000) : 0,
           desc: (repo.description || "").slice(0, 80),
           commentsUrl: null
@@ -2269,24 +2473,31 @@ var NewsView = {
       var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
       var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
       var bits = [];
-      if (it.score) bits.push(icon + " " + it.score);
-      if (it.author) bits.push(esc(it.author));
-      if (it.t) bits.push(timeAgo(it.t));
+      if (it.score) bits.push(icon + " " + esc(it.score));
+      /* the description rides early: for a GitHub repo it is the thing
+         worth reading, and at the tail of the meta line it used to be
+         the first thing nobody saw */
       if (it.desc) bits.push(esc(it.desc));
       else {
         try { bits.push(esc(new URL(it.url).hostname.replace(/^www\./, ""))); } catch (e) {}
       }
+      if (it.author) bits.push(esc(it.author));
+      if (it.t) bits.push(timeAgo(it.t));
       var meta = "<b class=\"news-src\">" + esc(srcName) + "</b>" +
         (bits.length ? " · " + bits.join(" · ") : "");
-      if (it.commentsUrl) {
-        meta += ' · <a href="' + esc(it.commentsUrl) + '" target="_blank" rel="noopener">' +
-          (it.comments ? it.comments + " comments" : "comments") + "</a>";
+      var commentsHref = it.commentsUrl ? safeUrl(it.commentsUrl) : null;
+      if (commentsHref) {
+        meta += ' · <a href="' + esc(commentsHref) + '" target="_blank" rel="noopener">' +
+          (it.comments ? esc(it.comments) + " comments" : "comments") + "</a>";
       }
+      var titleHref = safeUrl(it.url);
       html +=
         '<div class="news-item">' +
           '<div class="news-rank">' + (i + 1) + "</div>" +
           '<div class="news-body">' +
-            '<a class="news-title" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>" +
+            (titleHref
+              ? '<a class="news-title" href="' + esc(titleHref) + '" target="_blank" rel="noopener">' + esc(it.title) + "</a>"
+              : '<span class="news-title">' + esc(it.title) + "</span>") +
             '<div class="news-meta">' + meta + "</div>" +
           "</div>" +
         "</div>";
@@ -2327,7 +2538,10 @@ var FoodSheet = {
   open: function (meal) {
     if (!meal || !this.els) return;
     var search = "https://www.google.com/search?q=" + encodeURIComponent(meal.strMeal + " recipe");
-    var recipe = meal.strSource || meal.strYoutube || search;
+    /* the sheet is deliberately outside the GoSheet intercept, so the
+       scheme check is the only gate between a community-editable
+       TheMealDB field and a live .href assignment */
+    var recipe = safeUrl(meal.strSource) || safeUrl(meal.strYoutube) || search;
     this.els.name.textContent = meal.strMeal || "";
     this.els.recipe.href = recipe;
     this.els.search.href = search;
@@ -2339,6 +2553,125 @@ var FoodSheet = {
     if (!this.els) return;
     this.els.back.classList.remove("show");
     this.els.sheet.classList.remove("show");
+  }
+};
+
+/* ================================================================
+   UV SHEET — the day's UV index, hour by hour. Opens from the
+   weather view's UV chip or the showcase card's UV line: the peak
+   up top, one bar per hour tinted by WHO band, a tick on the hour
+   it is now, and the band's sun-protection advice underneath. The
+   data already rode the weather fetch (uv_index_max + uv_index) —
+   this only draws it. A cache written before the hourly column
+   existed gets the peak and a note instead of an empty chart.
+   ================================================================ */
+var UVSheet = {
+  els: null,
+
+  init: function () {
+    this.els = {
+      back: $("#uv-backdrop"), sheet: $("#uv-sheet"), name: $("#uv-name"),
+      peak: $("#uv-peak"), chart: $("#uv-chart"), advice: $("#uv-advice"),
+      cancel: $("#uv-cancel")
+    };
+    this.els.back.onclick = function () { UVSheet.close(); };
+    this.els.cancel.onclick = function () { UVSheet.close(); };
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && UVSheet.els.sheet.classList.contains("show")) UVSheet.close();
+    });
+  },
+
+  open: function () {
+    if (!this.els) return;
+    var d = WeatherView.data;
+    var v = d ? UV.dayMax(d) : null;
+    if (v === null) { toast("No UV data yet — the weather feed hasn't landed"); return; }
+    var b = UV.band(v);
+    var series = UV.todaySeries(d);
+
+    this.els.name.textContent = "UV index — today";
+    /* the peak line: the number, its band, and when it lands if the
+       hourly series is around to say so */
+    var when = "";
+    if (series) {
+      var pi = UV.peakIndex(series);
+      if (pi >= 0 && series[pi].uv > 0) when = " · around " + UV.fmtHour(series[pi].h);
+    }
+    this.els.peak.innerHTML =
+      '<span class="uv-peak-num" style="color:' + b.col + '">' + Math.round(v) + "</span>" +
+      '<span class="uv-peak-band">' + b.short + when + "</span>";
+    this.els.chart.innerHTML = series
+      ? this.chartHTML(series)
+      : '<div class="uv-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
+    this.els.advice.textContent = b.advice + " · Open-Meteo";
+    this._return = document.activeElement;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (UVSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
+  },
+
+  /* a location or settings change closes an open sheet rather than
+     leaving the old place's curve on screen until a refresh lands */
+  closeIfOpen: function () {
+    if (this.els && this.els.sheet.classList.contains("show")) this.close();
+  },
+
+  /* one bar per hour, band-tinted; the night zeros keep a faint stub so
+     the axis reads continuous; a tick marks the hour it is now and the
+     peak is called out above its bar */
+  chartHTML: function (series) {
+    var W = 500, TOP = 18, BASE = 132, LBL = 150, L = 16, R = 484;
+    var n = series.length;
+    var pitch = (R - L) / n;
+    var bw = Math.min(pitch - 4, 15);
+    var plotH = BASE - TOP;
+    var pi = UV.peakIndex(series);
+    var peak = pi >= 0 ? series[pi].uv : 0;
+    var scale = Math.max(4, Math.ceil(peak) + 1);
+    var off = (WeatherView.data.utc_offset_seconds || 0) * 1000;
+    var nowH = new Date(Date.now() + off).getUTCHours();
+
+    var s = '<svg class="uv-svg" viewBox="0 0 ' + W + " " + (LBL + 8) + '" aria-hidden="true">' +
+      '<line class="uv-base" x1="' + L + '" y1="' + BASE + '" x2="' + R + '" y2="' + BASE + '"/>';
+    for (var i = 0; i < n; i++) {
+      var e = series[i];
+      var h = e.uv > 0 ? Math.max(3, Math.round(e.uv / scale * plotH)) : 3;
+      var x = L + i * pitch + (pitch - bw) / 2;
+      var y = BASE - h;
+      s += '<rect class="uv-bar' + (e.uv > 0 ? "" : " zero") + '" x="' + x.toFixed(1) + '" y="' + y +
+        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + UV.band(e.uv).col + '"/>';
+      if (e.h % 3 === 0) {
+        s += '<text class="uv-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
+          UV.fmtHour(e.h) + "</text>";
+      }
+      if (i === pi && peak > 0) {
+        var px = clamp(L + i * pitch + pitch / 2, L + 10, R - 10);
+        s += '<text class="uv-peak-lbl" x="' + px.toFixed(1) + '" y="' + (y - 5) + '">' +
+          Math.round(peak) + "</text>";
+      }
+    }
+    /* the now tick: where the day currently stands on the curve */
+    for (var k = 0; k < n; k++) {
+      if (series[k].h !== nowH) continue;
+      var nx = (L + k * pitch + pitch / 2).toFixed(1);
+      s += '<line class="uv-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
+      break;
+    }
+    return s + "</svg>";
   }
 };
 
@@ -2378,7 +2711,12 @@ var FoodView = {
     if (force || !this.meals) this.els.grid.innerHTML = skelFoodSlots();
     var reqs = [];
     for (var i = 0; i < 6; i++) {
-      reqs.push(fetchT("https://www.themealdb.com/api/json/v1/1/random.php").then(function (r) { return r.json(); }));
+      /* the one fetch chain in the file that skipped the r.ok check: a
+         429/503 fulfilled "fine" and only failed later as the generic
+         "no meals returned" — now the rejection carries the status,
+         consistent with every other chain */
+      reqs.push(fetchT("https://www.themealdb.com/api/json/v1/1/random.php")
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
     }
     allSettled(reqs).then(function (res) {
       var meals = [], seen = {};
@@ -2407,7 +2745,9 @@ var FoodView = {
     for (var i = 0; i < this.meals.length; i++) {
       var m = this.meals[i];
       var search = "https://www.google.com/search?q=" + encodeURIComponent(m.strMeal + " recipe");
-      var recipe = m.strSource || m.strYoutube || search;
+      /* strSource/strYoutube are community-submitted: scheme-check before
+         they reach an href (an unsafe one just falls back to the search) */
+      var recipe = safeUrl(m.strSource) || safeUrl(m.strYoutube) || search;
       html +=
         '<div class="food-card" data-i="' + i + '">' +
           '<div class="food-imgwrap">' +
@@ -2574,16 +2914,28 @@ var ShowcaseView = {
        on the tap that wakes the chrome (only outbound links are gated) */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
-    /* weather card: its radar pill unfolds the corner map; a tap anywhere
-       else on the card opens the full weather view (a swipe never counts) */
+    /* weather card: its radar pill unfolds the corner map and its UV pill
+       opens the day's curve; a tap anywhere else on the card opens the full
+       weather view (a swipe never counts — the swipe guard sits above the
+       pills for the same reason) */
     this.els.wx.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
-      if (wokeRecently()) return;
       if (Date.now() - (self._swipedAt || 0) < 600) return;
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxuv]")) { UVSheet.open(); return; }
+      if (wokeRecently()) return;
       App.show("weather");
     });
     this.els.wx.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); App.show("weather"); }
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest && e.target.closest("[data-wxuv]")) {
+        /* the UV pill answers for itself: its own click would double-fire,
+           so act here and keep the key from reaching the card */
+        e.preventDefault();
+        if (!e.repeat) UVSheet.open();
+        return;
+      }
+      e.preventDefault();
+      App.show("weather");
     });
     /* the two cards are tapped the same way, because they are the same card:
        a swipe that only moved never counts as a tap, and a real tap opens
@@ -2607,6 +2959,7 @@ var ShowcaseView = {
   },
 
   show: function () {
+    this.applyTextSize();   /* the step may have changed while another view was up */
     this.renderClock(true);
     this.renderWeather();
     this.markSegs();
@@ -2727,6 +3080,18 @@ var ShowcaseView = {
     if (top !== this._top) { stage.style.setProperty("--hub-top", this._top = top); }
   },
 
+  /* Settings ▸ Showcase text size: the body attribute the CSS steps scale
+     from, then a re-fit — the weather card and the clock slab grow with the
+     type and fitHub re-measures them for the scrim and the corner room.
+     Views hide with visibility, not display, so the re-fit measures true
+     geometry even while another view is up. Step 0 writes the attribute and
+     changes nothing: the CSS only answers to "1" and "2". */
+  applyTextSize: function () {
+    var v = Store.settings.textSize;
+    document.body.dataset.textSize = v === 1 || v === 2 ? String(v) : "0";
+    this.fitHub();
+  },
+
   renderSlide: function () {
     if (this.idx === 0) this.renderNews();
     else this.renderFood();
@@ -2758,17 +3123,20 @@ var ShowcaseView = {
   },
 
   /* the corner read-out: condition icon, temperature and the day's range.
-     Everything richer (hourly strip, 7 days, UV, sunset, rain %) stays in
+     Everything richer (hourly strip, 7 days, sunset, rain %) stays in
      the tab — this card is for glancing from across the room, so it carries
-     only the big numbers: now, and the high/low that still matter. Late in
-     the day (after 5 pm local) today's numbers are history, so the range
-     line flips to tomorrow's forecast. */
+     only the big numbers: now, the high/low that still matter, and the UV
+     peak (tap for the day's curve). Late in the day (after 5 pm local)
+     today's numbers are history, so the range line flips to tomorrow's
+     forecast. */
   renderWeather: function () {
     var el = this.els.wx;
     if (!el) return;
     if (Store.settings.lat === null) {
       el.innerHTML = '<div class="wxh-load">No location set</div>' +
         '<div class="wxh-meta">Set it in Settings</div>';
+      /* no weather to read a mood from: the card wears the sky's accent */
+      if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       this.fitHub();
       return;
     }
@@ -2782,11 +3150,21 @@ var ShowcaseView = {
           '<span class="skel d-b"></span>' +
           '<span class="skel g-b"></span>' +
         "</div>";
+      /* a place just switched and the refetch is still on the way: the
+         previous place's mood must not linger over the shimmer */
+      if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       this.fitHub();
       return;
     }
     var c = d.current;
-    var w = wmo(c.weather_code, WeatherView.isDayNow());
+    var isDay = WeatherView.isDayNow();
+    var w = wmo(c.weather_code, isDay);
+    /* the card wears the condition's mood: swap the wxm-* class so the wash,
+       rim and icon glow take on the weather's own colour */
+    var moodCls = "wxm-" + wxMood(c.weather_code, isDay);
+    if (this._wxm && this._wxm !== moodCls) el.classList.remove(this._wxm);
+    if (!el.classList.contains(moodCls)) el.classList.add(moodCls);
+    this._wxm = moodCls;
     /* the location's local hour, the same clock the hourly strip reads */
     var off = (d.utc_offset_seconds || 0) * 1000;
     var k = new Date(Date.now() + off).getUTCHours() >= 17 ? 1 : 0;
@@ -2807,7 +3185,7 @@ var ShowcaseView = {
           '<span class="wxh-sep">/</span>' +
           '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
         "</span>" +
-      "</div>" + this.aqLine() +
+      "</div>" + this.uvLine() + this.aqLine() +
       '<div class="wxh-btns">' +
         '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
       "</div>";
@@ -2830,6 +3208,22 @@ var ShowcaseView = {
       "</div>";
   },
 
+  /* the UV line: today's peak, tinted by band the same way the air line
+     is — but a button, because the tap opens the day's hour-by-hour curve.
+     Gone entirely when the feed carries no UV at all. */
+  uvLine: function () {
+    var v = UV.dayMax(WeatherView.data);
+    if (v === null) return "";
+    var b = UV.band(v);
+    var bc = hexToRgb(b.col).join(",");
+    return '<button class="wxh-uv" data-wxuv style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+      ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
+      " aria-label=\"UV index " + Math.round(v) + ", " + b.short + ". Show today's UV curve\">" +
+      '<span style="color:' + b.col + '">' + svgIcon("sun") + "</span>" +
+      "<span>UV <b>" + Math.round(v) + "</b> · " + b.short + "</span>" +
+      "</button>";
+  },
+
   /* the radar pill doubles as the map's close button while it's open */
   syncRadarBtn: function () {
     var btn = this.els.wx.querySelector("[data-wxradar]");
@@ -2841,18 +3235,26 @@ var ShowcaseView = {
   /* both showcase cards are built by one function: photo over a wash, one
      headline of type, one kicker. Only the content they carry — and
      what the tap opens — is different. The corner ↗ is the whole hint:
-     it says "opens something" without spelling it out. */
+     it says "opens something" without spelling it out. A feed that carries
+     a description (GitHub trending repos do) gets a line of it between the
+     two — for a repo the description is the story, the full_name the label. */
   card: function (o) {
+    /* no href: the food card is a button (a tap opens the options sheet);
+       a story whose feed URL failed the scheme check is inert — the
+       headline still reads, nothing tappable happens */
     var open = o.href
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
-      : '<div class="sp-card" role="button" tabindex="0" data-card="food">';
+      : (o.food
+          ? '<div class="sp-card" role="button" tabindex="0" data-card="food">'
+          : '<div class="sp-card sp-card-inert">');
     return open +
       '<div class="sp-card-wash"></div>' +
       (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
       '<div class="sp-card-grad"></div>' +
       '<div class="sp-card-body">' +
-        '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" +
+        (o.href || o.food ? '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" : "") +
         '<div class="sp-card-title">' + esc(o.title) + "</div>" +
+        (o.desc ? '<div class="sp-card-desc">' + esc(o.desc) + "</div>" : "") +
         '<div class="sp-card-kicker">' + o.kicker + "</div>" +
       "</div>" +
       (o.href ? "</a>" : "</div>");
@@ -2891,13 +3293,14 @@ var ShowcaseView = {
     var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
     var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
     var bits = [];
-    if (it.score) bits.push(scoreIcon + " " + it.score);
+    if (it.score) bits.push(scoreIcon + " " + esc(it.score));
     if (it.author) bits.push(esc(it.author));
     if (it.t) bits.push(timeAgo(it.t));
     this.els.news.innerHTML = this.card({
-      href: it.url,
+      href: safeUrl(it.url),
       img: it.img,
       title: it.title,
+      desc: it.desc || "",
       kicker: "<b>" + esc(srcName) + "</b>" + (bits.length ? " · " + bits.join(" · ") : "")
     });
     this.wireImg(this.els.news);
@@ -2920,6 +3323,7 @@ var ShowcaseView = {
     var kicker = "<b>" + esc(m.strCategory || "Recipe") + "</b>";
     if (m.strArea) kicker += " · " + esc(m.strArea);
     this.els.food.innerHTML = this.card({
+      food: true,
       img: m.strMealThumb,
       alt: m.strMeal,
       title: m.strMeal,
@@ -2950,6 +3354,7 @@ var ShowcaseView = {
       setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
     } else {
       placeRadar("wx");
+      RadarView.userPaused = false;   /* closing the slot is a fresh intent */
       RadarView.hide();
     }
   },
@@ -3371,6 +3776,9 @@ var App = {
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
     });
+    $$("#set-text button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-text", b); };
+    });
     $$("#set-night button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-night", b); };
     });
@@ -3491,6 +3899,8 @@ var App = {
     /* 0 (Off) is a setting, not an absence: only an unset value falls back
        to the default, or reopening Settings silently re-arms 20s rotation */
     this.segMark("#set-rot", String(s.splitInterval == null ? 20 : s.splitInterval));
+    /* 0 (Normal) is a step, not an absence — same guard as the rotation */
+    this.segMark("#set-text", String(s.textSize == null ? 0 : s.textSize));
     this.segMark("#set-night", s.nightOn === false ? "0" : "1");
     this.segMark("#set-nidle", String(s.nightIdle || 5));
     $("#set-night-from").value = s.nightFrom || "20:00";
@@ -3565,6 +3975,8 @@ var App = {
     s.lite = this.segValue("#set-lite") === "lite";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
     if (isNaN(s.splitInterval)) s.splitInterval = 20;
+    s.textSize = parseInt(this.segValue("#set-text") || "0", 10);
+    if (isNaN(s.textSize)) s.textSize = 0;
     var nsObj = {};
     $$("#set-news .chip").forEach(function (b) {
       nsObj[b.getAttribute("data-v")] = b.classList.contains("on");
@@ -3581,17 +3993,27 @@ var App = {
        a step added to one and not the other silently misses form saves
        (or chip switches). Deliberate differences are commented at both. */
     document.documentElement.classList.toggle("lite", s.lite);
+    /* the text-size step is showcase-only and location-free (unlike the
+       steps below): it lands now, so the showcase re-render further down
+       measures the sizes it will keep */
+    ShowcaseView.applyTextSize();
     /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
     if (s.lite) Rain.setOn(false);
     else Rain.sync(WeatherView.data || (Store.getCachedL("weather") || {}).d);
     NightMode.check();           /* the new window / idle limit take effect now */
     NightMode.schedule();
     ClockView.updateSkyDependents(true);
+    /* the big clock and the tab title carry the format: re-render now
+       instead of leaving the old one on screen until the minute
+       boundary (the showcase clock re-renders below when it's up) */
+    clockTick();
     /* a fetch in flight for the pre-save location must not land under
        the post-save cache keys (see afterLocationChange) */
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* same step as afterLocationChange: the open
+                                sheet predates the save (fmt, place, …) */
     /* same reset for the air chip: a new location means a new number,
        and a stale one is worse than a missing one */
     AirQuality.data = null;
@@ -3695,6 +4117,7 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null; WeatherView.lastFetch = 0;
     AirQuality.data = null; AirQuality.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* the open sheet would show the old place's day */
     Rain.sync(null);                  /* the old place's rain must not keep animating */
     AirQuality.refresh(false);
     /* the old place's official alerts must not linger on the clock:
@@ -3723,7 +4146,11 @@ function applyUrlParams() {
   var qp = new URLSearchParams(location.search);
   var s = Store.settings;
   var lat = parseFloat(qp.get("lat")), lon = parseFloat(qp.get("lon"));
-  if (!isNaN(lat) && !isNaN(lon)) { s.lat = lat; s.lon = lon; }
+  /* the same range check the settings form enforces: a typo'd
+     provisioning URL (lat=9999) would otherwise poison the location-scoped
+     cache keys, the NWS point query and the forecast URL until someone
+     hand-fixes them */
+  if (!isNaN(lat) && !isNaN(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) { s.lat = lat; s.lon = lon; }
   var label = qp.get("label"); if (label !== null) s.label = label;
   var fmt = qp.get("fmt"); if (fmt === "12" || fmt === "24") s.timeFmt = fmt;
   var units = qp.get("units"); if (units === "metric" || units === "imperial") s.units = units;
@@ -4139,9 +4566,14 @@ function boot() {
   /* one-time hygiene: the pre-saved-places single-location caches are
      orphaned by the @lat,lon keying (nothing reads the plain keys any
      more) — drop them instead of leaking quota on a kiosk that runs
-     for months */
-  localStorage.removeItem("dash.cache.weather.v1");
-  localStorage.removeItem("dash.cache.aq.v1");
+     for months. Guarded like every other storage touch in the file:
+     where storage access itself throws, hygiene must never outrank
+     boot — an exception here would kill the page before a single
+     view is initialised. */
+  try {
+    localStorage.removeItem("dash.cache.weather.v1");
+    localStorage.removeItem("dash.cache.aq.v1");
+  } catch (e) {}
   applyUrlParams();
   /* before first paint: lite mode must never flash the glass version */
   document.documentElement.classList.toggle("lite", Store.settings.lite);
@@ -4155,8 +4587,12 @@ function boot() {
   NewsView.init();
   FoodView.init();
   ShowcaseView.init();
+  /* the text-size attribute lands with the rest of the boot state, before
+     the first paint — the showcase must never flash the base sizes */
+  ShowcaseView.applyTextSize();
   FoodSheet.init();
   GoSheet.init();
+  UVSheet.init();
   NightMode.init();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
@@ -4180,7 +4616,8 @@ function boot() {
   function kioskReload() {
     var editing = $("#modal-backdrop").classList.contains("show") ||
                   $("#fs-backdrop").classList.contains("show") ||
-                  $("#go-sheet").classList.contains("show");
+                  $("#go-sheet").classList.contains("show") ||
+                  $("#uv-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
     if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
@@ -4202,7 +4639,8 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
+                  UV: UV, UVSheet: UVSheet };
 }
 
 if (document.readyState === "loading") {

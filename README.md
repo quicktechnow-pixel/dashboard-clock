@@ -17,7 +17,10 @@ in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Weather**, **News**, **Food**. Swiping (or the arrow keys)
 still pages between sections. The clock is the night/idle surface: night mode
 parks the screen on it after a spell without a touch, and the first touch
-hands it back.
+hands it back. The story card carries the feed's own description when it has
+one — a GitHub repo's summary between headline and byline — and nothing on
+the showcase renders smaller than the card's smallest line, the radar's HUD
+chips excepted (read at step-up distance): the page is read at arm's length.
 
 ## Night mode
 
@@ -59,6 +62,17 @@ the air crosses **100** the showcase card grows a line for it, the same
 way a severe-weather alert does. A region the model doesn't cover
 simply means no chip; the rest of the dashboard never misses it.
 
+## UV index
+
+The weather view's **UV** chip and the showcase card's UV line both show
+today's peak, tinted by WHO band (Low → Extreme). Tap either and a sheet
+draws the whole day: one bar per hour in its band's colour, a tick on the
+hour it is now, the peak called out above its bar, and the band's
+sun-protection advice underneath. The hourly curve rides the same
+Open-Meteo forecast the rest of the weather uses — no extra call — and a
+cache written before the column existed gets the peak and a note instead
+of an empty chart.
+
 ## Saved places
 
 Settings ▸ **Saved places** keeps a few locations side by side: **＋ save
@@ -77,6 +91,15 @@ the proxy sees it and free proxies may log it. Parsing is deliberately
 minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
 actually use. Recurrence is not expanded — a repeating event shows only
 while its listed start is still upcoming.
+
+## Text size
+
+Settings ▸ **Showcase text size** steps the showcase's type for viewers who
+need more than arm's length: **Large** (×1.15) and **Larger** (×1.30) over the
+floor every glanceable line already keeps. The steps only raise sizes — the
+radar's HUD keeps its own lower floors, and on short stages the story title
+and kicker hold a single line so the stepped body never climbs under the
+clock slab.
 
 ## Performance
 
@@ -130,9 +153,18 @@ URL parameters work too — see the comment at the top of `index.html`.
 dependencies. It serves the repo root itself, boots the page in headless
 Chromium and asserts the things that break silently: view routing, the
 keyboard guards, the rotation Off round-trip, and — when the network
-allows — the weather chips and the radar scrubber.
+allows — the weather chips, the UV sheet and the radar scrubber.
 
     cd dev && npm install && npx playwright install chromium && npm run smoke
 
 No bundled browser? It falls back to a system Chrome; set `SMOKE_CHROME`
 to point at one explicitly.
+
+`dev/measure-legibility.mjs` is the showcase's legibility gate: it boots the
+page with every feed stubbed at the fetch and network layer, walks the
+display in the states a visitor actually sees, and fails the run if any
+visible text renders below the news card's smallest line — the radar's HUD
+chips excepted, read at step-up distance — or a layout check reports
+overflow or story text under the glass.
+
+    cd dev && npm run legibility   (TEXT_SIZE=1|2 audits the text-size steps)

@@ -281,6 +281,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-stat .s-label { display: block; color: var(--fg-dim); }
 .wx-stat .s-label .ic { width: clamp(19px, 2.7vmin, 27px); height: clamp(19px, 2.7vmin, 27px); }
 .wx-stat .s-val { display: block; font-size: clamp(18px, 3vmin, 30px); font-weight: 600; color: var(--fg); margin-top: 3px; font-variant-numeric: tabular-nums; }
+/* the UV chip is the one chip that's also a door: it opens the day's
+   curve, so it says so with a cursor and a focus ring of its own */
+.wx-stat[data-wxuv] { cursor: pointer; }
+.wx-stat[data-wxuv]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
@@ -457,13 +461,14 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .food-actions .btn { flex: 1; justify-content: center; }
 
 /* food action sheet — tapping a meal image opens the two options;
-   the go sheet (confirmation before leaving the dashboard) shares its shape */
-#fs-backdrop, #go-backdrop {
+   the go sheet (confirmation before leaving the dashboard) shares its shape,
+   and the UV sheet (the day's curve) rides the same rails a little wider */
+#fs-backdrop, #go-backdrop, #uv-backdrop {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
   background: rgba(0,0,0,0.45); display: none;
 }
-#fs-backdrop.show, #go-backdrop.show { display: block; }
-#fs-sheet, #go-sheet {
+#fs-backdrop.show, #go-backdrop.show, #uv-backdrop.show { display: block; }
+#fs-sheet, #go-sheet, #uv-sheet {
   position: fixed; left: 50%; bottom: 0; z-index: 61;
   width: min(430px, calc(100% - 24px));
   border-radius: 22px 22px 0 0;
@@ -472,10 +477,35 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   transform: translate(-50%, 115%);
   transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
 }
-#fs-sheet.show, #go-sheet.show { transform: translate(-50%, 0); }
+#fs-sheet.show, #go-sheet.show, #uv-sheet.show { transform: translate(-50%, 0); }
 #fs-name, #go-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 8px; }
-#fs-sheet .btn, #go-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
-#fs-sheet .btn.fs-cancel, #go-sheet .btn.go-cancel { justify-content: center; color: var(--fg-dim); }
+#fs-sheet .btn, #go-sheet .btn, #uv-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
+#fs-sheet .btn.fs-cancel, #go-sheet .btn.go-cancel, #uv-sheet .btn.uv-cancel { justify-content: center; color: var(--fg-dim); }
+
+/* the UV sheet: a little wider so 24 hours of bars get room, the peak
+   number carries its band colour, and the chart's text speaks in
+   currentColor over the glass */
+/* a closed sheet leaves the tab order and the a11y tree the way hub-pop
+   hides itself: visibility waits out the slide so the exit still reads,
+   and .show restores it the instant the door opens — otherwise the
+   off-screen Cancel is a Tab stop and a keyboard user lands on nothing */
+#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto;
+  visibility: hidden;
+  transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1), visibility 0s linear 0.28s; }
+#uv-sheet.show { visibility: visible; transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1); }
+#uv-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
+#uv-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
+.uv-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.uv-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }
+#uv-chart { padding: 0 4px; }
+.uv-svg { display: block; width: 100%; height: auto; color: var(--fg-dim); }
+.uv-base { stroke: var(--card-line); stroke-width: 1; }
+.uv-bar.zero { opacity: 0.5; }
+.uv-tl { font-size: 11px; fill: currentColor; text-anchor: middle; }
+.uv-peak-lbl { font-size: 12px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
+.uv-now { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; }
+.uv-none { text-align: center; color: var(--fg-dim); font-size: 15px; padding: 18px 8px; }
+#uv-sheet .fineprint { margin-top: 2px; text-align: center; }
 
 /* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
@@ -633,6 +663,17 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   width: var(--wx-w); display: flex; flex-direction: column; gap: 10px;
 }
 .hub-wx {
+  position: relative;
+  /* the card is its own stacking context so the ::before wash below stays
+     over the glass and under the type even when .lite takes the
+     backdrop-filter away (or an engine lacks it) */
+  isolation: isolate;
+  /* the condition's mood tint (wxm-* classes below); until the weather
+     lands the card simply wears the sky's own accent */
+  --wx-mood-rgb: var(--accent-rgb);
+  /* the wash's base strength; low-chroma moods raise it (wxm-* rules),
+     and Sky.apply adds --wx-mood-day on top once the sun is up */
+  --wx-mood-a: 0.18;
   padding: clamp(12px, 1.9vmin, 22px) clamp(14px, 2.2vmin, 26px);
   border-radius: 24px; text-align: left;
   background:
@@ -641,14 +682,41 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   border: 1px solid transparent;
   backdrop-filter: var(--lg-bf);
   -webkit-backdrop-filter: var(--lg-bf);
-  box-shadow: var(--glass-shadow),
+  box-shadow: 0 0 0 1px rgba(var(--wx-mood-rgb), calc((var(--wx-mood-a) + var(--wx-mood-day, 0)) * 1.7)),
+              0 10px 30px rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) * 1.1 + var(--wx-mood-day, 0))),
+              var(--glass-shadow),
               inset 0 1px 0 var(--glass-inset-top),
               inset 0 -1px 0 var(--glass-inset-bot);
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease,
+              box-shadow 0.8s ease;
+}
+/* the wash: a soft corner of the mood's colour bleeding in from behind the
+   icon, over the glass but under the type — the weather read as a colour
+   before it is read as a word */
+.hub-wx::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: radial-gradient(135% 105% at 8% -10%, rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) + var(--wx-mood-day, 0))), transparent 55%);
+  pointer-events: none; z-index: -1;
 }
 .hub-wx:active { transform: scale(1.04); filter: brightness(1.14); }
+/* the moods (wxMood() in app.js): the card's wash, rim and icon glow all
+   key off --wx-mood-rgb. The hues follow the icon art's palette — the sun's
+   amber, the rain's blue, the snow's white — so glyph and card agree at a
+   glance; clear night wears the moon's silver instead of the sun's gold */
+.hub-wx.wxm-sun      { --wx-mood-rgb: 255,194,77; }
+.hub-wx.wxm-moon     { --wx-mood-rgb: 196,208,240; --wx-mood-a: 0.24; }
+.hub-wx.wxm-partly   { --wx-mood-rgb: 232,208,140; }
+.hub-wx.wxm-cloud    { --wx-mood-rgb: 204,214,232; }
+.hub-wx.wxm-overcast { --wx-mood-rgb: 157,170,196; --wx-mood-a: 0.26; }
+.hub-wx.wxm-fog      { --wx-mood-rgb: 182,193,212; }
+.hub-wx.wxm-drizzle  { --wx-mood-rgb: 168,200,255; --wx-mood-a: 0.26; }
+.hub-wx.wxm-freeze   { --wx-mood-rgb: 159,216,255; }
+.hub-wx.wxm-rain     { --wx-mood-rgb: 127,176,255; --wx-mood-a: 0.22; }
+.hub-wx.wxm-snow     { --wx-mood-rgb: 235,243,255; --wx-mood-a: 0.30; }
+.hub-wx.wxm-storm    { --wx-mood-rgb: 255,148,64; }
+.hub-wx.wxm-hail     { --wx-mood-rgb: 188,150,255; --wx-mood-a: 0.30; }
 .wxh-top { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
-.wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.32)); }
+.wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) + var(--wx-mood-day, 0) + 0.16))); }
 .wxh-temp {
   font-size: clamp(50px, 9.5vmin, 100px); font-weight: 600; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);
@@ -661,7 +729,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   }
 }
 .wxh-desc {
-  font-size: clamp(17px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
+  /* the legibility floor: nothing on the showcase renders smaller than the
+     news card's own smallest line (the kicker, clamp(20px, …)) — at arm's
+     length the whole card has to read, not just its biggest number */
+  font-size: clamp(20px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
   margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* the glance range: a small day label beside big high/low numbers —
@@ -672,7 +743,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   font-variant-numeric: tabular-nums; line-height: 1.05;
 }
 .wxh-day {
-  font-size: clamp(12px, 1.9vmin, 17px); font-weight: 600; color: var(--fg-dim);
+  font-size: clamp(20px, 2.4vmin, 24px); font-weight: 600; color: var(--fg-dim);
   text-transform: uppercase; letter-spacing: 0.09em;
 }
 /* the two temperatures never split across lines: on a narrow card the whole
@@ -684,7 +755,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wxh-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   margin-top: clamp(6px, 1.1vmin, 12px);
-  font-size: clamp(14px, 2.1vmin, 22px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
 /* the air line on the showcase card — only present at AQI 100+; the band
@@ -692,16 +763,28 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wxh-aq {
   display: flex; align-items: center; gap: 8px; margin-top: clamp(6px, 1.1vmin, 10px);
   padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
-  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
 }
 .wxh-aq b { color: var(--fg); font-weight: 600; }
+/* the UV line on the showcase card — today's peak, band tint inline
+   from JS, the same recipe as the air line above; a button, because the
+   tap opens the day's hour-by-hour curve */
+.wxh-uv {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  margin-top: clamp(6px, 1.1vmin, 10px);
+  padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim);
+  line-height: 1.3; text-align: left;
+}
+.wxh-uv b { color: var(--fg); font-weight: 600; }
+.wxh-uv:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {
   flex: 1; justify-content: center; padding: 8px 10px;
-  font-size: clamp(15px, 2.2vmin, 22px); border-radius: 999px;
+  font-size: clamp(20px, 2.4vmin, 26px); border-radius: 999px;
 }
 .wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
-.wxh-load { font-size: clamp(15px, 2.2vmin, 22px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
+.wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
 /* radar lives inside the weather sections, expandable */
 .radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
 .radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
@@ -710,13 +793,15 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .hub-side .radar-slot.open { height: clamp(170px, 34vh, 360px); }
 #radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
 #radar-map { border-radius: 20px; }
-/* the hub panel is smaller than the weather view's: trim the HUD to match */
+/* the hub panel is smaller than the weather view's: trim the HUD to match —
+   but only down to the size someone reads by stepping up to the map */
 .hub-side .radar-hud-title { display: none; }
 .hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
 .hub-side .radar-src { display: none; }
-.hub-side .radar-frame, .hub-side .radar-note { font-size: 14px; padding: 6px 11px; }
+.hub-side .radar-frame { padding: 6px 11px; }   /* same 16px as base; only the padding trims */
 .hub-side .radar-deck { left: 8px; right: 8px; bottom: 14px; gap: 8px; padding: 5px 8px; }
-.hub-side .radar-note { bottom: 72px; }
+/* the note is the chip that actually moves: base 15px → 16px, step-up size */
+.hub-side .radar-note { font-size: 16px; padding: 6px 11px; bottom: 72px; }
 .hub-side .radar-scrub { gap: 2px; }
 .hub-side .rs-seg { height: 7px; }
 /* with the map unfolded that column is furniture, not backdrop: the
@@ -733,6 +818,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   display: flex; flex-direction: column; animation: spfade 0.45s ease;
 }
 .sp-card:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* a story whose feed url failed the scheme check: still readable, but the
+   pointer cursor would promise a tap that does nothing */
+.sp-card-inert { cursor: default; }
 @keyframes spfade { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
 /* sits under the photo: a feed with no image, or an image that fails to
    load, simply falls back to this wash. A centred logo would end up half
@@ -774,6 +862,15 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5);
 }
 .sp-card-kicker b { color: var(--accent); font-weight: 600; }
+/* the description line: GitHub trending repos carry one — for a repo the
+   description is the story and the full_name is just the label, so it sits
+   between the two at kicker size, a shade brighter. Two lines, then the
+   ellipsis; a feed without descriptions simply never renders it. */
+.sp-card-desc {
+  font-size: clamp(20px, 4.2vmin, 42px); color: rgba(255,255,255,0.92); line-height: 1.3;
+  margin-top: clamp(8px, 1.3vmin, 14px); text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 /* one affordance on both cards: the whole card is the button, and the hint
    says what it opens — a story on one, the recipe sheet on the other */
 /* the whole card is the button; this corner ↗ is the only hint it gets —
@@ -838,6 +935,122 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the headline keeps to the room the clock slab leaves it: three lines on a
    tall screen, two once that strip takes a bigger share of a shorter one */
 @media (max-height: 900px) { .sp-card-title { -webkit-line-clamp: 2; } }
+
+/* ================= showcase text size — Settings ▸ SHOWCASE TEXT SIZE ========
+   Two steps up from the legibility floor for viewers who need more than it:
+   Large (×1.15) and Larger (×1.30). ShowcaseView.applyTextSize stamps
+   body[data-text-size] on boot, on save, and whenever the showcase is
+   shown; --ts-k carries the step so each rule below is written once.
+   Every override is an explicit font-size — calc() on the very clamp the
+   base rule uses — never zoom or transform, so the floor rules stay
+   untouched and Normal (step 0) matches none of it. The attribute + id
+   scope outranks the small-screen media tiers further down the file
+   outright, and the tiered rules below mirror those tiers step for step
+   (same conditions, same order), so a narrow tier steps its own smaller
+   value instead of the wide one — the steps only raise sizes, so no tier
+   can end up worse. Left alone on purpose: the radar HUD (stepped-up-to
+   text with its own lower floors) and the weather card's big numbers
+   (.wxh-temp / .wxh-icon — already the largest type on the card, and
+   growing them would push the radar-open column past short stages). */
+body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
+body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
+
+/* the weather card's floor-size lines: condition, day label, the hi/lo
+   pair, meta, the air line, the UV line, the no-location copy, the radar
+   button, and the alert strip (its "+N more" tail is 1em and follows the
+   step free) */
+body[data-text-size="1"] #view-showcase .wxh-desc, body[data-text-size="2"] #view-showcase .wxh-desc { font-size: calc(clamp(20px, 2.9vmin, 31px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-day, body[data-text-size="2"] #view-showcase .wxh-day { font-size: calc(clamp(20px, 2.4vmin, 24px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-hi, body[data-text-size="2"] #view-showcase .wxh-hi { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-sep, body[data-text-size="2"] #view-showcase .wxh-sep { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-lo, body[data-text-size="2"] #view-showcase .wxh-lo { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-meta, body[data-text-size="2"] #view-showcase .wxh-meta { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-aq, body[data-text-size="2"] #view-showcase .wxh-aq { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-uv, body[data-text-size="2"] #view-showcase .wxh-uv { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-load, body[data-text-size="2"] #view-showcase .wxh-load { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-btns .btn, body[data-text-size="2"] #view-showcase .wxh-btns .btn { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+
+/* the clock slab and the story-card type: tiered exactly like their base
+   rules (same media conditions, same order as the small-screen section
+   below). .sp-date inherits .sp-dateline and .t-main/.t-mer inherit
+   .sp-time, so the slab steps whole. */
+body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(104px, min(33vmin, 30vw), 340px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(30px, min(9vmin, 8.4vw), 92px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: calc(clamp(38px, 8.6vmin, 92px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { font-size: calc(clamp(20px, 4.2vmin, 42px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] #view-showcase .sp-card-desc { font-size: calc(clamp(20px, 4.2vmin, 42px) * var(--ts-k)); }
+@media (max-width: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(96px, 26vw, 256px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(28px, 6vw, 60px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: calc(clamp(30px, 6.5vw, 64px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { font-size: calc(clamp(18px, 4vw, 36px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] #view-showcase .sp-card-desc { font-size: calc(clamp(18px, 4vw, 36px) * var(--ts-k)); }
+}
+@media (orientation: portrait) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(84px, min(26vmin, 22vw), 220px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(24px, min(7vmin, 5.6vw), 60px) * var(--ts-k)); }
+}
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(88px, 26vmin, 208px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(24px, 6vmin, 52px) * var(--ts-k)); }
+}
+
+/* two guards so the stepped type stays inside its furniture:
+   1. the alert strip becomes a flowing paragraph. As a flex row its floor
+      (icon + longest word + the "+N more" tail) outgrows a narrow card at
+      +15/+30% and the tail spills past the glass; inline flow wraps at word
+      boundaries at any width. ([hidden] is display:none !important above,
+      so the empty strip still never shows.)
+   2. the radar panel gives back the band the stepped type eats: unfolded,
+      the column (card + alert + panel) would hang past the stage on short
+      screens — the same trade the max-height:700 rule already makes, sized
+      to the growth measured at the test viewports. Portrait keeps the full
+      panel; the floor keeps the panel a panel on very short stages. */
+body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
+body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
+body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size="2"] #view-showcase .wxh-alert .al-more { margin-left: 8px; }
+@media (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 80px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 115px)); }
+}
+/* the short tier's base strip is the reduced clamp the max-height:700 rule
+   sets further down the file, so its step reclaim references that instead —
+   same specificity, later in the file, so it wins there. The floor drops
+   to 80px: measured at 800×600, a 96px floor still hangs 8px at Larger. */
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 36px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(80px, calc(clamp(120px, 25vh, 220px) - 70px)); }
+}
+/* and Larger grows the story type into the column's band on stages up to
+   900px tall (measured: the title's second line lands under the alert
+   strip at 1024×768): reserve the column's width for the ink — the same
+   trade the ≤700px tier makes at every step. */
+@media (min-height: 701px) and (max-height: 900px) {
+  body[data-text-size="2"] #view-showcase .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
+}
+/* at Large and Larger on stages up to 900px tall the stepped title grows
+   the story body up under the clock slab (measured at 1024×768 step 2 and
+   800×600 step 1: title lines hide behind the glass). The title is
+   already the largest type on the card, so it holds its base size on short
+   stages at both steps — the same reasoning that leaves .wxh-temp
+   unstepped. Tier mirrors, same conditions and order as the base rules. */
+@media (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: clamp(38px, 8.6vmin, 92px); }
+}
+@media (max-width: 900px) and (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: clamp(30px, 6.5vw, 64px); }
+}
+/* at the steps on short stages the story title and the kicker hold one
+   line and the body sits closer to the stage floor: the stepped body
+   climbs under the clock slab here (measured 11-36px at 800×600 with the
+   title and kicker free to wrap). The kicker is metadata — the cheapest
+   line to give up a wrap for; the description keeps its two. */
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  body[data-text-size="1"] #view-showcase .sp-card-body, body[data-text-size="2"] #view-showcase .sp-card-body { padding-bottom: 24px; }
+}
 
 /* ================= battery chip ================= */
 .top-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
@@ -947,6 +1160,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .sp-dateline { font-size: clamp(28px, 6vw, 60px); }
   .sp-card-title { font-size: clamp(30px, 6.5vw, 64px); }
   .sp-card-kicker { font-size: clamp(18px, 4vw, 36px); }
+  .sp-card-desc { font-size: clamp(18px, 4vw, 36px); }
   .sp-card-body { padding: clamp(14px, 2.4vmin, 24px) clamp(50px, 13vmin, 76px) clamp(52px, 8vmin, 70px); }
   .wxh-btns .btn { padding: 7px 8px; }
 }
@@ -963,7 +1177,11 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
-  .hub-side .radar-slot.open { height: clamp(150px, 40vh, 260px); }
+  .hub-side .radar-slot.open { height: clamp(120px, 25vh, 220px); }  /* the raised card lines eat into the band: keep the strip inside the stage */
+  /* and here the column's glass (card + alert strip) reaches down into the
+     story band: reserve its width so headline ink never slides under it —
+     the radar-open rule above uses the same reservation */
+  .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
 }
 
 /* ================= toast ================= */
@@ -1017,8 +1235,12 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   padding: 6px 10px; border-radius: 12px;
   background: rgba(255, 176, 32, 0.14);
   border: 1px solid rgba(255, 176, 32, 0.45);
-  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; cursor: pointer;
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; cursor: pointer;
 }
+/* the "+N more" tail keeps the card's floor too — at 0.85em it used to be
+   the smallest text on the whole display; the dim colour carries the
+   hierarchy now, not the size */
+.wxh-alert .al-more { font-size: 1em; }
 .wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
 .wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
 .wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }

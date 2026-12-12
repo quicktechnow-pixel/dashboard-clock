@@ -9,8 +9,8 @@
    Serves the repo root itself, boots the page in headless Chromium and
    asserts the things that break silently: routing, the keyboard guards,
    the rotation Off round-trip, and — when the network allows — the
-   weather chips and the radar scrubber. Uncaught page errors fail the
-   run; blocked third-party domains in a sandbox do not. */
+   weather chips, the UV sheet and the radar scrubber. Uncaught page
+   errors fail the run; blocked third-party domains in a sandbox do not. */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,31 @@ try {
   if (weatherLoaded) {
     const chips = await page.evaluate(() => { Dash.Weather.render(); return document.querySelectorAll("#wx-now .wx-stat").length; });
     ok("weather: stat chips render", chips >= 8, chips + " chips");
+
+    /* UV: the weather view's chip opens the day's curve sheet, and the
+       showcase card's UV line opens the same sheet */
+    const uv = await page.evaluate(() => {
+      const chip = document.querySelector("#wx-now [data-wxuv]");
+      if (!chip) return { chip: false };
+      chip.click();
+      const sheet = document.getElementById("uv-sheet");
+      const out = { chip: true, open: sheet.classList.contains("show"), bars: sheet.querySelectorAll(".uv-bar").length };
+      document.getElementById("uv-cancel").click();
+      out.closed = !sheet.classList.contains("show");
+      return out;
+    });
+    ok("uv: chip opens the day's curve", uv.chip && uv.open && uv.bars >= 20 && uv.closed, JSON.stringify(uv));
+
+    const spUv = await page.evaluate(() => {
+      Dash.App.show("showcase");
+      const pill = document.querySelector("#sp-wx [data-wxuv]");
+      if (!pill) return { pill: false };
+      pill.click();
+      const open = document.getElementById("uv-sheet").classList.contains("show");
+      Dash.UVSheet.close();
+      return { pill: true, open };
+    });
+    ok("uv: showcase line opens the sheet", spUv.pill && spUv.open, JSON.stringify(spUv));
 
     await page.evaluate(() => { Dash.App.show("weather"); document.getElementById("wx-radar-btn").click(); });
     let frames = false;

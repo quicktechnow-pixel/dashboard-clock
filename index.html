@@ -96,6 +96,7 @@
       </div>
       <!-- weather is a standing card, like the date: icon, temperature and
            the day's range (today's high/low, tomorrow's late in the day),
+           washed and rimmed in the condition's own colour (wxm-* mood),
            with the radar panel unfolding beneath it -->
       <div class="hub-side" id="sp-side">
         <div class="hub-wx" id="sp-wx" role="button" tabindex="0"
@@ -248,6 +249,12 @@
       </div>
     </div>
     <div class="set-row">
+      <label>SHOWCASE TEXT SIZE</label>
+      <div class="seg" id="set-text">
+        <button data-v="0">Normal</button><button data-v="1">Large</button><button data-v="2">Larger</button>
+      </div>
+    </div>
+    <div class="set-row">
       <label>NIGHT MODE</label>
       <div class="seg" id="set-night">
         <button data-v="0">Off</button><button data-v="1">On</button>
@@ -317,6 +324,19 @@
   <div id="go-name"></div>
   <a class="btn" id="go-open" href="#" target="_blank" rel="noopener"><span data-ic="ext"></span> Open in a new tab</a>
   <button class="btn go-cancel" id="go-cancel">Stay on the dashboard</button>
+</div>
+
+<!-- ============ UV SHEET — today's UV index, hour by hour ============ -->
+<!-- no dialog role, like the food and go sheets: the surface is a sliding
+     panel, and aria-modal would promise an inert background this page
+     doesn't actually build -->
+<div id="uv-backdrop"></div>
+<div id="uv-sheet" class="lg">
+  <div id="uv-name"></div>
+  <div id="uv-peak"></div>
+  <div id="uv-chart"></div>
+  <div id="uv-advice" class="fineprint"></div>
+  <button class="btn uv-cancel" id="uv-cancel">Close</button>
 </div>
 
 <script src="app.js" defer></script>

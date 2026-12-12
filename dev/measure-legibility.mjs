@@ -28,7 +28,16 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = process.env.LEGIBILITY_OUT || "/tmp/opencode/legibility";
+/* optional step for the Settings ▸ SHOWCASE TEXT SIZE control: TEXT_SIZE=1|2
+   seeds the persisted setting before the app boots, so the whole matrix runs
+   at Large/Larger. Unset = the default step (Normal) — exactly the old run. */
+const TEXT_SIZE = Number(process.env.TEXT_SIZE) || 0;
+/* a source string, not a closure: addInitScript serializes its argument
+   into the page, where Node's TEXT_SIZE would not exist */
+const SEED = TEXT_SIZE === 1 || TEXT_SIZE === 2
+  ? `try { localStorage.setItem("dash.settings.v1", JSON.stringify({ textSize: ${TEXT_SIZE} })); } catch (e) {}`
+  : null;
+const OUT = process.env.LEGIBILITY_OUT || (SEED ? "/tmp/opencode/legibility-ts" + TEXT_SIZE : "/tmp/opencode/legibility");
 const MIME = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
   ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml"
@@ -213,18 +222,19 @@ const OVERFLOW = () => {
   }
   /* story text ∩ hub column glass: the column's bounding box includes
      transparent gaps, so intersect against its opaque children instead.
+     The clock slab is glass too — a tall story body climbs under it.
      Text runs are measured as line-box ranges, not element boxes: a block
      title div spans the full body width even when its glyphs are short,
      and only the ink can actually collide. */
-  const glasses = [...document.querySelectorAll(".hub-side .hub-wx, .hub-side .wxh-alert, .hub-side .radar-slot.open")];
-  document.querySelectorAll(".sp-card-title, .sp-card-desc, .sp-card-kicker, .sp-date").forEach((el) => {
+  const glasses = [...document.querySelectorAll(".hub-side .hub-wx, .hub-side .wxh-alert, .hub-side .radar-slot.open, .hub-clock")];
+  document.querySelectorAll(".sp-card-title, .sp-card-desc, .sp-card-kicker").forEach((el) => {
     if (!el.getClientRects().length) return;
     const range = document.createRange();
     range.selectNodeContents(el);
     for (const r of range.getClientRects()) {
       if (r.width < 2 || r.height < 2) continue;
       for (const g of glasses) {
-        if (!g.getClientRects().length) continue;
+        if (!g.getClientRects().length || g.contains(el)) continue;  /* the slab's own date rides its glass by design */
         const s = g.getBoundingClientRect();
         const ox = Math.min(r.right, s.right) - Math.max(r.left, s.left);
         const oy = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
@@ -272,6 +282,7 @@ try {
     page.on("pageerror", (e) => pageErrors.push(String(e)));
     await page.addInitScript(STUB);
     await routeStubs(page);
+    if (SEED) await page.addInitScript(SEED);
 
     const run = async (label, url, prep) => {
       await page.goto(url);
@@ -300,7 +311,7 @@ try {
         console.log(`    FAIL ${b.sel} = ${b.px}px  (“${b.text}”)`);
       }
       for (const o of overflow) { violations++; console.log(`    FAIL layout: ${o}`); }
-      await page.screenshot({ path: path.join(OUT, `${vp.name}-${label}.png`) });
+      await page.screenshot({ path: path.join(OUT, `${vp.name}${SEED ? "-ts" + TEXT_SIZE : ""}-${label}.png`) });
       return runs;
     };
 
@@ -356,6 +367,7 @@ try {
       page2.on("pageerror", (e) => page2Errors.push(String(e)));
       await page2.addInitScript(STUB);
       await routeStubs(page2);
+      if (SEED) await page2.addInitScript(SEED);
       await page2.goto(`http://127.0.0.1:${PORT}/index.html?view=showcase`);
       await page2.waitForFunction(() => !!window.Dash, null, { timeout: 10000 });
       await page2.waitForTimeout(600);
@@ -372,7 +384,7 @@ try {
         if (!allSizes.has(r.sel)) allSizes.set(r.sel, new Set());
         allSizes.get(r.sel).add(r.px);
       }
-      await page2.screenshot({ path: path.join(OUT, `${vp.name}-no-location.png`) });
+      await page2.screenshot({ path: path.join(OUT, `${vp.name}${SEED ? "-ts" + TEXT_SIZE : ""}-no-location.png`) });
       await ctx2.close();
     }
 
@@ -406,7 +418,8 @@ try {
   server.close();
 }
 
+const step = SEED ? `, text size step ${TEXT_SIZE}` : "";
 console.log(violations
-  ? `\n${violations} legibility violation(s) — text below the floor. Screenshots in ${OUT}`
-  : `\nlegibility ok — every visible text run meets the floor. Screenshots in ${OUT}`);
+  ? `\n${violations} legibility violation(s) — text below the floor${step}. Screenshots in ${OUT}`
+  : `\nlegibility ok — every visible text run meets the floor${step}. Screenshots in ${OUT}`);
 process.exitCode = violations ? 1 : 0;

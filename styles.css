@@ -718,9 +718,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .hub-side .radar-hud-title { display: none; }
 .hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
 .hub-side .radar-src { display: none; }
-.hub-side .radar-frame, .hub-side .radar-note { font-size: 16px; padding: 6px 11px; }
+.hub-side .radar-frame { padding: 6px 11px; }   /* same 16px as base; only the padding trims */
 .hub-side .radar-deck { left: 8px; right: 8px; bottom: 14px; gap: 8px; padding: 5px 8px; }
-.hub-side .radar-note { bottom: 72px; }
+/* the note is the chip that actually moves: base 15px → 16px, step-up size */
+.hub-side .radar-note { font-size: 16px; padding: 6px 11px; bottom: 72px; }
 .hub-side .radar-scrub { gap: 2px; }
 .hub-side .rs-seg { height: 7px; }
 /* with the map unfolded that column is furniture, not backdrop: the
@@ -731,11 +732,6 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    one hint. Only what they carry differs, not how they look. */
 .sp-slot { flex: 1; min-height: 0; display: flex; }
 .sp-slot .loading, .sp-slot .error-card { margin: auto; }
-/* the showcase floor reaches its error state too: a feed that failed with
-   nothing cached still has to be readable at arm's length */
-.sp-slot .error-card .err-title { font-size: 24px; }
-.sp-slot .error-card .err-detail { font-size: 20px; }
-.sp-slot .error-card .btn { font-size: 20px; }
 .sp-card {
   position: relative; flex: 1; overflow: hidden; cursor: pointer;
   background: var(--card);
@@ -985,7 +981,11 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
-  .hub-side .radar-slot.open { height: clamp(130px, 28vh, 220px); }  /* the raised card lines eat into the band: keep the strip inside the stage */
+  .hub-side .radar-slot.open { height: clamp(120px, 25vh, 220px); }  /* the raised card lines eat into the band: keep the strip inside the stage */
+  /* and here the column's glass (card + alert strip) reaches down into the
+     story band: reserve its width so headline ink never slides under it —
+     the radar-open rule above uses the same reservation */
+  .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
 }
 
 /* ================= toast ================= */

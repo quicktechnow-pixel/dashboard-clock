@@ -18,8 +18,9 @@
     and now read at step-up distance), the zoom readout and the OSM
     attribution (legal microtext) at their current 15px / 10px.
 
-    Exits 1 when any visible text renders below the floor — a regression
-    guard, not just a report. Screenshots land in the output dir. */
+    Exits 1 when any visible text renders below the floor, or when a layout
+    check reports overflow or story-text-under-glass — a regression guard,
+    not just a report. Screenshots land in the output dir. */
 import http from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -66,15 +67,13 @@ async function launch() {
 
 /* ---------- the feed stub ----------
     Installed before the app boots; every outbound fetch is answered from
-    here, so the run is deterministic and needs no network. ?radar=none in
-    the page URL makes the radar report zero frames (the note state). */
+    here. Tile images and NWS alerts do NOT go through fetch — they are
+    <img>/URL traffic, answered at the network layer by routeStubs() below —
+    so the run is deterministic and needs no network. ?radar=none in the
+    page URL makes the radar report zero frames (the note state). */
 const STUB = () => {
   const noFrames = location.search.indexOf("radar=none") >= 0;
-  const png1x1 = new Uint8Array(atob(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-  ).split("").map((c) => c.charCodeAt(0)));
   const json = (o) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
-  const png = () => new Response(png1x1, { headers: { "content-type": "image/png" } });
   const now = Math.floor(Date.now() / 1000);
   const iso = (s) => new Date(s * 1000).toISOString();
   const arr = (n, f) => Array.from({ length: n }, (_, i) => f(i));
@@ -142,11 +141,26 @@ const STUB = () => {
     if (u.indexOf("api.github.com/search/repositories") >= 0) return Promise.resolve(json(GH));
     if (u.indexOf("themealdb.com") >= 0) return Promise.resolve(json(MEAL));
     if (u.indexOf("api.rainviewer.com/public/weather-maps.json") >= 0) return Promise.resolve(json(RADAR));
-    if (u.indexOf("tilecache.rainviewer.com") >= 0 || u.indexOf("tile.openstreetmap.org") >= 0)
-      return Promise.resolve(png());
     if (u.indexOf("api.allorigins.win") >= 0) return Promise.reject(new Error("stubbed: RSS down"));
     return real(url, opts);
   };
+};
+
+/* ---------- network-layer stubs ----------
+    fetch stubs can't reach <img> loads or XHR-shaped callers: the OSM/RainViewer
+    tiles load via img.src, and the NWS alert query would otherwise hit the
+    live network and could overwrite the harness-stamped alert list mid-run.
+    context.route() covers both: blank tiles (deterministic), aborted NWS
+    (the app's catch keeps the derived list, which the harness stamps). */
+const PNG1X1 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64"
+);
+const routeStubs = async (page) => {
+  const png = (r) => r.fulfill({ status: 200, contentType: "image/png", body: PNG1X1 });
+  await page.context().route((u) => u.hostname === "tile.openstreetmap.org", png);
+  await page.context().route((u) => u.hostname === "tilecache.rainviewer.com", png);
+  await page.context().route((u) => u.hostname === "api.weather.gov", (r) => r.abort());
 };
 
 /* ---------- in-page measurement ---------- */
@@ -179,7 +193,9 @@ const MEASURE = () => {
   return out;
 };
 
-/* layout sanity: nothing important may overflow its box or the stage */
+/* layout sanity: nothing important may overflow its box or the stage, and
+   the story card's text must not slide under the hub column's opaque glass —
+   a finding here fails the run like a floor violation does */
 const OVERFLOW = () => {
   const res = [];
   const check = (sel) => {
@@ -195,6 +211,31 @@ const OVERFLOW = () => {
     const gap = Math.round(side.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom);
     if (gap > 1) res.push(".hub-side hangs " + gap + "px past the stage bottom");
   }
+  /* story text ∩ hub column glass: the column's bounding box includes
+     transparent gaps, so intersect against its opaque children instead.
+     Text runs are measured as line-box ranges, not element boxes: a block
+     title div spans the full body width even when its glyphs are short,
+     and only the ink can actually collide. */
+  const glasses = [...document.querySelectorAll(".hub-side .hub-wx, .hub-side .wxh-alert, .hub-side .radar-slot.open")];
+  document.querySelectorAll(".sp-card-title, .sp-card-desc, .sp-card-kicker, .sp-date").forEach((el) => {
+    if (!el.getClientRects().length) return;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    for (const r of range.getClientRects()) {
+      if (r.width < 2 || r.height < 2) continue;
+      for (const g of glasses) {
+        if (!g.getClientRects().length) continue;
+        const s = g.getBoundingClientRect();
+        const ox = Math.min(r.right, s.right) - Math.max(r.left, s.left);
+        const oy = Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top);
+        if (ox > 4 && oy > 4) {
+          res.push((el.className.split(" ")[0] || el.tagName) + " text overlaps " +
+                   (g.className.split(" ")[0] || g.tagName) + " by " + Math.round(ox) + "×" + Math.round(oy) + "px");
+          return;
+        }
+      }
+    }
+  });
   return res;
 };
 
@@ -212,7 +253,7 @@ const EXCEPTIONS = [
   { match: "radar-attr", min: 10 },   // OSM legal microtext
   { match: "radar-frame", min: 14 },  // frame stamp chip
   { match: "radar-note", min: 14 },   // status note chip
-  { match: "rd-z", min: 14 }          // zoom-level readout
+  { match: "rd-z", min: 15 }          // zoom-level readout
 ];
 const belowFloor = (runs, floor) => runs.filter((r) => {
   const ex = EXCEPTIONS.find((e) => r.sel.indexOf(e.match) >= 0);
@@ -230,6 +271,7 @@ try {
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(String(e)));
     await page.addInitScript(STUB);
+    await routeStubs(page);
 
     const run = async (label, url, prep) => {
       await page.goto(url);
@@ -257,7 +299,7 @@ try {
         violations++;
         console.log(`    FAIL ${b.sel} = ${b.px}px  (“${b.text}”)`);
       }
-      for (const o of overflow) console.log(`    note: ${o}`);
+      for (const o of overflow) { violations++; console.log(`    FAIL layout: ${o}`); }
       await page.screenshot({ path: path.join(OUT, `${vp.name}-${label}.png`) });
       return runs;
     };
@@ -298,7 +340,9 @@ try {
       await p.waitForTimeout(350);
     });
 
-    /* 2. radar with zero frames: the note state's own text */
+    /* 2. radar with zero frames: the note state's own text. And the
+          long-title state at the short tier: a wrapping headline is the
+          collision candidate against the hub column's glass. */
     if (vp.name === "tablet-1280x800") {
       await run("radar-empty", base + "&radar=none", async (p) => {
         await p.evaluate(() => { Dash.Showcase.toggleRadar(); });
@@ -308,22 +352,44 @@ try {
       /* 3. no location set: the weather card's empty state */
       const ctx2 = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
       const page2 = await ctx2.newPage();
+      const page2Errors = [];
+      page2.on("pageerror", (e) => page2Errors.push(String(e)));
       await page2.addInitScript(STUB);
+      await routeStubs(page2);
       await page2.goto(`http://127.0.0.1:${PORT}/index.html?view=showcase`);
       await page2.waitForFunction(() => !!window.Dash, null, { timeout: 10000 });
       await page2.waitForTimeout(600);
       const runs = await page2.evaluate(MEASURE);
+      const overflow2 = await page2.evaluate(OVERFLOW);
       const floor = FLOOR_FOR(vp.width);
       const bad = belowFloor(runs, floor);
       console.log(`\n  [${vp.name} / no-location] ${runs.length} text runs, floor ${floor}px` +
-                  (bad.length ? ` — ${bad.length} BELOW FLOOR` : " — ok"));
+                  (bad.length || overflow2.length ? ` — ${bad.length} BELOW FLOOR` : " — ok"));
       for (const b of bad) { violations++; console.log(`    FAIL ${b.sel} = ${b.px}px  (“${b.text}”)`); }
+      for (const o of overflow2) { violations++; console.log(`    FAIL layout: ${o}`); }
+      for (const e of page2Errors) { violations++; console.log(`    FAIL page errors: ${e}`); }
       for (const r of runs) {
         if (!allSizes.has(r.sel)) allSizes.set(r.sel, new Set());
         allSizes.get(r.sel).add(r.px);
       }
       await page2.screenshot({ path: path.join(OUT, `${vp.name}-no-location.png`) });
       await ctx2.close();
+    }
+
+    if (vp.name === "short-800x600") {
+      await run("long-title", base, async (p) => {
+        await p.evaluate(() => {
+          Dash.Alerts.list = [
+            { icon: "bolt", sev: 2, title: "Severe Thunderstorm Warning", detail: "Until 21:00 CEST" },
+            { icon: "wind", sev: 1, title: "Wind advisory", detail: "Gusts to 60 mph" }
+          ];
+          Dash.Alerts.render();
+          /* page onto the HN item: its headline wraps to two lines */
+          const i = Dash.News.items.findIndex((it) => it.src !== "gh");
+          if (i >= 0) { Dash.Showcase.newsIdx = i; Dash.Showcase.renderNews(); }
+        });
+        await p.waitForTimeout(250);
+      });
     }
 
     if (pageErrors.length) { violations++; console.log(`    FAIL page errors: ${pageErrors.join("; ")}`); }

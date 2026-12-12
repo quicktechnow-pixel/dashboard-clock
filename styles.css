@@ -856,6 +856,120 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    tall screen, two once that strip takes a bigger share of a shorter one */
 @media (max-height: 900px) { .sp-card-title { -webkit-line-clamp: 2; } }
 
+/* ================= showcase text size — Settings ▸ SHOWCASE TEXT SIZE ========
+   Two steps up from the legibility floor for viewers who need more than it:
+   Large (×1.15) and Larger (×1.30). ShowcaseView.applyTextSize stamps
+   body[data-text-size] on boot, on save, and whenever the showcase is
+   shown; --ts-k carries the step so each rule below is written once.
+   Every override is an explicit font-size — calc() on the very clamp the
+   base rule uses — never zoom or transform, so the floor rules stay
+   untouched and Normal (step 0) matches none of it. The attribute + id
+   scope outranks the small-screen media tiers further down the file
+   outright, and the tiered rules below mirror those tiers step for step
+   (same conditions, same order), so a narrow tier steps its own smaller
+   value instead of the wide one — the steps only raise sizes, so no tier
+   can end up worse. Left alone on purpose: the radar HUD (stepped-up-to
+   text with its own lower floors) and the weather card's big numbers
+   (.wxh-temp / .wxh-icon — already the largest type on the card, and
+   growing them would push the radar-open column past short stages). */
+body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
+body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
+
+/* the weather card's floor-size lines: condition, day label, the hi/lo
+   pair, meta, the air line, the no-location copy, the radar button, and
+   the alert strip (its "+N more" tail is 1em and follows the step free) */
+body[data-text-size="1"] #view-showcase .wxh-desc, body[data-text-size="2"] #view-showcase .wxh-desc { font-size: calc(clamp(20px, 2.9vmin, 31px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-day, body[data-text-size="2"] #view-showcase .wxh-day { font-size: calc(clamp(20px, 2.4vmin, 24px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-hi, body[data-text-size="2"] #view-showcase .wxh-hi { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-sep, body[data-text-size="2"] #view-showcase .wxh-sep { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-lo, body[data-text-size="2"] #view-showcase .wxh-lo { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-meta, body[data-text-size="2"] #view-showcase .wxh-meta { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-aq, body[data-text-size="2"] #view-showcase .wxh-aq { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-load, body[data-text-size="2"] #view-showcase .wxh-load { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-btns .btn, body[data-text-size="2"] #view-showcase .wxh-btns .btn { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+
+/* the clock slab and the story-card type: tiered exactly like their base
+   rules (same media conditions, same order as the small-screen section
+   below). .sp-date inherits .sp-dateline and .t-main/.t-mer inherit
+   .sp-time, so the slab steps whole. */
+body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(104px, min(33vmin, 30vw), 340px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(30px, min(9vmin, 8.4vw), 92px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: calc(clamp(38px, 8.6vmin, 92px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { font-size: calc(clamp(20px, 4.2vmin, 42px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] #view-showcase .sp-card-desc { font-size: calc(clamp(20px, 4.2vmin, 42px) * var(--ts-k)); }
+@media (max-width: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(96px, 26vw, 256px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(28px, 6vw, 60px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: calc(clamp(30px, 6.5vw, 64px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { font-size: calc(clamp(18px, 4vw, 36px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] #view-showcase .sp-card-desc { font-size: calc(clamp(18px, 4vw, 36px) * var(--ts-k)); }
+}
+@media (orientation: portrait) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(84px, min(26vmin, 22vw), 220px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(24px, min(7vmin, 5.6vw), 60px) * var(--ts-k)); }
+}
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .sp-time, body[data-text-size="2"] #view-showcase .sp-time { font-size: calc(clamp(88px, 26vmin, 208px) * var(--ts-k)); }
+  body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(24px, 6vmin, 52px) * var(--ts-k)); }
+}
+
+/* two guards so the stepped type stays inside its furniture:
+   1. the alert strip becomes a flowing paragraph. As a flex row its floor
+      (icon + longest word + the "+N more" tail) outgrows a narrow card at
+      +15/+30% and the tail spills past the glass; inline flow wraps at word
+      boundaries at any width. ([hidden] is display:none !important above,
+      so the empty strip still never shows.)
+   2. the radar panel gives back the band the stepped type eats: unfolded,
+      the column (card + alert + panel) would hang past the stage on short
+      screens — the same trade the max-height:700 rule already makes, sized
+      to the growth measured at the test viewports. Portrait keeps the full
+      panel; the floor keeps the panel a panel on very short stages. */
+body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
+body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
+body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size="2"] #view-showcase .wxh-alert .al-more { margin-left: 8px; }
+@media (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 80px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 115px)); }
+}
+/* the short tier's base strip is the reduced clamp the max-height:700 rule
+   sets further down the file, so its step reclaim references that instead —
+   same specificity, later in the file, so it wins there. The floor drops
+   to 80px: measured at 800×600, a 96px floor still hangs 8px at Larger. */
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 36px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(80px, calc(clamp(120px, 25vh, 220px) - 70px)); }
+}
+/* and Larger grows the story type into the column's band on stages up to
+   900px tall (measured: the title's second line lands under the alert
+   strip at 1024×768): reserve the column's width for the ink — the same
+   trade the ≤700px tier makes at every step. */
+@media (min-height: 701px) and (max-height: 900px) {
+  body[data-text-size="2"] #view-showcase .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
+}
+/* at Large and Larger on stages up to 900px tall the stepped title grows
+   the story body up under the clock slab (measured at 1024×768 step 2 and
+   800×600 step 1: title lines hide behind the glass). The title is
+   already the largest type on the card, so it holds its base size on short
+   stages at both steps — the same reasoning that leaves .wxh-temp
+   unstepped. Tier mirrors, same conditions and order as the base rules. */
+@media (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: clamp(38px, 8.6vmin, 92px); }
+}
+@media (max-width: 900px) and (max-height: 900px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { font-size: clamp(30px, 6.5vw, 64px); }
+}
+/* at the steps on short stages the story title and the kicker hold one
+   line and the body sits closer to the stage floor: the stepped body
+   climbs under the clock slab here (measured 11-36px at 800×600 with the
+   title and kicker free to wrap). The kicker is metadata — the cheapest
+   line to give up a wrap for; the description keeps its two. */
+@media (max-height: 700px) {
+  body[data-text-size="1"] #view-showcase .sp-card-title, body[data-text-size="2"] #view-showcase .sp-card-title { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  body[data-text-size="1"] #view-showcase .sp-card-kicker, body[data-text-size="2"] #view-showcase .sp-card-kicker { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  body[data-text-size="1"] #view-showcase .sp-card-body, body[data-text-size="2"] #view-showcase .sp-card-body { padding-bottom: 24px; }
+}
+
 /* ================= battery chip ================= */
 .top-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 #bat-chip {

@@ -203,7 +203,7 @@ function wmoIcon(code, isDay) {
    STORE — settings + offline cache (localStorage)
    ================================================================ */
 var Store = {
-  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
+  settings: { lat: null, lon: null, label: "", timeFmt: "auto", units: "imperial", radarZoom: 6, glassTint: "clear", lite: false, splitInterval: 20, textSize: 0, nightOn: true, nightFrom: "20:00", nightTo: "06:00", nightIdle: 5, calendarUrl: "", newsSources: { hn: true, devto: true, gh: true, ars: true, tc: true, bbc: true, npr: true, guardian: true, aj: true, scidaily: true }, places: [] },
   KEY: "dash.settings.v1",
   load: function () {
     try {
@@ -2607,6 +2607,7 @@ var ShowcaseView = {
   },
 
   show: function () {
+    this.applyTextSize();   /* the step may have changed while another view was up */
     this.renderClock(true);
     this.renderWeather();
     this.markSegs();
@@ -2725,6 +2726,18 @@ var ShowcaseView = {
        the same value re-styles every card for no visible reason */
     if (kk !== this._k) { stage.style.setProperty("--hub-k", this._k = kk); }
     if (top !== this._top) { stage.style.setProperty("--hub-top", this._top = top); }
+  },
+
+  /* Settings ▸ Showcase text size: the body attribute the CSS steps scale
+     from, then a re-fit — the weather card and the clock slab grow with the
+     type and fitHub re-measures them for the scrim and the corner room.
+     Views hide with visibility, not display, so the re-fit measures true
+     geometry even while another view is up. Step 0 writes the attribute and
+     changes nothing: the CSS only answers to "1" and "2". */
+  applyTextSize: function () {
+    var v = Store.settings.textSize;
+    document.body.dataset.textSize = v === 1 || v === 2 ? String(v) : "0";
+    this.fitHub();
   },
 
   renderSlide: function () {
@@ -3381,6 +3394,9 @@ var App = {
     $$("#set-rot button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-rot", b); };
     });
+    $$("#set-text button").forEach(function (b) {
+      b.onclick = function () { self.segPick("#set-text", b); };
+    });
     $$("#set-night button").forEach(function (b) {
       b.onclick = function () { self.segPick("#set-night", b); };
     });
@@ -3501,6 +3517,8 @@ var App = {
     /* 0 (Off) is a setting, not an absence: only an unset value falls back
        to the default, or reopening Settings silently re-arms 20s rotation */
     this.segMark("#set-rot", String(s.splitInterval == null ? 20 : s.splitInterval));
+    /* 0 (Normal) is a step, not an absence — same guard as the rotation */
+    this.segMark("#set-text", String(s.textSize == null ? 0 : s.textSize));
     this.segMark("#set-night", s.nightOn === false ? "0" : "1");
     this.segMark("#set-nidle", String(s.nightIdle || 5));
     $("#set-night-from").value = s.nightFrom || "20:00";
@@ -3575,6 +3593,8 @@ var App = {
     s.lite = this.segValue("#set-lite") === "lite";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
     if (isNaN(s.splitInterval)) s.splitInterval = 20;
+    s.textSize = parseInt(this.segValue("#set-text") || "0", 10);
+    if (isNaN(s.textSize)) s.textSize = 0;
     var nsObj = {};
     $$("#set-news .chip").forEach(function (b) {
       nsObj[b.getAttribute("data-v")] = b.classList.contains("on");
@@ -3591,6 +3611,10 @@ var App = {
        a step added to one and not the other silently misses form saves
        (or chip switches). Deliberate differences are commented at both. */
     document.documentElement.classList.toggle("lite", s.lite);
+    /* the text-size step is showcase-only and location-free (unlike the
+       steps below): it lands now, so the showcase re-render further down
+       measures the sizes it will keep */
+    ShowcaseView.applyTextSize();
     /* lite parks the rain canvas; leaving lite re-syncs it to the weather */
     if (s.lite) Rain.setOn(false);
     else Rain.sync(WeatherView.data || (Store.getCachedL("weather") || {}).d);
@@ -4165,6 +4189,9 @@ function boot() {
   NewsView.init();
   FoodView.init();
   ShowcaseView.init();
+  /* the text-size attribute lands with the rest of the boot state, before
+     the first paint — the showcase must never flash the base sizes */
+  ShowcaseView.applyTextSize();
   FoodSheet.init();
   GoSheet.init();
   NightMode.init();

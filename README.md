@@ -81,6 +81,15 @@ minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
 actually use. Recurrence is not expanded — a repeating event shows only
 while its listed start is still upcoming.
 
+## Text size
+
+Settings ▸ **Showcase text size** steps the showcase's type for viewers who
+need more than arm's length: **Large** (×1.15) and **Larger** (×1.30) over the
+floor every glanceable line already keeps. The steps only raise sizes — the
+radar's HUD keeps its own lower floors, and on short stages the story title
+and kicker hold a single line so the stepped body never climbs under the
+clock slab.
+
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass

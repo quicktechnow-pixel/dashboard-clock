@@ -511,6 +511,9 @@ var Sky = {
     rs.setProperty("--accent-rgb", hexToRgb(p.acc).join(","));
     rs.setProperty("--card", "rgba(" + hexToRgb(p.card).join(",") + "," + p.cardA.toFixed(2) + ")");
     rs.setProperty("--card-line", "rgba(" + hexToRgb(p.line).join(",") + "," + p.lineA.toFixed(2) + ")");
+    /* the mood's wash rides the sky too: pale day glass swallows a faint
+       tint, so the card's strength steps up once the sun is properly up */
+    rs.setProperty("--wx-mood-day", alt > 6 ? "0.12" : "0");
     var starOp = clamp((-alt - 3) / 11, 0, 1);
     rs.setProperty("--star-op", starOp.toFixed(2));
     /* a fully transparent full-screen canvas still costs a composited

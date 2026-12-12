@@ -641,6 +641,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   /* the condition's mood tint (wxm-* classes below); until the weather
      lands the card simply wears the sky's own accent */
   --wx-mood-rgb: var(--accent-rgb);
+  /* the wash's base strength; low-chroma moods raise it (wxm-* rules),
+     and Sky.apply adds --wx-mood-day on top once the sun is up */
+  --wx-mood-a: 0.18;
   padding: clamp(12px, 1.9vmin, 22px) clamp(14px, 2.2vmin, 26px);
   border-radius: 24px; text-align: left;
   background:
@@ -649,8 +652,8 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   border: 1px solid transparent;
   backdrop-filter: var(--lg-bf);
   -webkit-backdrop-filter: var(--lg-bf);
-  box-shadow: 0 0 0 1px rgba(var(--wx-mood-rgb), 0.30),
-              0 10px 30px rgba(var(--wx-mood-rgb), 0.14),
+  box-shadow: 0 0 0 1px rgba(var(--wx-mood-rgb), calc((var(--wx-mood-a) + var(--wx-mood-day, 0)) * 1.7)),
+              0 10px 30px rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) * 1.1 + var(--wx-mood-day, 0))),
               var(--glass-shadow),
               inset 0 1px 0 var(--glass-inset-top),
               inset 0 -1px 0 var(--glass-inset-bot);
@@ -662,7 +665,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    before it is read as a word */
 .hub-wx::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background: radial-gradient(135% 105% at 8% -10%, rgba(var(--wx-mood-rgb), 0.18), transparent 55%);
+  background: radial-gradient(135% 105% at 8% -10%, rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) + var(--wx-mood-day, 0))), transparent 55%);
   pointer-events: none; z-index: -1;
 }
 .hub-wx:active { transform: scale(1.04); filter: brightness(1.14); }
@@ -671,19 +674,19 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    amber, the rain's blue, the snow's white — so glyph and card agree at a
    glance; clear night wears the moon's silver instead of the sun's gold */
 .hub-wx.wxm-sun      { --wx-mood-rgb: 255,194,77; }
-.hub-wx.wxm-moon     { --wx-mood-rgb: 205,214,238; }
+.hub-wx.wxm-moon     { --wx-mood-rgb: 196,208,240; --wx-mood-a: 0.24; }
 .hub-wx.wxm-partly   { --wx-mood-rgb: 232,208,140; }
 .hub-wx.wxm-cloud    { --wx-mood-rgb: 204,214,232; }
-.hub-wx.wxm-overcast { --wx-mood-rgb: 157,170,196; }
+.hub-wx.wxm-overcast { --wx-mood-rgb: 157,170,196; --wx-mood-a: 0.26; }
 .hub-wx.wxm-fog      { --wx-mood-rgb: 182,193,212; }
-.hub-wx.wxm-drizzle  { --wx-mood-rgb: 168,200,255; }
+.hub-wx.wxm-drizzle  { --wx-mood-rgb: 168,200,255; --wx-mood-a: 0.26; }
 .hub-wx.wxm-freeze   { --wx-mood-rgb: 159,216,255; }
-.hub-wx.wxm-rain     { --wx-mood-rgb: 127,176,255; }
-.hub-wx.wxm-snow     { --wx-mood-rgb: 223,233,255; }
-.hub-wx.wxm-storm    { --wx-mood-rgb: 255,209,102; }
-.hub-wx.wxm-hail     { --wx-mood-rgb: 197,178,255; }
+.hub-wx.wxm-rain     { --wx-mood-rgb: 127,176,255; --wx-mood-a: 0.22; }
+.hub-wx.wxm-snow     { --wx-mood-rgb: 235,243,255; --wx-mood-a: 0.30; }
+.hub-wx.wxm-storm    { --wx-mood-rgb: 255,148,64; }
+.hub-wx.wxm-hail     { --wx-mood-rgb: 188,150,255; --wx-mood-a: 0.30; }
 .wxh-top { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
-.wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--wx-mood-rgb), 0.42)); }
+.wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) + var(--wx-mood-day, 0) + 0.16))); }
 .wxh-temp {
   font-size: clamp(50px, 9.5vmin, 100px); font-weight: 600; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);

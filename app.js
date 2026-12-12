@@ -718,12 +718,14 @@ function wmo(code, isDay) {
 /* The mood a condition paints the showcase's weather card with — the class
    suffix (wxm-*) whose tint the card's wash, rim and icon glow are keyed to,
    so the weather reads from across the room without the label being read.
-   The hues are the icon art's own: the sun's amber, the rain's blue, the
-   snow's white — clear night gets the moon's silver instead. */
+   The hues are keyed to the icon art's palette: the sun's amber, the rain's
+   blue, the snow's white — clear night gets the moon's silver instead. */
 function wxMood(code, isDay) {
   switch (code) {
     case 0: case 1: return isDay ? "sun" : "moon";
-    case 2: return "partly";
+    /* at night the partly glyph is moon-over-cloud, so the card takes the
+       cloud's neutral grey rather than the day's warm gold */
+    case 2: return isDay ? "partly" : "cloud";
     case 3: return "overcast";
     case 45: case 48: return "fog";
     case 51: case 53: case 55: return "drizzle";
@@ -2805,6 +2807,8 @@ var ShowcaseView = {
     if (Store.settings.lat === null) {
       el.innerHTML = '<div class="wxh-load">No location set</div>' +
         '<div class="wxh-meta">Set it in Settings</div>';
+      /* no weather to read a mood from: the card wears the sky's accent */
+      if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       this.fitHub();
       return;
     }
@@ -2818,6 +2822,9 @@ var ShowcaseView = {
           '<span class="skel d-b"></span>' +
           '<span class="skel g-b"></span>' +
         "</div>";
+      /* a place just switched and the refetch is still on the way: the
+         previous place's mood must not linger over the shimmer */
+      if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       this.fitHub();
       return;
     }

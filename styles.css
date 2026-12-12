@@ -634,6 +634,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .hub-wx {
   position: relative;
+  /* the card is its own stacking context so the ::before wash below stays
+     over the glass and under the type even when .lite takes the
+     backdrop-filter away (or an engine lacks it) */
+  isolation: isolate;
   /* the condition's mood tint (wxm-* classes below); until the weather
      lands the card simply wears the sky's own accent */
   --wx-mood-rgb: var(--accent-rgb);
@@ -663,9 +667,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .hub-wx:active { transform: scale(1.04); filter: brightness(1.14); }
 /* the moods (wxMood() in app.js): the card's wash, rim and icon glow all
-   key off --wx-mood-rgb. The hues are the icon art's own — the sun's amber,
-   the rain's blue, the snow's white — so glyph and card agree at a glance;
-   clear night wears the moon's silver instead of the sun's gold */
+   key off --wx-mood-rgb. The hues follow the icon art's palette — the sun's
+   amber, the rain's blue, the snow's white — so glyph and card agree at a
+   glance; clear night wears the moon's silver instead of the sun's gold */
 .hub-wx.wxm-sun      { --wx-mood-rgb: 255,194,77; }
 .hub-wx.wxm-moon     { --wx-mood-rgb: 205,214,238; }
 .hub-wx.wxm-partly   { --wx-mood-rgb: 232,208,140; }

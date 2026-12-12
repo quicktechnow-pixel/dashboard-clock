@@ -2,6 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- Content Security Policy: the backstop for the ~45 innerHTML sinks fed by
+     eight API hosts and a CORS proxy. script-src 'self' means an escaping
+     regression can never execute injected script, and it blocks javascript:
+     URI navigation outright (the page has no inline script or handler
+     attribute — all wiring lives in app.js). style-src keeps
+     'unsafe-inline' because JS emits style="..." attributes (bar widths,
+     AQI tints); CSSOM writes are not governed. connect-src lists every host
+     fetch() actually calls — radar tiles are <img> loads, covered by img-src
+     '*'. worker-src blob: is the rain overlay's worker. If a data source is
+     ever added, add its host here or the fetch fails under CSP — the
+     feed-health line in Settings is where that would show up. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data:; connect-src 'self' api.open-meteo.com air-quality-api.open-meteo.com api.weather.gov api.allorigins.win api.rainviewer.com hacker-news.firebaseio.com dev.to api.github.com www.themealdb.com; worker-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0a1124">
 <link rel="icon" href="data:,">
@@ -35,6 +47,7 @@
   DATA SOURCES (all free, no API keys):
     Weather : api.open-meteo.com          Radar: api.rainviewer.com / tilecache.rainviewer.com
     Air     : air-quality-api.open-meteo.com (US AQI)
+    Alerts  : api.weather.gov (NWS severe-weather alerts)
                                           basemap: tile.openstreetmap.org (© OpenStreetMap contributors)
     News    : hacker-news.firebaseio.com · dev.to · api.github.com ·
               ars technica + techcrunch RSS via api.allorigins.win

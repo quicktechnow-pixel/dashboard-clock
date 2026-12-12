@@ -3634,7 +3634,9 @@ var Wake = {
            comes almost at once is a loop and counts as a loss; a lock that
            lived was a hiccup and resets the ladder. */
         w.addEventListener("release", function () {
-          if (self.lock === w) self.lock = null;
+          /* a stale lock's event belongs to no cycle of ours: ignore it */
+          if (self.lock !== w) return;
+          self.lock = null;
           if (document.visibilityState !== "visible") return;
           if (Date.now() - self.heldAt < self.STEAL_QUICK) { self.fails++; self.lastQuick = true; }
           else { self.fails = 0; self.lastQuick = false; }
@@ -3675,7 +3677,10 @@ var Wake = {
   lose: function () {
     if (this.fails >= this.TELL_AFTER) this.tell("failing");
     if (this.timer || document.visibilityState !== "visible") return;
-    var ms = this.BACKOFF[Math.min(this.fails - 1, this.BACKOFF.length - 1)];
+    /* the nth loss waits BACKOFF[n-1]; a hiccup reset (fails 0, rung -1)
+       re-holds at once — a lock that lived deserves an instant re-hold */
+    var rung = this.fails - 1;
+    var ms = rung >= 0 ? this.BACKOFF[Math.min(rung, this.BACKOFF.length - 1)] : 0;
     var self = this;
     this.timer = setTimeout(function () { self.timer = 0; self.hold(); }, ms);
   },

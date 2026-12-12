@@ -17,7 +17,10 @@ in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Weather**, **News**, **Food**. Swiping (or the arrow keys)
 still pages between sections. The clock is the night/idle surface: night mode
 parks the screen on it after a spell without a touch, and the first touch
-hands it back.
+hands it back. The story card carries the feed's own description when it has
+one — a GitHub repo's summary between headline and byline — and nothing on
+the showcase renders smaller than the card's smallest line: the page is read
+at arm's length.
 
 ## Night mode
 

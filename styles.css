@@ -870,7 +870,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    value instead of the wide one — the steps only raise sizes, so no tier
    can end up worse. Left alone on purpose: the radar HUD (stepped-up-to
    text with its own lower floors) and the weather card's big numbers
-   (.wxh-temp / .wxh-icon — already the largest type on the page, and
+   (.wxh-temp / .wxh-icon — already the largest type on the card, and
    growing them would push the radar-open column past short stages). */
 body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
 body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
@@ -950,7 +950,7 @@ body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size
 /* at Large and Larger on stages up to 900px tall the stepped title grows
    the story body up under the clock slab (measured at 1024×768 step 2 and
    800×600 step 1: title lines hide behind the glass). The title is
-   already the largest type on the page, so it holds its base size on short
+   already the largest type on the card, so it holds its base size on short
    stages at both steps — the same reasoning that leaves .wxh-temp
    unstepped. Tier mirrors, same conditions and order as the base rules. */
 @media (max-height: 900px) {

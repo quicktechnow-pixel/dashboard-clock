@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v38";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v39";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -64,6 +64,35 @@ function lerpHex(a, b, t) {
     Math.round(lerp(pa[2], pb[2], t))
   );
 }
+/* fetch with a hard deadline. On kiosk networks (captive portal, DNS
+   blackhole) a connect can stay pending for minutes to hours, and every
+   view gates on a `fetching` latch that only the promise chain releases —
+   one hung request would pin its view for the whole session. Aborting at
+   the deadline drops the request into the catch paths that already exist
+   (error card, cache fallback). Engines without AbortController (older
+   Silk on Fire tablets) get the plain fetch, exactly as before. The timer
+   covers the connect/headers phase, which is where hangs actually happen;
+   a slow-but-alive body still streams through. */
+function fetchT(url, ms) {
+  if (typeof AbortController === "undefined") return fetch(url);
+  var ctl = new AbortController();
+  var timer = setTimeout(function () { ctl.abort(); }, ms || 15000);
+  var p;
+  try { p = fetch(url, { signal: ctl.signal }); }
+  /* a synchronous throw would leak the timer and escape the caller's
+     chain before it could pin a latch — hand it back as a rejection */
+  catch (e) { clearTimeout(timer); return Promise.reject(e); }
+  return p.then(
+    function (r) { clearTimeout(timer); return r; },
+    function (e) {
+      clearTimeout(timer);
+      /* "The user aborted a request" reads wrong on a kiosk with no user;
+         the surfaces that print e.message should say what happened */
+      throw (e && e.name === "AbortError") ? new Error("request timed out") : e;
+    }
+  );
+}
+
 /* Promise.allSettled for older engines (e.g. older Silk on Fire tablets) */
 function allSettled(ps) {
   return Promise.all(ps.map(function (p) {
@@ -869,7 +898,7 @@ var WeatherView = {
     var gen = this.gen;               /* a location change mid-flight invalidates this fetch */
     this.fetching = true;
     this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
-    fetch(this.url())
+    fetchT(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (data) {
         /* the old place's response must never land under the new place's
@@ -1168,7 +1197,7 @@ var Alerts = {
     var s = Store.settings;
     if (s.lat === null) return;
     var self = this;
-    fetch("https://api.weather.gov/alerts/active?point=" + s.lat + "," + s.lon)
+    fetchT("https://api.weather.gov/alerts/active?point=" + s.lat + "," + s.lon)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (geo) {
         var feats = (geo && geo.features) || [];
@@ -1323,7 +1352,7 @@ var AirQuality = {
     var gen = this.gen;               /* a location change mid-flight invalidates this fetch */
     this.fetching = true;
     this.lastFetch = Date.now();      /* the attempt, so a dead feed isn't retried per card */
-    fetch(this.url())
+    fetchT(this.url())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
         if (gen !== self.gen) return; /* stale: the place moved under this fetch */
@@ -1454,7 +1483,8 @@ var Calendar = {
     var self = this;
     this.fetching = true;
     this.lastFetch = Date.now();
-    fetch(NEWS_PROXY + encodeURIComponent(url))
+    /* the free proxy can take its time; give it room before calling it dead */
+    fetchT(NEWS_PROXY + encodeURIComponent(url), 30000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
       .then(function (txt) {
         self.data = self.parse(txt);
@@ -1687,13 +1717,10 @@ var RadarView = {
     if (this._fetching) return;
     this._fetching = true;
     var self = this;
-    var req;
-    /* a synchronous throw (the spec says fetch shouldn't, but the latch
-       must not stay pinned if one does) becomes a rejection like any
-       other failure */
-    try { req = fetch("https://api.rainviewer.com/public/weather-maps.json"); }
-    catch (e) { req = Promise.reject(e); }
-    req
+    /* fetchT already hands a synchronous throw back as a rejection, so
+       the latch's sync-throw concern is covered and the 15s deadline
+       applies here too */
+    fetchT("https://api.rainviewer.com/public/weather-maps.json")
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (m) {
         var past = (m.radar && m.radar.past) || [];
@@ -2211,11 +2238,11 @@ var RadarView = {
 var NEWS_PROXY = "https://api.allorigins.win/raw?url=";
 
 function fetchHN(limit) {
-  return fetch("https://hacker-news.firebaseio.com/v0/topstories.json")
+  return fetchT("https://hacker-news.firebaseio.com/v0/topstories.json")
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (ids) {
       return allSettled(ids.slice(0, limit).map(function (id) {
-        return fetch("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
+        return fetchT("https://hacker-news.firebaseio.com/v0/item/" + id + ".json")
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
       }));
     })
@@ -2238,7 +2265,7 @@ function fetchHN(limit) {
 }
 
 function fetchDevTo(limit) {
-  return fetch("https://dev.to/api/articles?top=14&per_page=" + limit)
+  return fetchT("https://dev.to/api/articles?top=14&per_page=" + limit)
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (arts) {
       if (!arts || !arts.length) throw new Error("no articles");
@@ -2258,7 +2285,7 @@ function fetchDevTo(limit) {
 
 function fetchGitHub(limit) {
   var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-  return fetch("https://api.github.com/search/repositories?q=created:>" + since +
+  return fetchT("https://api.github.com/search/repositories?q=created:>" + since +
       "&sort=stars&order=desc&per_page=" + limit)
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (d) {
@@ -2303,7 +2330,8 @@ function rssImage(el) {
 }
 
 function fetchRSS(feedUrl, limit) {
-  return fetch(NEWS_PROXY + encodeURIComponent(feedUrl))
+  /* the free proxy can take its time; give it room before calling it dead */
+  return fetchT(NEWS_PROXY + encodeURIComponent(feedUrl), 30000)
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
     .then(function (txt) {
       var doc = new DOMParser().parseFromString(txt, "application/xml");
@@ -2687,7 +2715,7 @@ var FoodView = {
          429/503 fulfilled "fine" and only failed later as the generic
          "no meals returned" — now the rejection carries the status,
          consistent with every other chain */
-      reqs.push(fetch("https://www.themealdb.com/api/json/v1/1/random.php")
+      reqs.push(fetchT("https://www.themealdb.com/api/json/v1/1/random.php")
         .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
     }
     allSettled(reqs).then(function (res) {

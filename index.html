@@ -326,5 +326,18 @@
   <button class="btn go-cancel" id="go-cancel">Stay on the dashboard</button>
 </div>
 
+<!-- ============ UV SHEET — today's UV index, hour by hour ============ -->
+<!-- no dialog role, like the food and go sheets: the surface is a sliding
+     panel, and aria-modal would promise an inert background this page
+     doesn't actually build -->
+<div id="uv-backdrop"></div>
+<div id="uv-sheet" class="lg">
+  <div id="uv-name"></div>
+  <div id="uv-peak"></div>
+  <div id="uv-chart"></div>
+  <div id="uv-advice" class="fineprint"></div>
+  <button class="btn uv-cancel" id="uv-cancel">Close</button>
+</div>
+
 <script src="app.js" defer></script>
 </body>

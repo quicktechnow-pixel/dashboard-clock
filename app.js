@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v37";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v38";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -750,6 +750,16 @@ var WeatherView = {
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
+    /* the UV chip is a door: a tap, an Enter or a Space opens the
+       day's hour-by-hour curve (delegated — the chips re-render) */
+    this.els.now.addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest("[data-wxuv]")) UVSheet.open();
+    });
+    this.els.now.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.repeat) return;   /* a held key re-opens nothing, as on the card */
+      if (e.target.closest && e.target.closest("[data-wxuv]")) { e.preventDefault(); UVSheet.open(); }
+    });
     $("#wx-tz-fix").onclick = function () {
       if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
       toast("Finding your location…", 8000);
@@ -760,6 +770,7 @@ var WeatherView = {
         Store.save();
         App.updateLocLabel();
         self.data = null; self.lastFetch = 0;
+        UVSheet.closeIfOpen();   /* a new place, so the open sheet is stale */
         self.refresh(true);
         AirQuality.data = null; AirQuality.lastFetch = 0;
         AirQuality.refresh(true);
@@ -834,7 +845,7 @@ var WeatherView = {
     var wind = s.units === "imperial" ? "mph" : "kmh";
     return "https://api.open-meteo.com/v1/forecast?latitude=" + s.lat + "&longitude=" + s.lon +
       "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m" +
-      "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_gusts_10m,is_day" +
+      "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,wind_gusts_10m,is_day,uv_index" +
       "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,uv_index_max,sunrise,sunset" +
       "&forecast_days=7&timezone=auto" +
       "&temperature_unit=" + temp + "&wind_speed_unit=" + wind;
@@ -1000,6 +1011,18 @@ var WeatherView = {
         '<span class="s-label">' + svgIcon(icon) + "</span>" +
         '<span class="s-val">' + val + "</span></div>";
     }
+    /* the UV chip is the one chip that's also a door: band-tinted like
+       the air chip, and it opens the day's curve on a tap */
+    function uvChip() {
+      var v = UV.dayMax(d);
+      if (v === null) return chip("sun", "UV", "–");
+      var b = UV.band(v), r = Math.round(v);
+      return '<div class="wx-stat" data-wxuv role="button" tabindex="0"' +
+        ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
+        " aria-label=\"UV index " + r + ", " + b.short + ". Show today's UV curve\">" +
+        '<span class="s-label">' + svgIcon("sun") + "</span>" +
+        '<span class="s-val" style="color:' + b.col + '">' + r + "</span></div>";
+    }
     function band(k) {
       var loP = (dminA[k] - wMin) / rangeSpan * 100;
       var width = Math.max((dmaxA[k] - dminA[k]) / rangeSpan * 100, 5);
@@ -1022,8 +1045,7 @@ var WeatherView = {
       chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
       chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
       AirQuality.chipHTML() +
-      chip("sun", "UV", d.daily && d.daily.uv_index_max && d.daily.uv_index_max[0] !== undefined
-        ? Math.round(d.daily.uv_index_max[0]) : "–") +
+      uvChip() +
       chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
     els.now.innerHTML =
       '<div class="wx-top">' +
@@ -1329,6 +1351,74 @@ var AirQuality = {
     return '<div class="wx-stat" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
       '<span class="s-label">' + svgIcon("air") + "</span>" +
       '<span class="s-val" style="color:' + b.col + '">' + v + "</span></div>";
+  }
+};
+
+/* ================================================================
+   UV INDEX — the WHO/EU scale every UV surface tints by, plus the
+   two reads the sheets and chips need: today's peak off the daily
+   row, and today's hour-by-hour curve off the hourly one. The data
+   rides the weather fetch itself (uv_index_max + uv_index) — this
+   module only reads what the feed already delivered.
+   ================================================================ */
+/* the WHO/EU bands, muted to sit with the weather glyph palette the
+   way AQI_BANDS does; advice is the sheet's sun-protection line */
+var UV_BANDS = [
+  { max: 2,        short: "Low",       col: "#6cc476", advice: "Low — no protection needed, safe to be outside." },
+  { max: 5,        short: "Moderate",  col: "#e3c04b", advice: "Moderate — shade at midday; sunscreen if you'll be out a while." },
+  { max: 7,        short: "High",      col: "#eda35c", advice: "High — sun protection essential: shade, sunscreen, a hat." },
+  { max: 10,       short: "Very high", col: "#e77b72", advice: "Very high — extra protection: out of the sun around midday." },
+  { max: Infinity, short: "Extreme",   col: "#b98ddb", advice: "Extreme — stay indoors if you can; cover up completely." }
+];
+
+var UV = {
+  /* the WHO bands are integer steps and every surface displays the rounded
+     number, so the band is taken off the rounded value too — a 7.4 peak has
+     to read "7 · High" everywhere, never "7 · Very high" */
+  band: function (uv) {
+    var u = Math.round(uv);
+    for (var i = 0; i < UV_BANDS.length; i++) if (u <= UV_BANDS[i].max) return UV_BANDS[i];
+    return UV_BANDS[UV_BANDS.length - 1];
+  },
+
+  /* today's peak, straight off the daily row — the number every UV
+     surface shows; null when the feed carries no UV at all */
+  dayMax: function (d) {
+    if (!d || !d.daily || !d.daily.uv_index_max || d.daily.uv_index_max[0] === undefined
+        || d.daily.uv_index_max[0] === null) return null;
+    return d.daily.uv_index_max[0];
+  },
+
+  /* today's hourly curve in location-local order: [{ h, uv }] for the
+     slots of the day the location is in. Null when the feed handed us
+     no hourly uv_index — a cache written before the column existed —
+     so the sheet can say so instead of drawing an empty chart. */
+  todaySeries: function (d) {
+    if (!d || !d.hourly || !d.hourly.time || !d.hourly.uv_index) return null;
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+    var out = [];
+    for (var i = 0; i < d.hourly.time.length; i++) {
+      if (d.hourly.time[i].slice(0, 10) !== todayStr) continue;
+      var uv = d.hourly.uv_index[i];
+      if (uv === undefined || uv === null) continue;
+      out.push({ h: parseInt(d.hourly.time[i].slice(11, 13), 10), uv: d.hourly.uv_index[i] });
+    }
+    return out.length ? out : null;
+  },
+
+  /* index of the tallest bar, or -1 on an empty series */
+  peakIndex: function (series) {
+    var bi = -1, bv = -1;
+    for (var i = 0; i < series.length; i++) if (series[i].uv > bv) { bv = series[i].uv; bi = i; }
+    return bi;
+  },
+
+  /* an hour the way the chart axis writes it: "1p" / "13" */
+  fmtHour: function (h) {
+    if (!Time.is12()) return pad(h);
+    return (h % 12 || 12) + (h < 12 ? "a" : "p");
   }
 };
 
@@ -2368,6 +2458,125 @@ var FoodSheet = {
   }
 };
 
+/* ================================================================
+   UV SHEET — the day's UV index, hour by hour. Opens from the
+   weather view's UV chip or the showcase card's UV line: the peak
+   up top, one bar per hour tinted by WHO band, a tick on the hour
+   it is now, and the band's sun-protection advice underneath. The
+   data already rode the weather fetch (uv_index_max + uv_index) —
+   this only draws it. A cache written before the hourly column
+   existed gets the peak and a note instead of an empty chart.
+   ================================================================ */
+var UVSheet = {
+  els: null,
+
+  init: function () {
+    this.els = {
+      back: $("#uv-backdrop"), sheet: $("#uv-sheet"), name: $("#uv-name"),
+      peak: $("#uv-peak"), chart: $("#uv-chart"), advice: $("#uv-advice"),
+      cancel: $("#uv-cancel")
+    };
+    this.els.back.onclick = function () { UVSheet.close(); };
+    this.els.cancel.onclick = function () { UVSheet.close(); };
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && UVSheet.els.sheet.classList.contains("show")) UVSheet.close();
+    });
+  },
+
+  open: function () {
+    if (!this.els) return;
+    var d = WeatherView.data;
+    var v = d ? UV.dayMax(d) : null;
+    if (v === null) { toast("No UV data yet — the weather feed hasn't landed"); return; }
+    var b = UV.band(v);
+    var series = UV.todaySeries(d);
+
+    this.els.name.textContent = "UV index — today";
+    /* the peak line: the number, its band, and when it lands if the
+       hourly series is around to say so */
+    var when = "";
+    if (series) {
+      var pi = UV.peakIndex(series);
+      if (pi >= 0 && series[pi].uv > 0) when = " · around " + UV.fmtHour(series[pi].h);
+    }
+    this.els.peak.innerHTML =
+      '<span class="uv-peak-num" style="color:' + b.col + '">' + Math.round(v) + "</span>" +
+      '<span class="uv-peak-band">' + b.short + when + "</span>";
+    this.els.chart.innerHTML = series
+      ? this.chartHTML(series)
+      : '<div class="uv-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
+    this.els.advice.textContent = b.advice + " · Open-Meteo";
+    this._return = document.activeElement;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (UVSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
+  },
+
+  /* a location or settings change closes an open sheet rather than
+     leaving the old place's curve on screen until a refresh lands */
+  closeIfOpen: function () {
+    if (this.els && this.els.sheet.classList.contains("show")) this.close();
+  },
+
+  /* one bar per hour, band-tinted; the night zeros keep a faint stub so
+     the axis reads continuous; a tick marks the hour it is now and the
+     peak is called out above its bar */
+  chartHTML: function (series) {
+    var W = 500, TOP = 18, BASE = 132, LBL = 150, L = 16, R = 484;
+    var n = series.length;
+    var pitch = (R - L) / n;
+    var bw = Math.min(pitch - 4, 15);
+    var plotH = BASE - TOP;
+    var pi = UV.peakIndex(series);
+    var peak = pi >= 0 ? series[pi].uv : 0;
+    var scale = Math.max(4, Math.ceil(peak) + 1);
+    var off = (WeatherView.data.utc_offset_seconds || 0) * 1000;
+    var nowH = new Date(Date.now() + off).getUTCHours();
+
+    var s = '<svg class="uv-svg" viewBox="0 0 ' + W + " " + (LBL + 8) + '" aria-hidden="true">' +
+      '<line class="uv-base" x1="' + L + '" y1="' + BASE + '" x2="' + R + '" y2="' + BASE + '"/>';
+    for (var i = 0; i < n; i++) {
+      var e = series[i];
+      var h = e.uv > 0 ? Math.max(3, Math.round(e.uv / scale * plotH)) : 3;
+      var x = L + i * pitch + (pitch - bw) / 2;
+      var y = BASE - h;
+      s += '<rect class="uv-bar' + (e.uv > 0 ? "" : " zero") + '" x="' + x.toFixed(1) + '" y="' + y +
+        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + UV.band(e.uv).col + '"/>';
+      if (e.h % 3 === 0) {
+        s += '<text class="uv-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
+          UV.fmtHour(e.h) + "</text>";
+      }
+      if (i === pi && peak > 0) {
+        var px = clamp(L + i * pitch + pitch / 2, L + 10, R - 10);
+        s += '<text class="uv-peak-lbl" x="' + px.toFixed(1) + '" y="' + (y - 5) + '">' +
+          Math.round(peak) + "</text>";
+      }
+    }
+    /* the now tick: where the day currently stands on the curve */
+    for (var k = 0; k < n; k++) {
+      if (series[k].h !== nowH) continue;
+      var nx = (L + k * pitch + pitch / 2).toFixed(1);
+      s += '<line class="uv-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
+      break;
+    }
+    return s + "</svg>";
+  }
+};
+
 var FoodView = {
   els: {}, meals: null, lastFetch: 0, fetching: false,
   lastOk: 0, errs: 0,
@@ -2602,16 +2811,28 @@ var ShowcaseView = {
        on the tap that wakes the chrome (only outbound links are gated) */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
-    /* weather card: its radar pill unfolds the corner map; a tap anywhere
-       else on the card opens the full weather view (a swipe never counts) */
+    /* weather card: its radar pill unfolds the corner map and its UV pill
+       opens the day's curve; a tap anywhere else on the card opens the full
+       weather view (a swipe never counts — the swipe guard sits above the
+       pills for the same reason) */
     this.els.wx.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
-      if (wokeRecently()) return;
       if (Date.now() - (self._swipedAt || 0) < 600) return;
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxuv]")) { UVSheet.open(); return; }
+      if (wokeRecently()) return;
       App.show("weather");
     });
     this.els.wx.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); App.show("weather"); }
+      if (e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest && e.target.closest("[data-wxuv]")) {
+        /* the UV pill answers for itself: its own click would double-fire,
+           so act here and keep the key from reaching the card */
+        e.preventDefault();
+        if (!e.repeat) UVSheet.open();
+        return;
+      }
+      e.preventDefault();
+      App.show("weather");
     });
     /* the two cards are tapped the same way, because they are the same card:
        a swipe that only moved never counts as a tap, and a real tap opens
@@ -2799,11 +3020,12 @@ var ShowcaseView = {
   },
 
   /* the corner read-out: condition icon, temperature and the day's range.
-     Everything richer (hourly strip, 7 days, UV, sunset, rain %) stays in
+     Everything richer (hourly strip, 7 days, sunset, rain %) stays in
      the tab — this card is for glancing from across the room, so it carries
-     only the big numbers: now, and the high/low that still matter. Late in
-     the day (after 5 pm local) today's numbers are history, so the range
-     line flips to tomorrow's forecast. */
+     only the big numbers: now, the high/low that still matter, and the UV
+     peak (tap for the day's curve). Late in the day (after 5 pm local)
+     today's numbers are history, so the range line flips to tomorrow's
+     forecast. */
   renderWeather: function () {
     var el = this.els.wx;
     if (!el) return;
@@ -2860,7 +3082,7 @@ var ShowcaseView = {
           '<span class="wxh-sep">/</span>' +
           '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
         "</span>" +
-      "</div>" + this.aqLine() +
+      "</div>" + this.uvLine() + this.aqLine() +
       '<div class="wxh-btns">' +
         '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
       "</div>";
@@ -2881,6 +3103,22 @@ var ShowcaseView = {
       '<span style="color:' + b.col + '">' + svgIcon("air") + "</span>" +
       "<span>Air <b>" + v + "</b> · " + b.short + "</span>" +
       "</div>";
+  },
+
+  /* the UV line: today's peak, tinted by band the same way the air line
+     is — but a button, because the tap opens the day's hour-by-hour curve.
+     Gone entirely when the feed carries no UV at all. */
+  uvLine: function () {
+    var v = UV.dayMax(WeatherView.data);
+    if (v === null) return "";
+    var b = UV.band(v);
+    var bc = hexToRgb(b.col).join(",");
+    return '<button class="wxh-uv" data-wxuv style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+      ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
+      " aria-label=\"UV index " + Math.round(v) + ", " + b.short + ". Show today's UV curve\">" +
+      '<span style="color:' + b.col + '">' + svgIcon("sun") + "</span>" +
+      "<span>UV <b>" + Math.round(v) + "</b> · " + b.short + "</span>" +
+      "</button>";
   },
 
   /* the radar pill doubles as the map's close button while it's open */
@@ -3666,6 +3904,8 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* same step as afterLocationChange: the open
+                                sheet predates the save (fmt, place, …) */
     /* same reset for the air chip: a new location means a new number,
        and a stale one is worse than a missing one */
     AirQuality.data = null;
@@ -3769,6 +4009,7 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null; WeatherView.lastFetch = 0;
     AirQuality.data = null; AirQuality.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* the open sheet would show the old place's day */
     Rain.sync(null);                  /* the old place's rain must not keep animating */
     AirQuality.refresh(false);
     /* the old place's official alerts must not linger on the clock:
@@ -4234,6 +4475,7 @@ function boot() {
   ShowcaseView.applyTextSize();
   FoodSheet.init();
   GoSheet.init();
+  UVSheet.init();
   NightMode.init();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
@@ -4257,7 +4499,8 @@ function boot() {
   function kioskReload() {
     var editing = $("#modal-backdrop").classList.contains("show") ||
                   $("#fs-backdrop").classList.contains("show") ||
-                  $("#go-sheet").classList.contains("show");
+                  $("#go-sheet").classList.contains("show") ||
+                  $("#uv-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
     if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
@@ -4279,7 +4522,8 @@ function boot() {
   /* expose for debugging */
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
-                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu };
+                  Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
+                  UV: UV, UVSheet: UVSheet };
 }
 
 if (document.readyState === "loading") {

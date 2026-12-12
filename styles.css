@@ -485,7 +485,14 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the UV sheet: a little wider so 24 hours of bars get room, the peak
    number carries its band colour, and the chart's text speaks in
    currentColor over the glass */
-#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto; }
+/* a closed sheet leaves the tab order and the a11y tree the way hub-pop
+   hides itself: visibility waits out the slide so the exit still reads,
+   and .show restores it the instant the door opens — otherwise the
+   off-screen Cancel is a Tab stop and a keyboard user lands on nothing */
+#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto;
+  visibility: hidden;
+  transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1), visibility 0s linear 0.28s; }
+#uv-sheet.show { visibility: visible; transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1); }
 #uv-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
 #uv-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
 .uv-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }

@@ -770,6 +770,7 @@ var WeatherView = {
         Store.save();
         App.updateLocLabel();
         self.data = null; self.lastFetch = 0;
+        UVSheet.closeIfOpen();   /* a new place, so the open sheet is stale */
         self.refresh(true);
         AirQuality.data = null; AirQuality.lastFetch = 0;
         AirQuality.refresh(true);
@@ -2505,14 +2506,30 @@ var UVSheet = {
       ? this.chartHTML(series)
       : '<div class="uv-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
     this.els.advice.textContent = b.advice + " · Open-Meteo";
+    this._return = document.activeElement;
     this.els.back.classList.add("show");
     this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (UVSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
   },
 
   close: function () {
     if (!this.els) return;
     this.els.back.classList.remove("show");
     this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
+  },
+
+  /* a location or settings change closes an open sheet rather than
+     leaving the old place's curve on screen until a refresh lands */
+  closeIfOpen: function () {
+    if (this.els && this.els.sheet.classList.contains("show")) this.close();
   },
 
   /* one bar per hour, band-tinted; the night zeros keep a faint stub so
@@ -3887,6 +3904,8 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* same step as afterLocationChange: the open
+                                sheet predates the save (fmt, place, …) */
     /* same reset for the air chip: a new location means a new number,
        and a stale one is worse than a missing one */
     AirQuality.data = null;
@@ -3990,6 +4009,7 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null; WeatherView.lastFetch = 0;
     AirQuality.data = null; AirQuality.lastFetch = 0;
+    UVSheet.closeIfOpen();   /* the open sheet would show the old place's day */
     Rain.sync(null);                  /* the old place's rain must not keep animating */
     AirQuality.refresh(false);
     /* the old place's official alerts must not linger on the clock:

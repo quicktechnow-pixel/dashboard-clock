@@ -715,6 +715,29 @@ function wmo(code, isDay) {
   return [label, wmoIcon(code, isDay)];
 }
 
+/* The mood a condition paints the showcase's weather card with — the class
+   suffix (wxm-*) whose tint the card's wash, rim and icon glow are keyed to,
+   so the weather reads from across the room without the label being read.
+   The hues are the icon art's own: the sun's amber, the rain's blue, the
+   snow's white — clear night gets the moon's silver instead. */
+function wxMood(code, isDay) {
+  switch (code) {
+    case 0: case 1: return isDay ? "sun" : "moon";
+    case 2: return "partly";
+    case 3: return "overcast";
+    case 45: case 48: return "fog";
+    case 51: case 53: case 55: return "drizzle";
+    case 56: case 57: case 66: case 67: return "freeze";
+    case 61: case 63: case 65:
+    case 80: case 81: case 82: return "rain";
+    case 71: case 73: case 75: case 77:
+    case 85: case 86: return "snow";
+    case 95: return "storm";
+    case 96: case 99: return "hail";
+    default: return "cloud";
+  }
+}
+
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false, gen: 0,
   lastOk: 0, errs: 0,
@@ -2799,7 +2822,14 @@ var ShowcaseView = {
       return;
     }
     var c = d.current;
-    var w = wmo(c.weather_code, WeatherView.isDayNow());
+    var isDay = WeatherView.isDayNow();
+    var w = wmo(c.weather_code, isDay);
+    /* the card wears the condition's mood: swap the wxm-* class so the wash,
+       rim and icon glow take on the weather's own colour */
+    var moodCls = "wxm-" + wxMood(c.weather_code, isDay);
+    if (this._wxm && this._wxm !== moodCls) el.classList.remove(this._wxm);
+    if (!el.classList.contains(moodCls)) el.classList.add(moodCls);
+    this._wxm = moodCls;
     /* the location's local hour, the same clock the hourly strip reads */
     var off = (d.utc_offset_seconds || 0) * 1000;
     var k = new Date(Date.now() + off).getUTCHours() >= 17 ? 1 : 0;

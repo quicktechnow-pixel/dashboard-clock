@@ -8,9 +8,10 @@
 
    Serves the repo root itself, boots the page in headless Chromium and
    asserts the things that break silently: routing, the keyboard guards,
-   the rotation Off round-trip, and — when the network allows — the
-   weather chips, the UV sheet and the radar scrubber. Uncaught page
-   errors fail the run; blocked third-party domains in a sandbox do not. */
+   the rotation Off round-trip, the wake guardian's three ways of losing
+   the screen, and — when the network allows — the weather chips, the UV
+   sheet and the radar scrubber. Uncaught page errors fail the run;
+   blocked third-party domains in a sandbox do not. */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -173,7 +174,83 @@ try {
     console.log("  skip weather + radar checks (network unavailable)");
   }
 
-  /* 5. the real smoke signal: nothing threw */
+  /* 5. the wake guardian (the screen stays lit): a kiosk that sleeps is a
+        kiosk that's dark, and the lock is a promise the OS can take back —
+        or an engine refuses to make at all. Each scenario sabotages one way
+        of losing it; the guardian must recover, or say so out loud. Never
+        both silent. */
+  const WAKE_STUB = () => {
+    const mode = window.__WK_MODE;
+    window.__wk = { requests: 0, releases: 0 };
+    if (mode === "absent") {
+      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: undefined });
+      return;
+    }
+    const mk = () => {
+      const ls = {};
+      return {
+        type: "screen", released: false,
+        addEventListener(t, f) { (ls[t] = ls[t] || []).push(f); },
+        removeEventListener() {},
+        release() { this.released = true; window.__wk.releases++; (ls.release || []).forEach((f) => f()); },
+        /* stand-in for the OS taking the lock back: fires "release" only */
+        _fire() { window.__wk.releases++; (ls.release || []).forEach((f) => f()); }
+      };
+    };
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {
+      request() {
+        window.__wk.requests++;
+        if (mode === "reject-once" && window.__wk.requests === 1)
+          return Promise.reject(new DOMException("nope", "NotAllowedError"));
+        return Promise.resolve(mk());
+      }
+    } });
+  };
+  const wakeRun = async (mode, settle, act) => {
+    const p = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(String(e)));
+    await p.addInitScript(`window.__WK_MODE = ${JSON.stringify(mode)};`);
+    await p.addInitScript(WAKE_STUB);
+    await p.goto(`http://127.0.0.1:${PORT}/index.html?view=clock&lat=52.52&lon=13.405&label=Berlin`);
+    await p.waitForFunction(() => !!window.Dash, null, { timeout: 10000 });
+    await p.waitForTimeout(settle);
+    if (act) await p.evaluate(act);
+    /* the toast is the once-per-boot signal: read it while it lives */
+    const early = await p.evaluate(() => {
+      const t = document.getElementById("toast");
+      return t && t.classList.contains("show") ? t.textContent : "";
+    });
+    /* the backoff ladder's first rung is 5s: outlast it, then look */
+    await p.waitForTimeout(7000);
+    const w = await p.evaluate(() => {
+      const lk = Dash.Wake.lock;
+      return {
+        held: !!(lk && !lk.released), requests: window.__wk.requests, releases: window.__wk.releases,
+        status: Dash.Wake.status()
+      };
+    });
+    w.toast = early;
+    w.errs = errs;
+    await p.close();
+    return w;
+  };
+
+  const wAbsent = await wakeRun("absent", 1200);
+  ok("wake: no lock API — the owner is told, not left in the dark",
+    !wAbsent.held && /can't keep the screen awake/.test(wAbsent.toast) &&
+    /not offered/.test(wAbsent.status) && wAbsent.errs.length === 0, JSON.stringify(wAbsent));
+
+  const wRetry = await wakeRun("reject-once", 1000);
+  ok("wake: a refused request retries and holds",
+    wRetry.held && wRetry.errs.length === 0, JSON.stringify(wRetry));
+
+  const wLost = await wakeRun("ok", 1500,
+    () => { if (Dash.Wake.lock && Dash.Wake.lock._fire) Dash.Wake.lock._fire(); });
+  ok("wake: a lock the OS takes back is re-held while the page stays visible",
+    wLost.releases >= 1 && wLost.held && wLost.errs.length === 0, JSON.stringify(wLost));
+
+  /* 6. the real smoke signal: nothing threw */
   ok("no uncaught page errors", pageErrors.length === 0, pageErrors.join("; "));
 } finally {
   /* a failing assertion must not leave a headless Chromium or the

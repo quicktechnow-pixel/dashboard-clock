@@ -35,6 +35,23 @@ clock takes the screen, and the first touch hands it back.
 - A page parked on weather, news or food is never pulled away.
 - Turn it **Off** to leave the view to whoever is holding the tablet.
 
+## Keeping the screen on
+
+A dashboard nobody is touching still has to be readable from across the
+room, so the page asks the browser for a screen wake lock — and then defends
+the ask, because a lock is a promise the OS can take back (battery saver, a
+screen cycle the page never saw) and some engines don't offer one at all:
+the older Silk on a Fire HD among them. The guardian re-holds after every
+loss on a backoff ladder (5s → 15s → 60s → every 5min), and when it cannot
+hold — no API, or three straight failures — it says so once: a toast at the
+screen and a line in Settings ▸ diagnostics naming the tablet's own
+display-sleep setting, because the fix lives there and not in this page.
+
+On a Fire HD, raise **Settings ▸ Display ▸ Sleep** to the longest option the
+tablet offers. The lock is only as good as the browser behind it: a current
+Chrome holds one; an older Silk may offer none, and then the page tells you
+so rather than sitting dark and quiet on the counter.
+
 ## Leaving the dashboard
 
 Stray taps never fling the kiosk at another site: every outbound link (a story
@@ -152,8 +169,9 @@ URL parameters work too — see the comment at the top of `index.html`.
 `dev/smoke.mjs` is dev-only — the shipped page stays three files with no
 dependencies. It serves the repo root itself, boots the page in headless
 Chromium and asserts the things that break silently: view routing, the
-keyboard guards, the rotation Off round-trip, and — when the network
-allows — the weather chips, the UV sheet and the radar scrubber.
+keyboard guards, the rotation Off round-trip, the wake guardian's three ways
+of losing the screen, and — when the network allows — the weather chips, the
+UV sheet and the radar scrubber.
 
     cd dev && npm install && npx playwright install chromium && npm run smoke
 

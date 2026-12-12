@@ -3541,6 +3541,98 @@ var NightMode = {
 };
 
 /* ================================================================
+   WAKE — the screen stays lit. A dashboard nobody is touching still
+   has to be readable from across the room, and the only thing between
+   it and the tablet's own display timeout is a screen wake lock. The
+   lock is a promise the OS can take back — battery saver, a screen
+   cycle the browser never reported, the engine itself — and some
+   engines (the older Silk on a Fire HD) don't offer one at all. So
+   this is not a one-shot request: it holds, re-holds after every
+   loss, and says so in words when it can't hold.
+   ================================================================ */
+var Wake = {
+  lock: null,            /* the live lock, while we hold one */
+  pending: false,        /* a request is in flight: don't stack a second */
+  fails: 0,              /* straight failed holds, drives the backoff ladder */
+  timer: 0,              /* the pending retry, if any */
+  told: false,           /* the owner has been told once per boot */
+  problem: null,         /* "missing" | "failing", once the owner is told */
+  /* re-try ladder after a loss: 5s, 15s, 60s, then every 5min */
+  BACKOFF: [5000, 15000, 60000, 300000],
+  /* after this many straight failed holds the owner hears about it too */
+  TELL_AFTER: 3,
+
+  /* wired once at boot; every entry point is a no-op while a hold is live */
+  init: function () {
+    var self = this;
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") self.hold();
+    });
+    /* a bfcache restore or a refocus can leave the page visible with no
+       lock; both are cheap places to look again */
+    window.addEventListener("pageshow", function () { self.hold(); });
+    window.addEventListener("focus", function () { self.hold(); });
+  },
+
+  hold: function () {
+    var self = this;
+    if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
+    /* hidden pages are dropped by the OS anyway; visibilitychange re-holds */
+    if (document.visibilityState !== "visible") return;
+    if (this.lock && !this.lock.released) return;
+    if (this.pending) return;
+    this.lock = null;
+    if (!navigator.wakeLock) { this.tell("missing"); return; }
+    this.pending = true;
+    navigator.wakeLock.request("screen").then(function (w) {
+      self.pending = false;
+      /* the page went hidden mid-request: the lock is worthless, let go */
+      if (document.visibilityState !== "visible") { if (w.release) w.release(); return; }
+      self.lock = w;
+      self.fails = 0;
+      /* the OS can take the lock back while the page stays visible —
+         battery saver, a screen cycle the page never saw. Re-hold. */
+      w.addEventListener("release", function () {
+        if (self.lock === w) self.lock = null;
+        if (document.visibilityState === "visible") self.lose();
+      });
+    }, function () {
+      self.pending = false;
+      self.fails++;
+      self.lose();
+    });
+  },
+
+  /* a hold was lost (released or refused): queue the next try on the
+     backoff ladder, and tell the owner once if it keeps happening */
+  lose: function () {
+    if (this.fails >= this.TELL_AFTER) this.tell("failing");
+    if (this.timer || document.visibilityState !== "visible") return;
+    var ms = this.BACKOFF[Math.min(this.fails, this.BACKOFF.length - 1)];
+    var self = this;
+    this.timer = setTimeout(function () { self.timer = 0; self.hold(); }, ms);
+  },
+
+  /* one honest sentence, once per boot: a toast at the screen and a line
+     in Settings ▸ diagnostics. The fix lives in the tablet's own settings,
+     not in this page — that's the whole point of saying it. */
+  tell: function (why) {
+    if (this.told) return;
+    this.told = true;
+    this.problem = why;
+    toast("This browser can't keep the screen awake — raise the tablet's display-sleep timeout in its settings", 8000);
+  },
+
+  /* the Settings ▸ diagnostics line, read live so it never goes stale */
+  status: function () {
+    if (this.lock && !this.lock.released) return "screen wake lock: held";
+    if (!navigator.wakeLock) return "screen wake lock: not offered by this browser — raise the tablet's display-sleep timeout";
+    if (this.problem) return "screen wake lock: keeps failing — raise the tablet's display-sleep timeout";
+    return "screen wake lock: between retries";
+  }
+};
+
+/* ================================================================
    APP — view registry, hub menu, swipe navigation, settings, init
    ================================================================ */
 /* Each view module must implement init() and show(); hide() optional.
@@ -3856,25 +3948,16 @@ var App = {
     });
 
     /* wake lock: keep the screen on while the dashboard is open */
-    this.requestWake();
+    Wake.init();
+    Wake.hold();
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "visible") {
-        self.requestWake();
+        Wake.hold();
         self.resurface();
         clockTick();
         scheduleNextMinute();
       }
     });
-  },
-
-  requestWake: function () {
-    try {
-      if (navigator.wakeLock) {
-        navigator.wakeLock.request("screen").then(function (w) {
-          App._wake = w;
-        }).catch(function () {});
-      }
-    } catch (e) {}
   },
 
   /* refresh the visible view when returning to the page */
@@ -3919,6 +4002,7 @@ var App = {
       "Sun " + alt.toFixed(0) + "° (" + (alt > 0 ? "day" : alt > -6 ? "twilight" : alt > -12 ? "dusk" : "night") +
       ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
       (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
+      " · " + Wake.status() +
       " · build " + BUILD;
     $("#set-health").textContent = feedHealth();
     $("#modal-backdrop").classList.add("show");
@@ -4640,7 +4724,7 @@ function boot() {
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
                   Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
-                  UV: UV, UVSheet: UVSheet };
+                  UV: UV, UVSheet: UVSheet, Wake: Wake };
 }
 
 if (document.readyState === "loading") {

@@ -62,6 +62,17 @@ the air crosses **100** the showcase card grows a line for it, the same
 way a severe-weather alert does. A region the model doesn't cover
 simply means no chip; the rest of the dashboard never misses it.
 
+## UV index
+
+The weather view's **UV** chip and the showcase card's UV line both show
+today's peak, tinted by WHO band (Low → Extreme). Tap either and a sheet
+draws the whole day: one bar per hour in its band's colour, a tick on the
+hour it is now, the peak called out above its bar, and the band's
+sun-protection advice underneath. The hourly curve rides the same
+Open-Meteo forecast the rest of the weather uses — no extra call — and a
+cache written before the column existed gets the peak and a note instead
+of an empty chart.
+
 ## Saved places
 
 Settings ▸ **Saved places** keeps a few locations side by side: **＋ save
@@ -142,7 +153,7 @@ URL parameters work too — see the comment at the top of `index.html`.
 dependencies. It serves the repo root itself, boots the page in headless
 Chromium and asserts the things that break silently: view routing, the
 keyboard guards, the rotation Off round-trip, and — when the network
-allows — the weather chips and the radar scrubber.
+allows — the weather chips, the UV sheet and the radar scrubber.
 
     cd dev && npm install && npx playwright install chromium && npm run smoke
 

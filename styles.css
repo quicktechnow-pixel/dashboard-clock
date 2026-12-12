@@ -661,7 +661,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   }
 }
 .wxh-desc {
-  font-size: clamp(17px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
+  /* the legibility floor: nothing on the showcase renders smaller than the
+     news card's own smallest line (the kicker, clamp(20px, …)) — at arm's
+     length the whole card has to read, not just its biggest number */
+  font-size: clamp(20px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
   margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* the glance range: a small day label beside big high/low numbers —
@@ -672,7 +675,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   font-variant-numeric: tabular-nums; line-height: 1.05;
 }
 .wxh-day {
-  font-size: clamp(12px, 1.9vmin, 17px); font-weight: 600; color: var(--fg-dim);
+  font-size: clamp(20px, 2.4vmin, 24px); font-weight: 600; color: var(--fg-dim);
   text-transform: uppercase; letter-spacing: 0.09em;
 }
 /* the two temperatures never split across lines: on a narrow card the whole
@@ -684,7 +687,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wxh-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   margin-top: clamp(6px, 1.1vmin, 12px);
-  font-size: clamp(14px, 2.1vmin, 22px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
 /* the air line on the showcase card — only present at AQI 100+; the band
@@ -692,16 +695,16 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wxh-aq {
   display: flex; align-items: center; gap: 8px; margin-top: clamp(6px, 1.1vmin, 10px);
   padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
-  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
 }
 .wxh-aq b { color: var(--fg); font-weight: 600; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {
   flex: 1; justify-content: center; padding: 8px 10px;
-  font-size: clamp(15px, 2.2vmin, 22px); border-radius: 999px;
+  font-size: clamp(20px, 2.4vmin, 26px); border-radius: 999px;
 }
 .wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
-.wxh-load { font-size: clamp(15px, 2.2vmin, 22px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
+.wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
 /* radar lives inside the weather sections, expandable */
 .radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
 .radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
@@ -710,11 +713,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .hub-side .radar-slot.open { height: clamp(170px, 34vh, 360px); }
 #radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
 #radar-map { border-radius: 20px; }
-/* the hub panel is smaller than the weather view's: trim the HUD to match */
+/* the hub panel is smaller than the weather view's: trim the HUD to match —
+   but only down to the size someone reads by stepping up to the map */
 .hub-side .radar-hud-title { display: none; }
 .hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
 .hub-side .radar-src { display: none; }
-.hub-side .radar-frame, .hub-side .radar-note { font-size: 14px; padding: 6px 11px; }
+.hub-side .radar-frame, .hub-side .radar-note { font-size: 16px; padding: 6px 11px; }
 .hub-side .radar-deck { left: 8px; right: 8px; bottom: 14px; gap: 8px; padding: 5px 8px; }
 .hub-side .radar-note { bottom: 72px; }
 .hub-side .radar-scrub { gap: 2px; }
@@ -727,6 +731,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    one hint. Only what they carry differs, not how they look. */
 .sp-slot { flex: 1; min-height: 0; display: flex; }
 .sp-slot .loading, .sp-slot .error-card { margin: auto; }
+/* the showcase floor reaches its error state too: a feed that failed with
+   nothing cached still has to be readable at arm's length */
+.sp-slot .error-card .err-title { font-size: 24px; }
+.sp-slot .error-card .err-detail { font-size: 20px; }
+.sp-slot .error-card .btn { font-size: 20px; }
 .sp-card {
   position: relative; flex: 1; overflow: hidden; cursor: pointer;
   background: var(--card);
@@ -777,6 +786,15 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5);
 }
 .sp-card-kicker b { color: var(--accent); font-weight: 600; }
+/* the description line: GitHub trending repos carry one — for a repo the
+   description is the story and the full_name is just the label, so it sits
+   between the two at kicker size, a shade brighter. Two lines, then the
+   ellipsis; a feed without descriptions simply never renders it. */
+.sp-card-desc {
+  font-size: clamp(20px, 4.2vmin, 42px); color: rgba(255,255,255,0.92); line-height: 1.3;
+  margin-top: clamp(8px, 1.3vmin, 14px); text-shadow: 0 1px 8px rgba(0,0,0,0.5);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 /* one affordance on both cards: the whole card is the button, and the hint
    says what it opens — a story on one, the recipe sheet on the other */
 /* the whole card is the button; this corner ↗ is the only hint it gets —
@@ -950,6 +968,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .sp-dateline { font-size: clamp(28px, 6vw, 60px); }
   .sp-card-title { font-size: clamp(30px, 6.5vw, 64px); }
   .sp-card-kicker { font-size: clamp(18px, 4vw, 36px); }
+  .sp-card-desc { font-size: clamp(18px, 4vw, 36px); }
   .sp-card-body { padding: clamp(14px, 2.4vmin, 24px) clamp(50px, 13vmin, 76px) clamp(52px, 8vmin, 70px); }
   .wxh-btns .btn { padding: 7px 8px; }
 }
@@ -966,7 +985,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
-  .hub-side .radar-slot.open { height: clamp(150px, 40vh, 260px); }
+  .hub-side .radar-slot.open { height: clamp(130px, 28vh, 220px); }  /* the raised card lines eat into the band: keep the strip inside the stage */
 }
 
 /* ================= toast ================= */
@@ -1020,8 +1039,12 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   padding: 6px 10px; border-radius: 12px;
   background: rgba(255, 176, 32, 0.14);
   border: 1px solid rgba(255, 176, 32, 0.45);
-  font-size: clamp(13px, 1.8vmin, 18px); font-weight: 600; cursor: pointer;
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; cursor: pointer;
 }
+/* the "+N more" tail keeps the card's floor too — at 0.85em it used to be
+   the smallest text on the whole display; the dim colour carries the
+   hierarchy now, not the size */
+.wxh-alert .al-more { font-size: 1em; }
 .wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
 .wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
 .wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }

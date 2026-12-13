@@ -134,6 +134,55 @@ try {
   });
   ok("settings: rotation Off stays Off in the dialog", rot === "0", "marked " + rot);
 
+  /* 3b. day zero follows the clock, not the cache: a cache written before
+     midnight outlives the night — the daily row still names yesterday
+     while the hourly grid has turned over, and Today must still show the
+     day the clock is on. A hand-built fake feed makes it deterministic. */
+  const anchor = await page.evaluate(() => {
+    const p2 = (n) => (n < 10 ? "0" : "") + n;
+    const ymd = (ms) => { const t = new Date(ms); return t.getUTCFullYear() + "-" + p2(t.getUTCMonth() + 1) + "-" + p2(t.getUTCDate()); };
+    const now = new Date(Date.now() + 3600000);              /* location-local, +1h */
+    const yStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1);
+    const times = [];
+    for (let i = 0; i < 72; i++) {
+      const t = new Date(yStart + i * 3600000);
+      times.push(ymd(yStart + i * 3600000) + "T" + p2(t.getUTCHours()) + ":00");
+    }
+    const day = (i) => (i / 24) | 0;                         /* 0 yesterday · 1 today · 2 tomorrow */
+    const fake = {
+      utc_offset_seconds: 3600,
+      daily: { time: [times[0].slice(0, 10), times[24].slice(0, 10), times[48].slice(0, 10)],
+               uv_index_max: [1.5, 2.5, 3.5] },
+      hourly: { time: times,
+                uv_index: times.map((_, i) => (day(i) + (i % 24) % 12) / 4),
+                temperature_2m: times.map((_, i) => 50 + day(i) * 10 + (i % 24)),
+                weather_code: times.map(() => 3),
+                precipitation_probability: times.map(() => 10),
+                is_day: times.map(() => 1) }
+    };
+    const W = Dash.Weather, real = W.data;
+    W.data = fake;
+    const s = W.startIndex();
+    const strip = W.dayHTML(fake, 0, s);
+    const series = Dash.UV.daySeries(fake, 0) || [];
+    const out = {
+      clockDay: Dash.UV.dayDateStr(fake, 0),
+      cacheDay: fake.daily.time[0],
+      realDay: ymd(now.getTime()),
+      stripCards: (strip.match(/hr-card/g) || []).length,
+      stripNow: strip.indexOf('class="hr-card now"') >= 0,
+      seriesLen: series.length,
+      seriesFirstUv: series.length ? series[0].uv : -1
+    };
+    W.data = real; W._siD = null;
+    return out;
+  });
+  ok("pager: day zero follows the clock, not a day-crossed cache",
+    anchor.clockDay === anchor.realDay && anchor.cacheDay !== anchor.realDay &&
+    anchor.stripCards > 0 && anchor.stripNow &&
+    anchor.seriesLen === 24 && anchor.seriesFirstUv === 0.25,
+    JSON.stringify(anchor));
+
   /* 4. network-gated: weather chips, then the radar scrubber */
   let weatherLoaded = false;
   try {

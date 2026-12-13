@@ -12,7 +12,10 @@ Open the GitHub Pages URL on the tablet and add it to the home screen:
 ## Navigation
 
 The showcase is the home surface: the floating clock and the corner weather
-card over the news/food carousel, edge to edge. A small floating menu button
+card over the news/food carousel, edge to edge. The weather card speaks in
+glyphs, numbers and colour — the condition rides its icon and wash, the
+day's high/low, peak rain, UV and air ride tinted pills — with the words
+living in tooltips and screen-reader labels. A small floating menu button
 in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Clock**, **Showcase**, **Weather**, **News**, **Food**.
 Swiping (or the arrow keys) still pages between the sections, the clock
@@ -76,13 +79,14 @@ as a heads-up. Both are cached like the rest of the weather.
 
 The weather view carries a **US AQI** chip — Open-Meteo's keyless
 air-quality API (the CAMS global model), tinted by EPA band — and when
-the air crosses **100** the showcase card grows a line for it, the same
-way a severe-weather alert does. A region the model doesn't cover
-simply means no chip; the rest of the dashboard never misses it.
+the air crosses **100** the showcase card grows a tinted pill for it,
+the way a severe-weather alert shows only when there is something to
+say. A region the model doesn't cover simply means no chip; the rest of
+the dashboard never misses it.
 
 ## UV index
 
-The weather view's **UV** chip and the showcase card's UV line both show
+The weather view's **UV** chip and the showcase card's UV pill both show
 today's peak, tinted by WHO band (Low → Extreme). Tap either and a sheet
 draws the whole day: one bar per hour in its band's colour, a tick on the
 hour it is now, the peak called out above its bar, and the band's
@@ -104,7 +108,7 @@ the ring.
 ## Temperature & rain detail
 
 The temperature is a door on both surfaces, and the showcase card grows a
-rain line to go with it:
+rain pill to go with it:
 
 - **Temperature** — the weather view's hero temperature (with its
   feels-like, high and low chips) and the showcase card's temperature
@@ -115,8 +119,8 @@ rain line to go with it:
   morning reads as ice at a glance. The card's block keeps its place and
   size — a step bigger than before, because it is still the read from
   across the room.
-- **Rain** — the showcase card's new rain line (today's peak chance,
-  band-tinted Dry → Wet, same recipe as the UV line) and the weather
+- **Rain** — the showcase card's rain pill (today's peak chance,
+  band-tinted Dry → Wet, same recipe as the UV pill) and the weather
   view's Rain chip open a sheet with one bar per hour's chance on a fixed
   0–100 scale — so a 30% day never draws as tall as a 90% one — the hour
   the day's peak lands called out, and the band's umbrella advice

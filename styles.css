@@ -809,63 +809,64 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
 }
-.wxh-desc {
-  /* the legibility floor: nothing on the showcase renders smaller than the
-     news card's own smallest line (the kicker, clamp(20px, …)) — at arm's
-     length the whole card has to read, not just its biggest number */
-  font-size: clamp(20px, 2.9vmin, 31px); font-weight: 600; color: var(--fg-dim);
-  margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+/* the glance strip: one wrapping row under the temperature block where
+   the card's words used to stack — the high/low pair with its day
+   glyph, then the band-tinted stat pills and the radar's ghost. Every
+   word moved into a title or an aria-label: glyph, number and colour
+   carry the read, the same recipe the weather tab's stat chips speak.
+   The legibility floor still holds — the strip's text (the pair and
+   the pills) never renders smaller than the news card's smallest line
+   (the kicker, clamp(20px, …)). */
+.wxh-strip {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: 6px 8px; margin-top: clamp(8px, 1.4vmin, 14px);
 }
-/* the glance range: a small day label beside big high/low numbers —
-   today's high/low, flipping to tomorrow's late in the day */
-.wxh-range {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px;
-  margin-top: clamp(8px, 1.4vmin, 14px);
-  font-variant-numeric: tabular-nums; line-height: 1.05;
+/* the high/low pair: arrows say up or down, the comfort band's colour
+   (inline from JS) says how it feels, and the sun-or-moon glyph says
+   whose numbers these are — today's until the evening, tomorrow's
+   after it. Nothing splits: each half is one unbreakable unit. */
+.wxh-tmp {
+  display: inline-flex; align-items: center; gap: clamp(7px, 1.1vmin, 11px);
+  font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap;
 }
-.wxh-day {
-  font-size: clamp(20px, 2.4vmin, 24px); font-weight: 600; color: var(--fg-dim);
-  text-transform: uppercase; letter-spacing: 0.09em;
+.wxh-dayg { display: inline-flex; color: var(--fg-dim); opacity: 0.9; font-size: clamp(21px, 2.7vmin, 28px); }
+.wxh-dayg .ic { width: 0.85em; height: 0.85em; }
+.wxh-hi, .wxh-lo {
+  display: inline-flex; align-items: center; gap: 0.2em;
+  font-size: clamp(22px, 3.5vmin, 36px); font-weight: 600;
 }
-/* the two temperatures never split across lines: on a narrow card the whole
-   pair drops under the day label instead of leaving a dangling slash */
-.wxh-nums { display: inline-flex; align-items: baseline; gap: 0.26em; white-space: nowrap; }
-.wxh-hi { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 600; color: var(--fg); }
-.wxh-sep { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 400; color: var(--fg-dim); opacity: 0.55; }
-.wxh-lo { font-size: clamp(22px, 3.5vmin, 36px); font-weight: 600; color: var(--fg-dim); }
+.wxh-hi { color: var(--fg); }
+.wxh-lo { color: var(--fg-dim); }
+.wxh-hi .ic, .wxh-lo .ic { width: 0.62em; height: 0.62em; opacity: 0.85; }
 .wxh-meta {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   margin-top: clamp(6px, 1.1vmin, 12px);
   font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); font-variant-numeric: tabular-nums;
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
-/* the air line on the showcase card — only present at AQI 100+; the band
-   tint arrives inline from JS, the same recipe as .wxh-alert below */
-.wxh-aq {
-  display: flex; align-items: center; gap: 8px; margin-top: clamp(6px, 1.1vmin, 10px);
-  padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
-  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
+/* the stat pills: the day's peak rain and UV, and the air when the air
+   is the story (AQI 100+). Band tint and rim arrive inline from JS —
+   the same recipe as .wxh-alert below; the glyph takes the band's
+   colour, the number stays foreground. Buttons where a door exists:
+   the taps open the day's hour-by-hour sheets. */
+.wxh-pill {
+  display: inline-flex; align-items: center; gap: 0.4em;
+  padding: 5px 11px; border-radius: 999px; border: 1px solid var(--card-line);
+  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg);
+  line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.wxh-aq b { color: var(--fg); font-weight: 600; }
-/* the UV and rain lines on the showcase card — the day's peak UV and
-   peak rain chance, band tint inline from JS, the same recipe as the
-   air line above; buttons, because the taps open the day's hour-by-
-   hour curves */
-.wxh-uv, .wxh-rain {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  margin-top: clamp(6px, 1.1vmin, 10px);
-  padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
-  font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim);
-  line-height: 1.3; text-align: left;
+.wxh-pill:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* the radar's ghost: the strip's one control that reads no weather —
+   small-control glass (the stat chips' own chrome), parked at the
+   row's far end */
+.wxh-rad {
+  margin-left: auto; padding: 5px 9px; color: var(--fg-dim);
+  background:
+    linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 var(--glass-inset-top);
 }
-.wxh-uv b, .wxh-rain b { color: var(--fg); font-weight: 600; }
-.wxh-uv:focus-visible, .wxh-rain:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
-.wxh-btns .btn {
-  flex: 1; justify-content: center; padding: 8px 10px;
-  font-size: clamp(20px, 2.4vmin, 26px); border-radius: 999px;
-}
-.wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
 .wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
 /* the showcase card — news and food are the same object: a full-bleed photo
    (or a wash when the feed has none), one headline of type, one kicker line,
@@ -965,8 +966,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wxh-skel .r1 { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
 .wxh-skel .ic-b { width: clamp(40px, 6.8vmin, 72px); height: clamp(40px, 6.8vmin, 72px); border-radius: 50%; }
 .wxh-skel .t-b { flex: 1; max-width: 52%; height: clamp(44px, 8.4vmin, 88px); margin-left: auto; }
-.wxh-skel .d-b { width: 62%; height: clamp(14px, 2.4vmin, 26px); }
-.wxh-skel .g-b { width: 82%; height: clamp(18px, 2.9vmin, 30px); }
+.wxh-skel .s-b { width: 88%; height: clamp(30px, 4.8vmin, 48px); border-radius: 999px; }
 
 /* the weather view hero's shimmer: big temp block over a row of chip slots */
 .wx-skel { display: flex; flex-direction: column; gap: clamp(10px, 1.8vmin, 18px); }
@@ -1003,21 +1003,16 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
 body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
 
-/* the weather card's floor-size lines: condition, day label, the hi/lo
-   pair, meta, the air line, the rain line, the UV line, the no-location
-   copy, the radar button, and the alert strip (its "+N more" tail is 1em
-   and follows the step free) */
-body[data-text-size="1"] #view-showcase .wxh-desc, body[data-text-size="2"] #view-showcase .wxh-desc { font-size: calc(clamp(20px, 2.9vmin, 31px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-day, body[data-text-size="2"] #view-showcase .wxh-day { font-size: calc(clamp(20px, 2.4vmin, 24px) * var(--ts-k)); }
+/* the weather card's floor-size lines: the hi/lo pair and its day glyph,
+   the strip's stat pills (the radar's included — its icon rides the em),
+   meta, the no-location copy, and the alert strip (its "+N more" tail is
+   1em and follows the step free) */
 body[data-text-size="1"] #view-showcase .wxh-hi, body[data-text-size="2"] #view-showcase .wxh-hi { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-sep, body[data-text-size="2"] #view-showcase .wxh-sep { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-lo, body[data-text-size="2"] #view-showcase .wxh-lo { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-dayg, body[data-text-size="2"] #view-showcase .wxh-dayg { font-size: calc(clamp(21px, 2.7vmin, 28px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-pill, body[data-text-size="2"] #view-showcase .wxh-pill { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-meta, body[data-text-size="2"] #view-showcase .wxh-meta { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-aq, body[data-text-size="2"] #view-showcase .wxh-aq { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-uv, body[data-text-size="2"] #view-showcase .wxh-uv,
-body[data-text-size="1"] #view-showcase .wxh-rain, body[data-text-size="2"] #view-showcase .wxh-rain { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-load, body[data-text-size="2"] #view-showcase .wxh-load { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-btns .btn, body[data-text-size="2"] #view-showcase .wxh-btns .btn { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 
 /* the clock slab and the story-card type: tiered exactly like their base
@@ -1195,7 +1190,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .sp-card-kicker { font-size: clamp(18px, 4vw, 36px); }
   .sp-card-desc { font-size: clamp(18px, 4vw, 36px); }
   .sp-card-body { padding: clamp(14px, 2.4vmin, 24px) clamp(50px, 13vmin, 76px) clamp(52px, 8vmin, 70px); }
-  .wxh-btns .btn { padding: 7px 8px; }
+  .wxh-pill { padding: 3px 9px; }
 }
 /* portrait (tablet stood up): the two top cards share a much narrower strip,
    so the clock gives ground to the weather read-out */
@@ -1211,7 +1206,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
   .hub-side { gap: 8px; }
-  .wxh-aq, .wxh-uv, .wxh-rain { margin-top: 3px; padding: 3px 11px; }
+  .wxh-pill { padding: 3px 9px; }
   /* and here the column's glass (card + alert strip) reaches down into the
      story band: reserve its width so headline ink never slides under it */
   .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }

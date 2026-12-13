@@ -58,6 +58,13 @@ function hexToRgb(h) {
 function rgbToHex(r, g, b) {
   return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
 }
+/* WCAG relative luminance — the one number the ink-pair picks ride on:
+   an accent brighter than ~0.19 wants dark ink, a darker one wants white */
+function relLum(rgb) {
+  function lin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+}
+
 function lerpHex(a, b, t) {
   var pa = hexToRgb(a), pb = hexToRgb(b);
   return rgbToHex(
@@ -476,9 +483,23 @@ var SKY_STOPS = [
   { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.63, line: "#14283c", lineA: 0.12 },
   { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.66, line: "#14283c", lineA: 0.12 }
 ];
+/* the two ink-flip thresholds, both computed against the composited
+   surfaces this engine produces: the band inks flip at d 0.66 — where
+   their day sets beat the night sets on every hue over the chip glass —
+   and the alert strips flip later, at 0.86: they ride bare sky and the
+   denser modal glass, which brighten after the chips do. */
+var SKY_BAND_FLIP_D = 0.66;
+var SKY_ALERT_FLIP_D = 0.86;
 
 var Sky = {
   debugAlt: null,   // set via ?sunalt= for palette preview
+  /* the band-ink state bandInk() reads (see below): false until the first
+     Sky.apply proves the sky is bright enough for the day inks */
+  inkDay: false,
+  _inkDay: false,   /* last value applied — the flip hook compares against it */
+  /* wired at boot: re-renders the persistent surfaces whose markup bakes
+     band inks in, the moment the palette flips under them */
+  onInkFlip: null,
 
   /* rough sun altitude when no location is set (time-of-day approximation) */
   fallbackAlt: function (date) {
@@ -562,8 +583,15 @@ var Sky = {
     var acc = hexToRgb(p.acc);
     function mix(a, b, t) { return Math.round(a + (b - a) * t); }
     function rgba(r, g, b, a) { return "rgba(" + r + "," + g + "," + b + "," + a + ")"; }
+    /* html.nobf (boot's capability probe — an engine with no backdrop-
+       filter and no reduced-transparency media): with no frost left to
+       soften what shows through, the glass thickens itself. The fill
+       alphas are inline styles on <html>, so the stylesheet cannot do
+       this part — it has to happen here, where the alphas are born. */
+    var nobf = document.documentElement.classList.contains("nobf");
     var fr = mix(14, 255, d), fg = mix(18, 255, d), fb = mix(28, 255, d);
     var fa = lerp(0.42, 0.30, d) + tint * 0.22;
+    if (nobf) fa = Math.max(0.60, fa + 0.26);
     if (tint) { fr = mix(fr, acc[0], 0.14); fg = mix(fg, acc[1], 0.14); fb = mix(fb, acc[2], 0.14); }
     /* rain streak ink: light on dark skies, dark ink on bright ones */
     var inkN = [168, 196, 255], inkD = [58, 82, 124];
@@ -582,7 +610,9 @@ var Sky = {
        turned up: a deep frost at night, a milky one by day, and in lite
        mode the same value flat — with the blur gone the fill alone has
        to carry the legibility. */
-    rs.setProperty("--pop-fill", rgba(fr, fg, fb, lerp(0.82, 0.78, d).toFixed(2)));
+    var popA = lerp(0.82, 0.78, d);
+    if (nobf) popA = Math.max(0.88, popA);
+    rs.setProperty("--pop-fill", rgba(fr, fg, fb, popA.toFixed(2)));
     /* ...and its opaque plate for the modes that drop the blur: with no
        frost left to soften the backdrop, even a few percent of show-
        through reads as a window onto it at night, so lite and
@@ -595,10 +625,66 @@ var Sky = {
     rs.setProperty("--glass-inset-bot", rgba(0, 0, 0, lerp(0.22, 0.08, d).toFixed(2)));
     rs.setProperty("--glass-shadow", "0 10px 30px rgba(0,0,0," + lerp(0.38, 0.14, d).toFixed(2) + ")");
 
+    /* --- the palette's ink flips (daylight-legibility) ---
+       The band tables carry a night ink and a day ink per band; this is
+       where the choice is made. The flip rides d — the same factor the
+       glass runs on — because the surfaces the inks sit on brighten with
+       it. bandInk() reads Sky.inkDay at render time; the alert strips,
+       the accent pair and the photo kicker read the variables below and
+       re-ink themselves live. */
+    var inkDay = d >= SKY_BAND_FLIP_D;
+    this.inkDay = inkDay;
+    /* the alert strips ride bare sky and the denser modal glass, which
+       brighten after the chip surfaces do — their day inks flip later */
+    var a1 = d >= SKY_ALERT_FLIP_D ? "#735000" : "#ffb020";
+    var a2 = d >= SKY_ALERT_FLIP_D ? "#963222" : "#ff6040";
+    rs.setProperty("--alert-1", a1);
+    rs.setProperty("--alert-1-rgb", hexToRgb(a1).join(","));
+    rs.setProperty("--alert-2", a2);
+    rs.setProperty("--alert-2-rgb", hexToRgb(a2).join(","));
+    /* ink on accent fills: the night accent is a light blue that wants
+       dark ink, the day accent a deep one that wants white — picked off
+       the accent's own luminance so the pair never lands under 4.5:1 */
+    rs.setProperty("--on-accent", relLum(acc) > 0.19 ? "#0b1220" : "#ffffff");
+    /* the photo cards' kicker ink: the day accent (a deep blue) sinks
+       into the cards' always-dark wash, so it lerps back toward the
+       night accent as the glass brightens — legible at every altitude */
+    rs.setProperty("--accent-photo", lerpHex(p.acc, "#8fbcff", d));
+
+    /* fire the ink flip once, after every variable has landed: the
+       persistent surfaces bake inks into their markup, so they re-render
+       through the hook (wired at boot). The first apply compares against
+       the false default — a page that boots into daylight re-inks the
+       markup its views already drew. Sheets draw fresh on every open and
+       need no hook. */
+    if (inkDay !== this._inkDay && this.onInkFlip) this.onInkFlip();
+    this._inkDay = inkDay;
+
     var meta = $('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", p.top);
   }
 };
+
+/* ================================================================
+   BAND INKS — every band table (AQI, UV, temperature, rain) carries a
+   night ink (col) and a day ink (colDay): the same hue, darkened until
+   it reads on the day palette's bright glass — the night inks were
+   tuned against night glass and sink into day glass (1.0–1.9:1).
+   bandInk() picks between the two at render time; Sky.apply flips the
+   choice and fires Sky.onInkFlip, and the surfaces that bake inks into
+   their markup (the showcase card, the weather view) re-render through
+   it. The sheets draw fresh on every open and need nothing here.
+   ================================================================ */
+function bandInk(b) { return Sky.inkDay && b.colDay ? b.colDay : b.col; }
+
+/* the showcase's three pills share one recipe: the band's night hue as a
+   13% wash at both ends of the palette — the wash says which band, the
+   glyph's ink says how severe — over the base rule's shared hairline.
+   The inline tint border this replaces fought the card's own mood rim on
+   same-family nights (freezing, rain): one hue lane, one owner. */
+function pillStyle(b) {
+  return "background:rgba(" + hexToRgb(b.col).join(",") + ",0.13)";
+}
 
 /* ================================================================
    STARS — static starfield canvas, faded by --star-op
@@ -1097,7 +1183,7 @@ var WeatherView = {
         ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
         " aria-label=\"UV index " + r + ", " + b.short + ". Show today's UV curve\">" +
         '<span class="s-label">' + svgIcon("sun") + "</span>" +
-        '<span class="s-val" style="color:' + b.col + '">' + r + "</span></div>";
+        '<span class="s-val" style="color:' + bandInk(b) + '">' + r + "</span></div>";
     }
     function band(k) {
       var loP = (dminA[k] - wMin) / rangeSpan * 100;
@@ -1441,14 +1527,16 @@ var Alerts = {
    chip, never an error card for something nobody asked for.
    ================================================================ */
 /* EPA bands, muted to sit with the weather glyph palette; short = the
-   showcase line, long = the chip's title/aria */
+   showcase line, long = the chip's title/aria. col is the night ink,
+   colDay the day ink (see bandInk above): every band keeps its hue and
+   drops to the same legibility floor on the day palette's glass. */
 var AQI_BANDS = [
-  { max: 50,       short: "Good",           long: "Good",                           col: "#6cc476" },
-  { max: 100,      short: "Moderate",       long: "Moderate",                       col: "#e3c04b" },
-  { max: 150,      short: "Sensitive",      long: "Unhealthy for sensitive groups", col: "#eda35c" },
-  { max: 200,      short: "Unhealthy",      long: "Unhealthy",                      col: "#e77b72" },
-  { max: 300,      short: "Very unhealthy", long: "Very unhealthy",                 col: "#b98ddb" },
-  { max: Infinity, short: "Hazardous",      long: "Hazardous",                      col: "#bb6f85" }
+  { max: 50,       short: "Good",           long: "Good",                           col: "#6cc476", colDay: "#2e6b35" },
+  { max: 100,      short: "Moderate",       long: "Moderate",                       col: "#e3c04b", colDay: "#7a5c00" },
+  { max: 150,      short: "Sensitive",      long: "Unhealthy for sensitive groups", col: "#eda35c", colDay: "#8a4d1f" },
+  { max: 200,      short: "Unhealthy",      long: "Unhealthy",                      col: "#e77b72", colDay: "#a63a2e" },
+  { max: 300,      short: "Very unhealthy", long: "Very unhealthy",                 col: "#b98ddb", colDay: "#6d4a86" },
+  { max: Infinity, short: "Hazardous",      long: "Hazardous",                      col: "#bb6f85", colDay: "#8a3d52" }
 ];
 
 var AirQuality = {
@@ -1517,7 +1605,7 @@ var AirQuality = {
     var b = this.band(v);
     return '<div class="wx-stat" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
       '<span class="s-label">' + svgIcon("air") + "</span>" +
-      '<span class="s-val" style="color:' + b.col + '">' + v + "</span></div>";
+      '<span class="s-val" style="color:' + bandInk(b) + '">' + v + "</span></div>";
   }
 };
 
@@ -1529,13 +1617,14 @@ var AirQuality = {
    module only reads what the feed already delivered.
    ================================================================ */
 /* the WHO/EU bands, muted to sit with the weather glyph palette the
-   way AQI_BANDS does; advice is the sheet's sun-protection line */
+   way AQI_BANDS does; advice is the sheet's sun-protection line,
+   colDay the day ink like every other table */
 var UV_BANDS = [
-  { max: 2,        short: "Low",       col: "#6cc476", advice: "Low — no protection needed, safe to be outside." },
-  { max: 5,        short: "Moderate",  col: "#e3c04b", advice: "Moderate — shade at midday; sunscreen if you'll be out a while." },
-  { max: 7,        short: "High",      col: "#eda35c", advice: "High — sun protection essential: shade, sunscreen, a hat." },
-  { max: 10,       short: "Very high", col: "#e77b72", advice: "Very high — extra protection: out of the sun around midday." },
-  { max: Infinity, short: "Extreme",   col: "#b98ddb", advice: "Extreme — stay indoors if you can; cover up completely." }
+  { max: 2,        short: "Low",       col: "#6cc476", colDay: "#2e6b35", advice: "Low — no protection needed, safe to be outside." },
+  { max: 5,        short: "Moderate",  col: "#e3c04b", colDay: "#7a5c00", advice: "Moderate — shade at midday; sunscreen if you'll be out a while." },
+  { max: 7,        short: "High",      col: "#eda35c", colDay: "#8a4d1f", advice: "High — sun protection essential: shade, sunscreen, a hat." },
+  { max: 10,       short: "Very high", col: "#e77b72", colDay: "#a63a2e", advice: "Very high — extra protection: out of the sun around midday." },
+  { max: Infinity, short: "Extreme",   col: "#b98ddb", colDay: "#6d4a86", advice: "Extreme — stay indoors if you can; cover up completely." }
 ];
 
 var UV = {
@@ -1660,21 +1749,26 @@ var UV = {
    75°F day bands as the 24°C it is. Advice is the sheet's
    what-to-wear line. */
 var TEMP_BANDS = [
-  { max: 0,        short: "Freezing", col: "#a5d8ff", advice: "Freezing — bundle up: coat, gloves and a hat, and watch for ice." },
-  { max: 8,        short: "Cold",     col: "#7fb2f0", advice: "Cold — warm layers; the coat stays on all day." },
-  { max: 15,       short: "Cool",     col: "#74c7b8", advice: "Cool — a light jacket covers most of the day." },
-  { max: 23,       short: "Mild",     col: "#6cc476", advice: "Mild — comfortable out; wear layers you can shed." },
-  { max: 29,       short: "Warm",     col: "#eda35c", advice: "Warm — dress light; water and shade if you're out long." },
-  { max: Infinity, short: "Hot",      col: "#e77b72", advice: "Hot — plan around the heat: early or late, shade and water." }
+  { max: 0,        short: "Freezing", col: "#a5d8ff", colDay: "#1f6478", advice: "Freezing — bundle up: coat, gloves and a hat, and watch for ice." },
+  { max: 8,        short: "Cold",     col: "#7fb2f0", colDay: "#2a5a9c", advice: "Cold — warm layers; the coat stays on all day." },
+  { max: 15,       short: "Cool",     col: "#74c7b8", colDay: "#276356", advice: "Cool — a light jacket covers most of the day." },
+  { max: 23,       short: "Mild",     col: "#6cc476", colDay: "#2e6b35", advice: "Mild — comfortable out; wear layers you can shed." },
+  { max: 29,       short: "Warm",     col: "#eda35c", colDay: "#8a4d1f", advice: "Warm — dress light; water and shade if you're out long." },
+  { max: Infinity, short: "Hot",      col: "#e77b72", colDay: "#a63a2e", advice: "Hot — plan around the heat: early or late, shade and water." }
 ];
 /* the chance bands: how wet the day gets, Dry → Wet. The advice is the
-   sheet's umbrella line; the hues run the day's certainty — green for
-   leave-it-at-home, blue for the day that earns waterproofs. */
+   sheet's umbrella line. One severity lane, like every other scale: the
+   ramp climbs green → yellow → orange and terminates in the system's
+   alarm vocabulary (violet — the Extreme/Wet terminal of AQI and UV).
+   Blue is not a severity colour here: it belongs to the mood and icon
+   lane (wxm-rain, the rain glyph), and a blue "Wet" pill read calmer
+   than the orange "Likely" beneath it — inverted severity in a strip
+   whose whole job is hue order. */
 var RAIN_BANDS = [
-  { max: 19,  short: "Dry",    col: "#6cc476", advice: "Barely a chance of rain — leave the umbrella at home." },
-  { max: 39,  short: "Chance", col: "#e3c04b", advice: "Chances of a shower — carry an umbrella just in case." },
-  { max: 69,  short: "Likely", col: "#eda35c", advice: "Rain is likely — umbrella or hood, and shoes that can get wet." },
-  { max: 100, short: "Wet",    col: "#7fb2f0", advice: "Wet out there — waterproofs, and leave time to spare." }
+  { max: 19,  short: "Dry",    col: "#6cc476", colDay: "#2e6b35", advice: "Barely a chance of rain — leave the umbrella at home." },
+  { max: 39,  short: "Chance", col: "#e3c04b", colDay: "#7a5c00", advice: "Chances of a shower — carry an umbrella just in case." },
+  { max: 69,  short: "Likely", col: "#eda35c", colDay: "#8a4d1f", advice: "Rain is likely — umbrella or hood, and shoes that can get wet." },
+  { max: 100, short: "Wet",    col: "#b98ddb", colDay: "#6d4a86", advice: "Wet out there — waterproofs, and leave time to spare." }
 ];
 
 /* today's hourly values for the location, in local order: [{ h, v }]
@@ -2960,7 +3054,7 @@ var UVSheet = {
       if (pi >= 0 && series[pi].uv > 0) when = " · around " + UV.fmtHour(series[pi].h);
     }
     this.els.peak.innerHTML =
-      '<span class="uv-peak-num" style="color:' + b.col + '">' + Math.round(v) + "</span>" +
+      '<span class="uv-peak-num" style="color:' + bandInk(b) + '">' + Math.round(v) + "</span>" +
       '<span class="uv-peak-band">' + b.short + when + "</span>";
     this.els.chart.innerHTML = series
       ? this.chartHTML(series, k === 0)
@@ -3006,7 +3100,7 @@ var UVSheet = {
       var x = L + i * pitch + (pitch - bw) / 2;
       var y = BASE - h;
       s += '<rect class="uv-bar' + (e.uv > 0 ? "" : " zero") + '" x="' + x.toFixed(1) + '" y="' + y +
-        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + UV.band(e.uv).col + '"/>';
+        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + bandInk(UV.band(e.uv)) + '"/>';
       if (e.h % 3 === 0) {
         s += '<text class="uv-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
           UV.fmtHour(e.h) + "</text>";
@@ -3081,7 +3175,7 @@ var TempSheet = {
     var feels = (c.apparent_temperature === undefined || c.apparent_temperature === null)
       ? "" : " · feels like " + Math.round(c.apparent_temperature) + "°";
     this.els.peak.innerHTML =
-      '<span class="temp-peak-num" style="color:' + b.col + '">' + Math.round(c.temperature_2m) + "°</span>" +
+      '<span class="temp-peak-num" style="color:' + bandInk(b) + '">' + Math.round(c.temperature_2m) + "°</span>" +
       '<span class="temp-peak-band">' + b.short + feels + "</span>";
     this.els.chart.innerHTML = series
       ? this.chartHTML(series)
@@ -3152,7 +3246,7 @@ var TempSheet = {
       var h = Math.max(2, yBot - yTop);
       var x = L + i * pitch + (pitch - bw) / 2;
       s += '<rect class="wxchart-bar" x="' + x.toFixed(1) + '" y="' + yTop.toFixed(1) +
-        '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + this.band(e.v).col + '"/>';
+        '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + bandInk(this.band(e.v)) + '"/>';
       if (e.h % 3 === 0) {
         s += '<text class="wxchart-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
           HourToday.fmtHour(e.h) + "</text>";
@@ -3232,7 +3326,7 @@ var RainSheet = {
       if (series[pi].v > 0) when = " · around " + HourToday.fmtHour(series[pi].h);
     }
     this.els.peak.innerHTML =
-      '<span class="rain-peak-num" style="color:' + b.col + '">' + Math.round(v) + "%</span>" +
+      '<span class="rain-peak-num" style="color:' + bandInk(b) + '">' + Math.round(v) + "%</span>" +
       '<span class="rain-peak-band">' + b.short + when + "</span>";
     this.els.chart.innerHTML = series
       ? this.chartHTML(series)
@@ -3285,7 +3379,7 @@ var RainSheet = {
       var x = L + i * pitch + (pitch - bw) / 2;
       var y = BASE - h;
       s += '<rect class="wxchart-bar' + (e.v > 0 ? "" : " zero") + '" x="' + x.toFixed(1) + '" y="' + y +
-        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + this.band(e.v).col + '"/>';
+        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + bandInk(this.band(e.v)) + '"/>';
       if (e.h % 3 === 0) {
         s += '<text class="wxchart-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
           HourToday.fmtHour(e.h) + "</text>";
@@ -3861,11 +3955,10 @@ var ShowcaseView = {
     var v = AirQuality.value();
     if (v === null || v < 100) return "";
     var b = AirQuality.band(v);
-    var bc = hexToRgb(b.col).join(",");
-    return '<div class="wxh-pill wxh-aq" role="img" style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+    return '<div class="wxh-pill wxh-aq" role="img" style="' + pillStyle(b) + '"' +
       ' title="Air quality — ' + b.long + '"' +
       ' aria-label="Air quality ' + v + ", " + b.short + '">' +
-      '<span style="color:' + b.col + '">' + svgIcon("air") + "</span>" +
+      '<span style="color:' + bandInk(b) + '">' + svgIcon("air") + "</span>" +
       "<span>" + v + "</span>" +
       "</div>";
   },
@@ -3878,11 +3971,10 @@ var ShowcaseView = {
     var v = RainSheet.dayMax(WeatherView.data);
     if (v === null) return "";
     var b = RainSheet.band(v);
-    var bc = hexToRgb(b.col).join(",");
-    return '<button class="wxh-pill" data-wxrain style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+    return '<button class="wxh-pill" data-wxrain style="' + pillStyle(b) + '"' +
       ' title="Rain — ' + b.short + " · tap for the day's chances\"" +
       " aria-label=\"Rain " + Math.round(v) + " percent, " + b.short + ". Show today's rain chances\">" +
-      '<span style="color:' + b.col + '">' + svgIcon("cloudrain") + "</span>" +
+      '<span style="color:' + bandInk(b) + '">' + svgIcon("cloudrain") + "</span>" +
       "<span>" + Math.round(v) + "%</span>" +
       "</button>";
   },
@@ -3894,11 +3986,10 @@ var ShowcaseView = {
     var v = UV.dayMax(WeatherView.data);
     if (v === null) return "";
     var b = UV.band(v);
-    var bc = hexToRgb(b.col).join(",");
-    return '<button class="wxh-pill" data-wxuv style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+    return '<button class="wxh-pill" data-wxuv style="' + pillStyle(b) + '"' +
       ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
       " aria-label=\"UV index " + Math.round(v) + ", " + b.short + ". Show today's UV curve\">" +
-      '<span style="color:' + b.col + '">' + svgIcon("sun") + "</span>" +
+      '<span style="color:' + bandInk(b) + '">' + svgIcon("sun") + "</span>" +
       "<span>" + Math.round(v) + "</span>" +
       "</button>";
   },
@@ -5407,6 +5498,14 @@ function boot() {
   applyUrlParams();
   /* before first paint: lite mode must never flash the glass version */
   document.documentElement.classList.toggle("lite", Store.settings.lite);
+  /* capability probe (must precede the first Sky.apply): an engine with
+     no backdrop-filter — the older Silk on a Fire HD — gets html.nobf.
+     The stylesheet flattens the blur token; Sky.apply thickens the fill
+     alphas, which are inline styles no rule can reach. Unlike Lite,
+     nothing else parks: starfield, rain and the sun's pulse stay. */
+  var supportsBF = !!(window.CSS && CSS.supports) &&
+    (CSS.supports("backdrop-filter", "blur(2px)") || CSS.supports("-webkit-backdrop-filter", "blur(2px)"));
+  document.documentElement.classList.toggle("nobf", !supportsBF);
   /* swap [data-ic] placeholders for their inline SVG icons */
   $$("[data-ic]").forEach(function (el) { el.outerHTML = svgIcon(el.getAttribute("data-ic")); });
   Stars.init();
@@ -5436,6 +5535,18 @@ function boot() {
   };
   NewsView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 0) ShowcaseView.renderNews(); };
   FoodView.onData = function () { if (App.current === "showcase" && ShowcaseView.idx === 1) ShowcaseView.renderFood(); };
+  /* the palette's ink flip (Sky.apply fires it): the two persistent
+     surfaces bake band inks into their markup, so they re-render at the
+     flip. Data-less states have nothing inked to fix — render() and
+     renderWeather()'s guards cover them, and the feeds' onData paths
+     above re-render with the new ink the moment data lands anyway. */
+  Sky.onInkFlip = function () {
+    if (App.current === "showcase") {
+      if (WeatherView.data && WeatherView.data.current) ShowcaseView.renderWeather();
+    } else if (App.current === "weather") {
+      WeatherView.render();
+    }
+  };
   App.init();
   NightMode.schedule();   /* arm the idle deadline for the view we booted into */
   Chrome.init();

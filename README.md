@@ -115,6 +115,12 @@ once. And a stamp that isn't today carries its date ("Dec 12, 11:30 PM"):
 the radar loop's nowcast tail reaches into tomorrow, where a bare time is
 a coin flip.
 
+Storage tells the truth too. A device that blocks site storage — private
+mode, a full quota after months of feeds — gets one toast at boot and a
+line in Settings ▸ diagnostics, instead of quietly becoming amnesiac.
+Cache records older than thirty days evict themselves at boot: a kiosk
+that runs for months shouldn't hoard every place it ever visited.
+
 ## Air quality
 
 The weather view carries a **US AQI** chip — Open-Meteo's keyless

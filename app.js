@@ -291,6 +291,45 @@ var Store = {
     if (this._c) delete this._c[name];
   },
 
+  /* Storage honesty (U15): every localStorage touch in this file
+     swallows its exceptions — right for resilience, wrong for the
+     owner. A kiosk in private mode or on a full quota loses settings,
+     saved places, the idle mark and every cache at each reload, with
+     nothing anywhere saying so. One write-read-delete of a sentinel
+     key at boot settles the question once; the diagnostics line and a
+     toast carry the answer. */
+  storageOk: true,
+  probe: function () {
+    try {
+      localStorage.setItem("dash.probe", "1");
+      this.storageOk = localStorage.getItem("dash.probe") === "1";
+      localStorage.removeItem("dash.probe");
+    } catch (e) { this.storageOk = false; }
+    return this.storageOk;
+  },
+
+  /* Age-based eviction: caches never evicted — a kiosk that runs for
+     months accumulates every place it ever visited, every calendar URL
+     it ever rotated through, every news and weather record between.
+     Anything older than 30 days goes; a record with no parsable stamp
+     goes with it (nothing honest can be built from it, and it can only
+     predate the stamp itself). The sweep runs once per boot, guarded
+     like every other storage touch: hygiene must never outrank boot. */
+  sweep: function () {
+    try {
+      var cutoff = Date.now() - 30 * 86400000;
+      var dead = [], i, k, t;
+      for (i = 0; i < localStorage.length; i++) {
+        k = localStorage.key(i);
+        if (!k || k.indexOf("dash.cache.") !== 0) continue;
+        t = 0;
+        try { t = (JSON.parse(localStorage.getItem(k)) || {}).t || 0; } catch (e) {}
+        if (!t || t < cutoff) dead.push(k);
+      }
+      for (i = 0; i < dead.length; i++) localStorage.removeItem(dead[i]);
+    } catch (e) {}
+  },
+
   /* freshness horizons (ms). Every cache record carries a `t` stamp that
      nothing used to read — so a kiosk rebooted into a dead network showed
      cached weather, a cached alert strip and a cached AQI chip with zero
@@ -4960,6 +4999,7 @@ var App = {
       ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
       (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
       " · " + Wake.status() +
+      (Store.storageOk ? "" : " · storage unavailable — settings won't persist on this device") +
       " · build " + BUILD;
     $("#set-health").textContent = feedHealth();
     $("#modal-backdrop").classList.add("show");
@@ -5643,6 +5683,13 @@ function scheduleNextMinute() {
 
 function boot() {
   Store.load();
+  /* does this device actually persist? settled before the page makes
+     any promise it can't keep (U15) — the answer rides the diagnostics
+     line, and a blocked device gets one honest word at boot */
+  Store.probe();
+  Store.sweep();   /* and the 30-days-or-older caches go before they pile up */
+  if (!Store.storageOk)
+    toast("This device blocks site storage — settings and cached data won't survive a reload", 8000);
   /* one-time hygiene: the pre-saved-places single-location caches are
      orphaned by the @lat,lon keying (nothing reads the plain keys any
      more) — drop them instead of leaking quota on a kiosk that runs

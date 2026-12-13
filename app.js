@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v45";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v46";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -841,25 +841,10 @@ var WeatherView = {
       }, function () { toast("Couldn't get a fix — set it in Settings"); }, { timeout: 10000, maximumAge: 300000 });
     };
     $("#wx-radar-btn").onclick = function () {
-      var slot = $("#wx-radar-slot");
-      var open = !slot.classList.contains("open");
-      slot.classList.toggle("open", open);
-      this.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
-      if (open) {
-        placeRadar("wx");
-        self.refresh(false);
-        RadarView.show();
-        setTimeout(function () {
-          RadarView.layout();
-          /* the slot opens below the fold on short screens — bring it in */
-          slot.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }, 460);
-      } else {
-        /* closing the slot is a fresh intent: a pause asked for before the
-           close must not freeze the map on the next open */
-        RadarView.userPaused = false;
-        RadarView.hide();
-      }
+      /* the map's whole screen is the popup now — no slot to unfold,
+         nothing below the fold to scroll to */
+      RadarPopup.open();
+      self.refresh(false);
     };
   },
 
@@ -890,8 +875,6 @@ var WeatherView = {
   },
 
   show: function () {
-    placeRadar("wx");
-    if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
     this.updateWarn();
     this.day = 0;               /* every opening starts on today */
     /* if the hero already shows cached data, put the strip back on today
@@ -1832,10 +1815,12 @@ var Calendar = {
 /* ================================================================
    VIEW: RADAR  (RainViewer public API — no key needed)
    Dependency-free slippy-map renderer: every frame the service
-   publishes crossfades in a loop the panel opens into; drag pans,
+   publishes crossfades in a loop the popup opens into; drag pans,
    a still tap glides the view to the tapped point, pinch / wheel /
    buttons zoom, double-tap zooms in. The timeline and the play +
-   zoom controls share one bottom deck so nothing floats on the map.
+   zoom + close controls share one bottom deck so nothing floats on
+   the map. The map's home is the full-screen popup below (RadarPopup)
+   — the inline slot it replaced was too small to read a front by.
    ================================================================ */
 var RadarView = {
   els: {}, frames: [], nowcastStart: 0, idx: 0, layers: [],
@@ -1931,20 +1916,13 @@ var RadarView = {
     clearTimeout(this.refreshTimer);
   },
 
-  /* the map is on screen only when the view holding it is active, its
-     slot is open, and the document is not hidden. offsetParent cannot
-     answer this: inactive views are only visibility:hidden (a layout
-     box still exists) and a closed slot is height:0, so the old check
-     was always true — a radar left open behind another view kept
-     advancing frames and minting fresh tile requests (to the OSM and
-     RainViewer CDNs) until the four-hour reload. */
+  /* the map is on screen only while the popup is up and the document is
+     not hidden. The popup is display:none when shut and a view change
+     takes it down (App.show), so "open" is the only state worth asking
+     about — the old slot/view walk went with the inline panel */
   onScreen: function () {
-    var root = $("#radar-root");
-    if (!root || document.hidden) return false;
-    var slot = root.closest(".radar-slot");
-    if (!slot || !slot.classList.contains("open")) return false;
-    var v = slot.closest(".view");
-    return !!v && v.classList.contains("active");
+    var pop = $("#rd-popup");
+    return !document.hidden && !!pop && pop.classList.contains("show");
   },
 
   fetchFrames: function () {
@@ -2457,6 +2435,57 @@ var RadarView = {
       label += "  (+" + diff + "m forecast)";
     }
     this.els.frame.textContent = label;
+  }
+};
+
+/* ================================================================
+   RADAR POPUP — the map's whole screen. The radar used to unfold in
+   a slot under the weather view (and, smaller still, under the
+   showcase card); both were too small to read a front by. One
+   popup, opened from either door, owns the viewport: the sheets'
+   own rails — backdrop, glass surface, Escape — scaled to the map's
+   size. A view change underneath it is a fresh intent and takes the
+   popup down with it (App.show); closing it is a fresh intent too,
+   so a pause asked for before the close never freezes the next open.
+   ================================================================ */
+var RadarPopup = {
+  els: null,
+
+  init: function () {
+    this.els = { back: $("#rd-backdrop"), pop: $("#rd-popup"), close: $("#rd-close") };
+    if (!this.els.pop) return;
+    this.els.back.onclick = function () { RadarPopup.close(); };
+    this.els.close.onclick = function () { RadarPopup.close(); };
+    document.addEventListener("keydown", function (e) {
+      /* the go confirmation can sit on top of the popup (the source
+         link); while it's up, Escape belongs to it — not to the map
+         underneath, which has no Escape of its own to yield to */
+      if (e.key === "Escape" && RadarPopup.isOpen() &&
+          !$("#go-backdrop").classList.contains("show")) RadarPopup.close();
+    });
+  },
+
+  isOpen: function () {
+    return !!this.els && this.els.pop.classList.contains("show");
+  },
+
+  open: function () {
+    if (!this.els || !this.els.pop) return;
+    this.els.back.classList.add("show");
+    this.els.pop.classList.add("show");
+    /* the popup's box is the map's new size the instant .show lands —
+       show() schedules a layout of its own, and this one fills the
+       tiles before the scale-in has even started */
+    RadarView.show();
+    RadarView.layout();
+  },
+
+  close: function () {
+    if (!this.els || !this.els.pop) return;
+    this.els.back.classList.remove("show");
+    this.els.pop.classList.remove("show");
+    RadarView.userPaused = false;   /* closing the popup is a fresh intent */
+    RadarView.hide();
   }
 };
 
@@ -3439,16 +3468,8 @@ function goLabel(a) {
    two-card stage (news / food). Swipe or the labelled pills move the
    carousel; the tap arrows page through the stories or the dishes
    inside the card you're looking at. It also rotates on an interval
-   chosen in settings. Radar unfolds from the weather card.
+   chosen in settings. The radar pill opens the full-screen map.
    ================================================================ */
-/* the single radar map lives in whichever weather section is open */
-function placeRadar(where) {
-  var root = $("#radar-root");
-  var slot = where === "sp" ? $("#sp-radar-slot") : $("#wx-radar-slot");
-  if (!root || !slot) return;
-  if (root.parentNode !== slot) slot.appendChild(root);
-}
-
 var ShowcaseView = {
   /* what the carousel cycles through. Weather used to be the first of
      three slides; it now sits in the top-right corner permanently. */
@@ -3463,8 +3484,7 @@ var ShowcaseView = {
       sun: $("#sp-sun"), moon: $("#sp-moon"), moonwrap: $("#sp-moonwrap"),
       right: $("#sp-right"), track: $("#sp-track"), segs: $("#sp-segs"), side: $("#sp-side"),
       bar: $("#sp-bar"), prev: $("#sp-prev"), next: $("#sp-next"), count: $("#sp-count"),
-      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food"),
-      radarSlot: $("#sp-radar-slot")
+      wx: $("#sp-wx"), news: $("#sp-news"), food: $("#sp-food")
     };
     this.SEGS.forEach(function (s, k) {
       var b = document.createElement("button");
@@ -3500,14 +3520,14 @@ var ShowcaseView = {
        on the tap that wakes the chrome (only outbound links are gated) */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
-    /* weather card: its radar pill unfolds the corner map, its doors —
+    /* weather card: its radar pill opens the full-screen map, its doors —
        the temperature block, the rain line, the UV pill — open their
        day sheets; a tap anywhere else on the card opens the full
        weather view (a swipe never counts — the swipe guard sits above
        the pills for the same reason) */
     this.els.wx.addEventListener("click", function (e) {
       if (Date.now() - (self._swipedAt || 0) < 600) return;
-      if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
+      if (e.target.closest && e.target.closest("[data-wxradar]")) { RadarPopup.open(); return; }
       var sheet = wxDoorSheet(e.target);
       if (sheet) { sheet.open(); return; }
       if (wokeRecently()) return;
@@ -3554,17 +3574,11 @@ var ShowcaseView = {
     this.markSegs();
     this.showBar(2200);
     this.renderSlide();
-    if (this.els.radarSlot.classList.contains("open")) {
-      placeRadar("sp");
-      RadarView.show();
-    }
     this.startTimers();
   },
 
   hide: function () {
     this.stopTimers();
-    placeRadar("wx");
-    RadarView.hide();
   },
 
   /* move between the two cards. rearm === false is the rotation talking to
@@ -3781,9 +3795,8 @@ var ShowcaseView = {
         "</span>" +
       "</div>" + this.rainLine() + this.uvLine() + this.aqLine() +
       '<div class="wxh-btns">' +
-        '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
+        '<button class="btn" data-wxradar title="Show the rain radar">' + svgIcon("radar") + " Radar</button>" +
       "</div>";
-    this.syncRadarBtn();
     this.fitHub();
   },
 
@@ -3833,14 +3846,6 @@ var ShowcaseView = {
       '<span style="color:' + b.col + '">' + svgIcon("sun") + "</span>" +
       "<span>UV <b>" + Math.round(v) + "</b> · " + b.short + "</span>" +
       "</button>";
-  },
-
-  /* the radar pill doubles as the map's close button while it's open */
-  syncRadarBtn: function () {
-    var btn = this.els.wx.querySelector("[data-wxradar]");
-    if (!btn) return;
-    var open = this.els.radarSlot.classList.contains("open");
-    btn.innerHTML = open ? svgIcon("x") + " Close" : svgIcon("radar") + " Radar";
   },
 
   /* both showcase cards are built by one function: photo over a wash, one
@@ -3948,24 +3953,6 @@ var ShowcaseView = {
     var meals = FoodView.meals;
     if (!meals || !meals.length) return;
     FoodSheet.open(meals[this.slot(this.foodIdx, meals.length)]);
-  },
-
-  toggleRadar: function () {
-    var open = !this.els.radarSlot.classList.contains("open");
-    this.els.radarSlot.classList.toggle("open", open);
-    this.els.right.classList.toggle("radar-open", open);   /* keeps the type clear of the map */
-    this.syncRadarBtn();
-    /* keep the pager up while the map is open so Close stays reachable */
-    if (open) this.showBar(0); else this.showBar(1500);
-    if (open) {
-      placeRadar("sp");
-      RadarView.show();
-      setTimeout(function () { RadarView.layout(); }, 460);  // after the slot animation
-    } else {
-      placeRadar("wx");
-      RadarView.userPaused = false;   /* closing the slot is a fresh intent */
-      RadarView.hide();
-    }
   },
 
   /* One interval, not three: every beat hands the stage to the other card and
@@ -4486,6 +4473,10 @@ var App = {
   },
 
   show: function (id) {
+    /* the radar popup covers the whole screen: paging to another view
+       underneath it would leave the map floating over a surface nobody
+       asked for — a view change is a fresh intent and takes it down */
+    RadarPopup.close();
     var prev = this.viewById(this.current);
     if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
 
@@ -4619,7 +4610,7 @@ var App = {
         return;
       }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      if ($("#modal-backdrop").classList.contains("show")) return;
+      if ($("#modal-backdrop").classList.contains("show") || RadarPopup.isOpen()) return;
       /* an open sheet speaks for the arrows: the UV sheet pages its days
          instead of letting the view behind it slide away */
       if (UVSheet.els && UVSheet.els.sheet.classList.contains("show")) {
@@ -4993,11 +4984,12 @@ var Chrome = {
     function sleep() {
       self.timer = null;
       /* keep the bars up while a dialog is open — its controls live up there
-         (the settings sheet, the food sheet, the go confirmation: the same
-         three kioskReload waits out before a self-refresh) */
+         (the settings sheet, the food sheet, the go confirmation, the radar
+         popup: the same ones kioskReload waits out before a self-refresh) */
       if ($("#modal-backdrop").classList.contains("show") ||
           $("#fs-backdrop").classList.contains("show") ||
-          $("#go-backdrop").classList.contains("show")) {
+          $("#go-backdrop").classList.contains("show") ||
+          $("#rd-backdrop").classList.contains("show")) {
         self.timer = setTimeout(sleep, 1000);
         return;
       }
@@ -5378,6 +5370,7 @@ function boot() {
   UVSheet.init();
   TempSheet.init();
   RainSheet.init();
+  RadarPopup.init();
   NightMode.init();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
@@ -5404,14 +5397,14 @@ function boot() {
                   $("#go-sheet").classList.contains("show") ||
                   $("#uv-backdrop").classList.contains("show") ||
                   $("#temp-backdrop").classList.contains("show") ||
-                  $("#rain-backdrop").classList.contains("show");
+                  $("#rain-backdrop").classList.contains("show") ||
+                  $("#rd-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
     if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
   }
   setTimeout(kioskReload, 4 * 60 * 60 * 1000);
   App.updateLocLabel();
-  placeRadar("wx");
   Battery.init();
   ClockView.updateSkyDependents(true);
   clockTick();
@@ -5428,7 +5421,8 @@ function boot() {
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
                   Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
                   UV: UV, UVSheet: UVSheet, HourToday: HourToday,
-                  TempSheet: TempSheet, RainSheet: RainSheet, Wake: Wake };
+                  TempSheet: TempSheet, RainSheet: RainSheet, Wake: Wake,
+                  RadarPopup: RadarPopup };
 }
 
 if (document.readyState === "loading") {

@@ -10,8 +10,8 @@
    asserts the things that break silently: routing, the keyboard guards,
    the rotation Off round-trip, the wake guardian's three ways of losing
    the screen, and — when the network allows — the weather chips, the UV
-   sheet and the radar scrubber. Uncaught page errors fail the run;
-   blocked third-party domains in a sandbox do not. */
+   sheet and the radar popup (open, scrub, close). Uncaught page errors
+   fail the run; blocked third-party domains in a sandbox do not. */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -316,6 +316,8 @@ try {
       /Today/.test(pager.backToday) && pager.sel0 === "0", JSON.stringify(pager));
 
     await page.evaluate(() => { Dash.App.show("weather"); document.getElementById("wx-radar-btn").click(); });
+    ok("radar: the button opens the full-screen popup",
+      await page.evaluate(() => document.getElementById("rd-popup").classList.contains("show")));
     let frames = false;
     try {
       await page.waitForFunction(() => document.querySelectorAll("#rd-scrub .rs-seg").length >= 2, null, { timeout: 8000 });
@@ -339,6 +341,10 @@ try {
     } else {
       console.log("  skip radar scrubber (no frames from the network)");
     }
+    await page.evaluate(() => document.getElementById("rd-close").click());
+    ok("radar: the close button shuts the popup and parks the map",
+      await page.evaluate(() => !document.getElementById("rd-popup").classList.contains("show") &&
+                                !Dash.Radar.onScreen()));
   } else {
     console.log("  skip weather + radar checks (network unavailable)");
   }

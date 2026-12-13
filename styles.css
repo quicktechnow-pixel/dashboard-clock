@@ -12,6 +12,8 @@
   --star-op: 0;
   /* liquid glass (set adaptively by Sky.apply) */
   --glass-fill: rgba(14,18,28,0.42);
+  --pop-fill: rgba(14,18,28,0.82);   /* modal surfaces — denser than the ambient glass, see .lg */
+  --pop-plate: rgb(14,18,28);        /* ...and its opaque cut for the no-blur modes */
   --ctl-fill: rgba(14,18,28,0.60);
   --glass-hi: rgba(255,255,255,0.26);
   --glass-lo: rgba(255,255,255,0.05);
@@ -125,10 +127,15 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* Large glass surfaces: fill + specular rim + real backdrop blur.
    Kept to a handful of big panels — every backdrop-filter layer forces
    the GPU to re-blur whatever is behind it, so small controls below
-   deliberately skip it (same rim & fill, slightly denser, much faster). */
+   deliberately skip it (same rim & fill, slightly denser, much faster).
+   The modal surfaces (.lg — sheets, settings, toast, hub menu) fill with
+   --pop-fill, a denser cut of the same recipe: they open over a dimmed
+   backdrop and over the showcase's dark bottom band, so whatever sits
+   behind them must never compete with their own ink (the ambient glass —
+   clock slab, weather card, hero — keeps the lighter --glass-fill). */
 .lg {
   background:
-    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
+    linear-gradient(var(--pop-fill), var(--pop-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
   border: 1px solid transparent;
   backdrop-filter: var(--lg-bf);
@@ -162,7 +169,13 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 /* legibility fallbacks */
 @media (prefers-reduced-transparency: reduce) {
-  .lg, .hub-clock, .hub-wx, .wx-now {
+  .lg {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    background:
+      linear-gradient(var(--pop-plate), var(--pop-plate)) padding-box,
+      linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+  }
+  .hub-clock, .hub-wx, .wx-now {
     backdrop-filter: none; -webkit-backdrop-filter: none;
     background: var(--card);
   }
@@ -176,7 +189,19 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    animated), the starfield and rain park (JS side), and the sun stops
    pulsing. Toggled from Settings ▸ Performance; html.lite. */
 .lite { --lg-bf: none; }
-.lite .lg, .lite .hub-clock, .lite .hub-wx, .lite .wx-now {
+/* The modal surfaces lay their opaque --pop-plate down (rim kept): with
+   the blur gone there is nothing left to soften what shows through, so
+   even a few percent of show-through reads as a window onto the photo
+   behind a sheet — especially on the dark night panel (the ambient
+   glass keeps the lighter single card layer: it sits over the smooth
+   sky, not over photos). */
+.lite .lg {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background:
+    linear-gradient(var(--pop-plate), var(--pop-plate)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+}
+.lite .hub-clock, .lite .hub-wx, .lite .wx-now {
   backdrop-filter: none; -webkit-backdrop-filter: none;
   background: var(--card);
 }

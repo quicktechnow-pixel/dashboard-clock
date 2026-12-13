@@ -219,6 +219,13 @@ effects go. The radar itself keeps its memory in check everywhere: an
 OpenStreetMap basemap plus at most three frames of 256px tiles are ever
 loaded, whatever the loop length.
 
+Every popup surface — the day sheets, the link confirmation, Settings,
+the toast and the hub menu — fills with a denser cut of the same glass
+recipe than the ambient panels, so a dimmed backdrop or the showcase's
+dark bottom band never shows through as noise under the popup's own
+text. Lite flattens that fill like the rest (the blur goes with it) but
+keeps it dense for the same reason.
+
 ## Radar
 
 The precipitation radar — RainViewer frames over an OpenStreetMap

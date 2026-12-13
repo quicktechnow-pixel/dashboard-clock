@@ -917,6 +917,8 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   box-shadow: inset 0 1px 0 var(--glass-inset-top);
 }
 .wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
+/* the no-location card's own door to Settings (U17c) */
+.wxh-cta { text-align: center; padding: 10px 0 4px; }
 /* the showcase card — news and food are the same object: a full-bleed photo
    (or a wash when the feed has none), one headline of type, one kicker line,
    one hint. Only what they carry differs, not how they look. */

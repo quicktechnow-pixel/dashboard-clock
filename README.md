@@ -187,6 +187,11 @@ air and the radar follow it; news and food are place-independent), and the
 **×** removes a place. Each place keeps its own cached weather and air
 data, so switching back is instant even offline.
 
+A first run whose browser denies geolocation gets doors, not prose: the
+no-location weather view and the showcase's weather card each carry an
+**Open Settings** button, because the toast that says "set your location"
+used to point at chips that hide with the chrome seconds later.
+
 ## Calendar
 
 Settings ▸ **Calendar feed** takes an ICS URL (opt-in, off by default) and

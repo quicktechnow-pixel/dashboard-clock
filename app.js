@@ -957,8 +957,15 @@ var WeatherView = {
        at once — the fetch throttle may skip the render that would */
     if (this.data) { this.renderHourly(); this.syncDayNav(); }
     if (Store.settings.lat === null) {
+      /* the prose used to be the whole invitation, and Settings' doors
+         (the gear, the location chip) hide with the chrome — a first-run
+         owner whose browser denied geolocation had nowhere to click.
+         The card carries its own door now (U17c). */
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
-        '<div class="err-detail">Set your location in Settings to see the weather.</div></div>';
+        '<div class="err-detail">Set your location in Settings to see the weather.</div>' +
+        '<button class="btn retry-btn">Open Settings</button></div>';
+      var ob = this.els.now.querySelector(".retry-btn");
+      if (ob) ob.onclick = function () { App.openSettings(); };
       this.els.hourly.innerHTML = "";
       this.els.meta.textContent = "";
       return;
@@ -3930,8 +3937,16 @@ var ShowcaseView = {
     var el = this.els.wx;
     if (!el) return;
     if (Store.settings.lat === null) {
+      /* prose alone was a dead end: the toast that follows a denied
+         geolocation prompt said "Set it in Settings" while every door to
+         Settings hid with the chrome. The card carries its own now (U17c). */
       el.innerHTML = '<div class="wxh-load">No location set</div>' +
-        '<div class="wxh-meta">Set it in Settings</div>';
+        '<div class="wxh-meta">Set it in Settings</div>' +
+        '<div class="wxh-cta"><button class="btn mini" data-open-settings>Open Settings</button></div>';
+      var ob = el.querySelector("[data-open-settings]");
+      /* the card underneath is a tap target of its own — the button opens
+         Settings, it must not also page the stage */
+      if (ob) ob.onclick = function (ev) { ev.stopPropagation(); App.openSettings(); };
       /* no weather to read a mood from: the card wears the sky's accent */
       if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       el.setAttribute("aria-label", "Current weather — open the weather view");

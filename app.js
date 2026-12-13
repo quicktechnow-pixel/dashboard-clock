@@ -5561,10 +5561,31 @@ function clockTick() {
   try { if (App.current === "showcase") ShowcaseView.renderClock(false); } catch (e) {}
 }
 
+/* A dialog left open is use — until it stops being use. Someone left
+   Settings up overnight used to freeze the kiosk's self-refresh (the
+   deferral loop had no cap) AND pin the chrome lit at full brightness
+   until morning, because Chrome.sleep waits out every backdrop too.
+   Ten idle minutes closes every floating surface at once: the kiosk
+   picture returns, the refresh unblocks, and the next touch simply
+   opens what it needs again. Same philosophy as Chrome.sleep — the
+   screen belongs to whoever is holding it, and after ten quiet
+   minutes nobody is. */
+function closeOrphanedDialogs() {
+  if (Date.now() - NightMode.lastActiveMs() < 10 * 60000) return;
+  $("#modal-backdrop").classList.remove("show");   /* settings */
+  UVSheet.closeIfOpen();
+  TempSheet.closeIfOpen();
+  RainSheet.closeIfOpen();
+  FoodSheet.close();
+  GoSheet.close();
+  RadarPopup.close();
+}
+
 function minuteTick() {
   clockTick();
   /* every step isolated: one failing view must not freeze the theme */
   try { NightMode.check(); } catch (e) {}
+  try { closeOrphanedDialogs(); } catch (e) {}
   try { ClockView.updateSkyDependents(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
   try { AirQuality.refresh(false); } catch (e) {}
@@ -5645,7 +5666,13 @@ function boot() {
                   $("#rain-backdrop").classList.contains("show") ||
                   $("#rd-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
-    if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
+    /* hidden is not a licence to reload: the old `document.hidden ||`
+       arm short-circuited both gates below, so a tab that backgrounded
+       (or a tablet whose screen slept — the documented Fire HD wake-lock
+       loss) mid-edit reloaded on wake and ate the half-filled form.
+       The hidden tab walks the same two gates now; a genuinely idle,
+       dialog-free one still reloads on the next check. */
+    if (!editing && !inUse) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
   }
   setTimeout(kioskReload, 4 * 60 * 60 * 1000);

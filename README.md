@@ -72,7 +72,10 @@ Stray taps never fling the kiosk at another site: every outbound link (a story
 card, the radar source, a news row) is intercepted and answered with a
 confirmation sheet — open it, or stay. The page also refreshes itself every
 four hours, but only when nobody has touched the screen for two minutes and no
-dialog is open.
+dialog is open — a backgrounded tab walks the same gates, so waking a
+half-filled Settings form doesn't reload it away. And a dialog left open
+through ten idle minutes isn't held hostage: it closes, because the kiosk
+picture (and the self-refresh) matters more than a sheet nobody is holding.
 
 ## Severe weather alerts
 

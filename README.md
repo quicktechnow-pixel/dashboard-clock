@@ -21,8 +21,7 @@ on it after a spell without a touch, and the first touch hands it back —
 but the menu opens it any time of day, not just at night. The story card
 carries the feed's own description when it has one — a GitHub repo's
 summary between headline and byline — and nothing on the showcase renders
-smaller than the card's smallest line, the radar's HUD chips excepted
-(read at step-up distance): the page is read at arm's length.
+smaller than the card's smallest line: the page is read at arm's length.
 
 ## Night mode
 
@@ -137,14 +136,65 @@ minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
 actually use. Recurrence is not expanded — a repeating event shows only
 while its listed start is still upcoming.
 
+## Adding a news feed
+
+The news view's sources live in code, not in Settings — the Settings sheet
+only toggles which of them are on. Adding one is three small edits in
+`app.js` and one chip in `index.html`:
+
+1. **`NEWS_SOURCES`** — give the source a key and a fetcher. An RSS 2.0
+   feed goes through the shared helper:
+
+   ```js
+   mysite: { name: "My Site",
+             fetch: function (n) { return fetchRSS("https://example.com/feed.xml", n); } },
+   ```
+
+   `fetchRSS` pulls the XML through the allorigins CORS proxy — the same
+   proxy the calendar feed rides — reads the `<item>` elements and
+   normalizes them to the shape the cards render: title, link, publish
+   time, best-effort thumbnail. It reads RSS 2.0 only; an Atom feed's
+   `<entry>` elements parse to nothing and the source comes back empty.
+2. **`NEWS_ORDER` and `NEWS_CAPS`** — the key joins the interleave order
+   (the merged list alternates sources round-robin) with a cap on how
+   many items one fetch takes from it.
+3. **`Store.settings.newsSources`** — add the key with `true` so the
+   source ships on. The sheet reads a missing toggle as on, so saved
+   installs arrive with the new source enabled too.
+4. **`index.html`** — a chip in the Settings sheet's news row, its
+   `data-v` the key: `<button class="chip" data-v="mysite">My Site</button>`.
+   The sheet marks chips from the saved toggles and writes them back on
+   save; nothing else binds to the key.
+
+Whatever a feed carries, its links pass the kiosk's one-scheme gate —
+http and https only — so a feed can never put a `javascript:` link on
+the wall.
+
 ## Text size
 
 Settings ▸ **Showcase text size** steps the showcase's type for viewers who
 need more than arm's length: **Large** (×1.15) and **Larger** (×1.30) over the
-floor every glanceable line already keeps. The steps only raise sizes — the
-radar's HUD keeps its own lower floors, and on short stages the story title
-and kicker hold a single line so the stepped body never climbs under the
-clock slab.
+floor every glanceable line already keeps. The steps only raise sizes, and
+on short stages the story title and kicker hold a single line so the
+stepped body never climbs under the clock slab.
+
+## Units & time format
+
+Two Settings lines, both read live across the dashboard the moment they
+are saved:
+
+- **Units** — °C · km/h or °F · mph. Temperature and wind carry the
+  choice everywhere they are read — the showcase card, the weather
+  view's hero and chips, the day sheets — and so do the thresholds
+  behind them: the comfort bands' freezing and hot lines and the wind
+  band that arms the wind advisory are written per unit, so a metric
+  dashboard never reads an imperial freeze. Rain is a chance, not a
+  depth, and stays a percentage either way.
+- **Time format** — Auto, 12-hour or 24-hour. Auto follows the
+  tablet's own locale — the same hour12 the system clock reads — and
+  the fixed choices override it. The clock's big face, the hour labels
+  on the UV, temperature and rain sheets, and the radar popup's frame
+  stamp all take this one setting.
 
 ## Performance
 
@@ -157,12 +207,16 @@ loaded, whatever the loop length.
 
 ## Radar
 
-The weather view carries a precipitation radar — RainViewer frames over an
-OpenStreetMap basemap. Every frame the service publishes (about two hours
-of past, plus the nowcast when it has one) crossfades in a loop the moment
-the panel opens; the timeline in the bottom deck scrubs or pauses it and
-the stamp reads out the minute on screen. The map takes a drag to pan, a
-tap to glide to that point, and a pinch, a wheel or the buttons to zoom.
+The precipitation radar — RainViewer frames over an OpenStreetMap
+basemap — lives in a full-screen popup: the weather view's **Radar**
+button and the showcase card's radar pill both open it at viewport
+size, over a dimmed dashboard; the backdrop, the deck's × or Escape
+close it, and paging to another view takes it down. Every frame the
+service publishes (about two hours of past, plus the nowcast when it
+has one) crossfades in a loop the moment the map opens; the timeline in
+the bottom deck scrubs or pauses it and the stamp reads out the minute
+on screen. The map takes a drag to pan, a tap to glide to that point,
+and a pinch, a wheel or the buttons to zoom.
 
 ## Files
 

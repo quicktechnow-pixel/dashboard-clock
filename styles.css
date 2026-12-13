@@ -1335,9 +1335,11 @@ body.chrome-off #hub-fab {
   border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
 }
 /* the severity word on the card (1.4.1): the tint stops being the only
-   severity signal — same tag recipe as the NWS stamp */
+   severity signal — same tag recipe as the NWS stamp, and the same
+   11px tag size the legibility gate sanctions for al-src (a stamp, not
+   body text) */
 .al-sev {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--fg-dim); border: 1px solid var(--card-line);
   border-radius: 6px; padding: 1px 5px; margin-right: 6px; vertical-align: 2px;
 }

@@ -90,6 +90,32 @@ Open-Meteo forecast the rest of the weather uses — no extra call — and a
 cache written before the column existed gets the peak and a note instead
 of an empty chart.
 
+## Temperature & rain detail
+
+The temperature is a door on both surfaces, and the showcase card grows a
+rain line to go with it:
+
+- **Temperature** — the weather view's hero temperature (with its
+  feels-like, high and low chips) and the showcase card's temperature
+  block open a sheet that draws the whole day: one bar per hour tinted by
+  comfort band (Freezing → Hot), a tick on the hour it is now, the high
+  called out above its bar, and the band's what-to-wear advice underneath.
+  Below-freezing hours hang their bars under a dashed 0° line, so a frosty
+  morning reads as ice at a glance. The card's block keeps its place and
+  size — a step bigger than before, because it is still the read from
+  across the room.
+- **Rain** — the showcase card's new rain line (today's peak chance,
+  band-tinted Dry → Wet, same recipe as the UV line) and the weather
+  view's Rain chip open a sheet with one bar per hour's chance on a fixed
+  0–100 scale — so a 30% day never draws as tall as a 90% one — the hour
+  the day's peak lands called out, and the band's umbrella advice
+  underneath.
+
+Both sheets ride the same Open-Meteo forecast the UV curve uses — no
+extra call — and a cache written before the columns existed gets the
+headline number and a note instead of an empty chart. A location or unit
+change closes an open sheet, the same step the UV sheet takes.
+
 ## Saved places
 
 Settings ▸ **Saved places** keeps a few locations side by side: **＋ save
@@ -171,7 +197,7 @@ dependencies. It serves the repo root itself, boots the page in headless
 Chromium and asserts the things that break silently: view routing, the
 keyboard guards, the rotation Off round-trip, the wake guardian's three ways
 of losing the screen, and — when the network allows — the weather chips, the
-UV sheet and the radar scrubber.
+UV, temperature and rain sheets and the radar scrubber.
 
     cd dev && npm install && npx playwright install chromium && npm run smoke
 

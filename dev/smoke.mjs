@@ -146,6 +146,55 @@ try {
     });
     ok("uv: showcase line opens the sheet", spUv.pill && spUv.open, JSON.stringify(spUv));
 
+    /* temperature + rain: the hero temperature and the Rain chip open
+       their sheets in the weather view, and the card's temperature
+       block and rain line open theirs on the showcase */
+    await page.evaluate(() => Dash.App.show("weather"));
+    const tp = await page.evaluate(() => {
+      const hero = document.querySelector("#wx-now [data-wxtemp]");
+      if (!hero) return { hero: false };
+      hero.click();
+      const sheet = document.getElementById("temp-sheet");
+      const out = { hero: true, open: sheet.classList.contains("show"), bars: sheet.querySelectorAll(".wxchart-bar").length };
+      document.getElementById("temp-cancel").click();
+      out.closed = !sheet.classList.contains("show");
+      return out;
+    });
+    ok("temp: hero opens the day's curve", tp.hero && tp.open && tp.bars >= 20 && tp.closed, JSON.stringify(tp));
+
+    const rn = await page.evaluate(() => {
+      const chip = document.querySelector("#wx-now [data-wxrain]");
+      if (!chip) return { chip: false };
+      chip.click();
+      const sheet = document.getElementById("rain-sheet");
+      const out = { chip: true, open: sheet.classList.contains("show"), bars: sheet.querySelectorAll(".wxchart-bar").length };
+      document.getElementById("rain-cancel").click();
+      out.closed = !sheet.classList.contains("show");
+      return out;
+    });
+    ok("rain: chip opens the day's chances", rn.chip && rn.open && rn.bars >= 20 && rn.closed, JSON.stringify(rn));
+
+    await page.evaluate(() => Dash.App.show("showcase"));
+    const spTp = await page.evaluate(() => {
+      const block = document.querySelector("#sp-wx [data-wxtemp]");
+      if (!block) return { block: false };
+      block.click();
+      const open = document.getElementById("temp-sheet").classList.contains("show");
+      Dash.TempSheet.close();
+      return { block: true, open };
+    });
+    ok("temp: showcase block opens the sheet", spTp.block && spTp.open, JSON.stringify(spTp));
+
+    const spRn = await page.evaluate(() => {
+      const line = document.querySelector("#sp-wx [data-wxrain]");
+      if (!line) return { line: false };
+      line.click();
+      const open = document.getElementById("rain-sheet").classList.contains("show");
+      Dash.RainSheet.close();
+      return { line: true, open };
+    });
+    ok("rain: showcase line opens the sheet", spRn.line && spRn.open, JSON.stringify(spRn));
+
     await page.evaluate(() => { Dash.App.show("weather"); document.getElementById("wx-radar-btn").click(); });
     let frames = false;
     try {

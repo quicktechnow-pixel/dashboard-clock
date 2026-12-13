@@ -281,10 +281,16 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-stat .s-label { display: block; color: var(--fg-dim); }
 .wx-stat .s-label .ic { width: clamp(19px, 2.7vmin, 27px); height: clamp(19px, 2.7vmin, 27px); }
 .wx-stat .s-val { display: block; font-size: clamp(18px, 3vmin, 30px); font-weight: 600; color: var(--fg); margin-top: 3px; font-variant-numeric: tabular-nums; }
-/* the UV chip is the one chip that's also a door: it opens the day's
-   curve, so it says so with a cursor and a focus ring of its own */
-.wx-stat[data-wxuv] { cursor: pointer; }
-.wx-stat[data-wxuv]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* the UV chip is the chip that started the doors: it opens the day's
+   curve, so it says so with a cursor and a focus ring of its own. The
+   temperature and rain chips are doors the same way — and the hero
+   temperature too: same tile, same type, only the tap answers
+   differently (the hero's number never moves, resizes or recolours —
+   it is the read from across the room) */
+.wx-stat[data-wxuv], .wx-stat[data-wxtemp], .wx-stat[data-wxrain],
+.wx-hero-main[data-wxtemp] { cursor: pointer; }
+.wx-stat[data-wxuv]:focus-visible, .wx-stat[data-wxtemp]:focus-visible,
+.wx-stat[data-wxrain]:focus-visible, .wx-hero-main[data-wxtemp]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
@@ -462,13 +468,15 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 
 /* food action sheet — tapping a meal image opens the two options;
    the go sheet (confirmation before leaving the dashboard) shares its shape,
-   and the UV sheet (the day's curve) rides the same rails a little wider */
-#fs-backdrop, #go-backdrop, #uv-backdrop {
+   and the UV, temperature and rain sheets (the day's curves) ride the
+   same rails a little wider */
+#fs-backdrop, #go-backdrop, #uv-backdrop, #temp-backdrop, #rain-backdrop {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
   background: rgba(0,0,0,0.45); display: none;
 }
-#fs-backdrop.show, #go-backdrop.show, #uv-backdrop.show { display: block; }
-#fs-sheet, #go-sheet, #uv-sheet {
+#fs-backdrop.show, #go-backdrop.show, #uv-backdrop.show,
+#temp-backdrop.show, #rain-backdrop.show { display: block; }
+#fs-sheet, #go-sheet, #uv-sheet, #temp-sheet, #rain-sheet {
   position: fixed; left: 50%; bottom: 0; z-index: 61;
   width: min(430px, calc(100% - 24px));
   border-radius: 22px 22px 0 0;
@@ -477,35 +485,45 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   transform: translate(-50%, 115%);
   transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
 }
-#fs-sheet.show, #go-sheet.show, #uv-sheet.show { transform: translate(-50%, 0); }
+#fs-sheet.show, #go-sheet.show, #uv-sheet.show,
+#temp-sheet.show, #rain-sheet.show { transform: translate(-50%, 0); }
 #fs-name, #go-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 8px; }
-#fs-sheet .btn, #go-sheet .btn, #uv-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
-#fs-sheet .btn.fs-cancel, #go-sheet .btn.go-cancel, #uv-sheet .btn.uv-cancel { justify-content: center; color: var(--fg-dim); }
+#fs-sheet .btn, #go-sheet .btn, #uv-sheet .btn,
+#temp-sheet .btn, #rain-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
+#fs-sheet .btn.fs-cancel, #go-sheet .btn.go-cancel, #uv-sheet .btn.uv-cancel,
+#temp-sheet .btn.temp-cancel, #rain-sheet .btn.rain-cancel { justify-content: center; color: var(--fg-dim); }
 
-/* the UV sheet: a little wider so 24 hours of bars get room, the peak
-   number carries its band colour, and the chart's text speaks in
-   currentColor over the glass */
+/* the day sheets (UV, temperature, rain): a little wider so 24 hours of
+   bars get room, the peak number carries its band colour, and the
+   chart's text speaks in currentColor over the glass */
 /* a closed sheet leaves the tab order and the a11y tree the way hub-pop
    hides itself: visibility waits out the slide so the exit still reads,
    and .show restores it the instant the door opens — otherwise the
    off-screen Cancel is a Tab stop and a keyboard user lands on nothing */
-#uv-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto;
+#uv-sheet, #temp-sheet, #rain-sheet { width: min(560px, calc(100% - 24px)); gap: 10px; max-height: calc(100% - 24px); overflow-y: auto;
   visibility: hidden;
   transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1), visibility 0s linear 0.28s; }
-#uv-sheet.show { visibility: visible; transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1); }
-#uv-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
-#uv-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
-.uv-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.uv-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }
-#uv-chart { padding: 0 4px; }
-.uv-svg { display: block; width: 100%; height: auto; color: var(--fg-dim); }
-.uv-base { stroke: var(--card-line); stroke-width: 1; }
-.uv-bar.zero { opacity: 0.5; }
-.uv-tl { font-size: 11px; fill: currentColor; text-anchor: middle; }
-.uv-peak-lbl { font-size: 12px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
-.uv-now { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; }
-.uv-none { text-align: center; color: var(--fg-dim); font-size: 15px; padding: 18px 8px; }
-#uv-sheet .fineprint { margin-top: 2px; text-align: center; }
+#uv-sheet.show, #temp-sheet.show, #rain-sheet.show { visibility: visible; transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1); }
+#uv-name, #temp-name, #rain-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
+#uv-peak, #temp-peak, #rain-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
+.uv-peak-num, .temp-peak-num, .rain-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.uv-peak-band, .temp-peak-band, .rain-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }
+#uv-chart, #temp-chart, #rain-chart { padding: 0 4px; }
+/* the chart recipe, shared by all three sheets: the UV sheet's own
+   classes and the wxchart-* family the temperature and rain sheets
+   draw with — the temperature sheet adds a 0° line of its own below */
+.uv-svg, .wxchart-svg { display: block; width: 100%; height: auto; color: var(--fg-dim); }
+.uv-base, .wxchart-base { stroke: var(--card-line); stroke-width: 1; }
+.uv-bar.zero, .wxchart-bar.zero { opacity: 0.5; }
+.uv-tl, .wxchart-tl { font-size: 11px; fill: currentColor; text-anchor: middle; }
+.uv-peak-lbl, .wxchart-peak { font-size: 12px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
+.uv-now, .wxchart-now { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; }
+.uv-none, .wxchart-none { text-align: center; color: var(--fg-dim); font-size: 15px; padding: 18px 8px; }
+/* the temperature sheet's 0° line: dashed and quiet — a reference, not
+   an axis — so the bars hanging under it read as the frost they are */
+.wxchart-zero { stroke: var(--fg-dim); stroke-width: 1; opacity: 0.55; stroke-dasharray: 4 4; }
+.wxchart-zero-lbl { font-size: 10px; fill: currentColor; opacity: 0.75; }
+#uv-sheet .fineprint, #temp-sheet .fineprint, #rain-sheet .fineprint { margin-top: 2px; text-align: center; }
 
 /* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
@@ -716,9 +734,18 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .hub-wx.wxm-storm    { --wx-mood-rgb: 255,148,64; }
 .hub-wx.wxm-hail     { --wx-mood-rgb: 188,150,255; --wx-mood-a: 0.30; }
 .wxh-top { display: flex; align-items: center; gap: clamp(8px, 1.4vmin, 16px); }
+/* the card's temperature block is a door: its tap opens the day's
+   curve sheet. Placement and size are the card's anchor read — the
+   only tells are the cursor, the focus ring and the title (the
+   :active scale-up is the card's own) */
+.wxh-top[data-wxtemp] { cursor: pointer; border-radius: 14px; }
+.wxh-top[data-wxtemp]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wxh-icon { font-size: clamp(40px, 6.8vmin, 72px); line-height: 1; filter: drop-shadow(0 6px 16px rgba(var(--wx-mood-rgb), calc(var(--wx-mood-a) + var(--wx-mood-day, 0) + 0.16))); }
 .wxh-temp {
-  font-size: clamp(50px, 9.5vmin, 100px); font-weight: 600; line-height: 0.95;
+  /* the card's biggest number, and it stays that way: a step up in
+     size keeps it the read from across the room now that the block
+     below it answers to a tap */
+  font-size: clamp(52px, 10.5vmin, 108px); font-weight: 600; line-height: 0.95;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg);
   margin-left: auto;
 }
@@ -766,18 +793,19 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim); line-height: 1.3;
 }
 .wxh-aq b { color: var(--fg); font-weight: 600; }
-/* the UV line on the showcase card — today's peak, band tint inline
-   from JS, the same recipe as the air line above; a button, because the
-   tap opens the day's hour-by-hour curve */
-.wxh-uv {
+/* the UV and rain lines on the showcase card — the day's peak UV and
+   peak rain chance, band tint inline from JS, the same recipe as the
+   air line above; buttons, because the taps open the day's hour-by-
+   hour curves */
+.wxh-uv, .wxh-rain {
   display: flex; align-items: center; gap: 8px; width: 100%;
   margin-top: clamp(6px, 1.1vmin, 10px);
   padding: 6px 11px; border-radius: 11px; border: 1px solid var(--card-line);
   font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; color: var(--fg-dim);
   line-height: 1.3; text-align: left;
 }
-.wxh-uv b { color: var(--fg); font-weight: 600; }
-.wxh-uv:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wxh-uv b, .wxh-rain b { color: var(--fg); font-weight: 600; }
+.wxh-uv:focus-visible, .wxh-rain:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wxh-btns { display: flex; gap: 8px; margin-top: clamp(8px, 1.4vmin, 14px); }
 .wxh-btns .btn {
   flex: 1; justify-content: center; padding: 8px 10px;
@@ -956,9 +984,9 @@ body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
 body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
 
 /* the weather card's floor-size lines: condition, day label, the hi/lo
-   pair, meta, the air line, the UV line, the no-location copy, the radar
-   button, and the alert strip (its "+N more" tail is 1em and follows the
-   step free) */
+   pair, meta, the air line, the rain line, the UV line, the no-location
+   copy, the radar button, and the alert strip (its "+N more" tail is 1em
+   and follows the step free) */
 body[data-text-size="1"] #view-showcase .wxh-desc, body[data-text-size="2"] #view-showcase .wxh-desc { font-size: calc(clamp(20px, 2.9vmin, 31px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-day, body[data-text-size="2"] #view-showcase .wxh-day { font-size: calc(clamp(20px, 2.4vmin, 24px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-hi, body[data-text-size="2"] #view-showcase .wxh-hi { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
@@ -966,7 +994,8 @@ body[data-text-size="1"] #view-showcase .wxh-sep, body[data-text-size="2"] #view
 body[data-text-size="1"] #view-showcase .wxh-lo, body[data-text-size="2"] #view-showcase .wxh-lo { font-size: calc(clamp(22px, 3.5vmin, 36px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-meta, body[data-text-size="2"] #view-showcase .wxh-meta { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-aq, body[data-text-size="2"] #view-showcase .wxh-aq { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
-body[data-text-size="1"] #view-showcase .wxh-uv, body[data-text-size="2"] #view-showcase .wxh-uv { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
+body[data-text-size="1"] #view-showcase .wxh-uv, body[data-text-size="2"] #view-showcase .wxh-uv,
+body[data-text-size="1"] #view-showcase .wxh-rain, body[data-text-size="2"] #view-showcase .wxh-rain { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-load, body[data-text-size="2"] #view-showcase .wxh-load { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-btns .btn, body[data-text-size="2"] #view-showcase .wxh-btns .btn { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { font-size: calc(clamp(20px, 2.4vmin, 26px) * var(--ts-k)); }
@@ -1010,24 +1039,35 @@ body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] 
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
 body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
 body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size="2"] #view-showcase .wxh-alert .al-more { margin-left: 8px; }
-@media (max-height: 900px) {
-  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 80px)); }
-  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 115px)); }
+/* the card's rain line (and the step bigger temperature) raises the
+   column by a band: unfolded, card + alert strip + panel would hang past
+   the stage, so the panel gives the band back — the same trade the
+   ≤700px tier makes below, sized to what was measured at the test
+   viewports. The line wraps to two rows inside the narrow column under
+   ~1160px wide, and that is the band sized here; a feed without the
+   column keeps the trim as slack. The steps stack on the same base. */
+@media (min-height: 701px) and (max-height: 900px) {
+  .hub-side .radar-slot.open { height: calc(clamp(170px, 34vh, 360px) - 82px); }
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 162px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 197px)); }
 }
 /* the short tier's base strip is the reduced clamp the max-height:700 rule
-   sets further down the file, so its step reclaim references that instead —
+   sets further down the file — less the rain line's band, which the card
+   below raises — so its step reclaim references that base instead —
    same specificity, later in the file, so it wins there. The floor drops
    to 80px: measured at 800×600, a 96px floor still hangs 8px at Larger. */
 @media (max-height: 700px) {
-  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 36px)); }
-  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(80px, calc(clamp(120px, 25vh, 220px) - 70px)); }
+  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 93px)); }
+  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(80px, calc(clamp(120px, 25vh, 220px) - 127px)); }
 }
-/* and Larger grows the story type into the column's band on stages up to
-   900px tall (measured: the title's second line lands under the alert
-   strip at 1024×768): reserve the column's width for the ink — the same
-   trade the ≤700px tier makes at every step. */
+/* and the column's glass reaches down into the story band on stages up to
+   900px tall: Larger grows the title's second line under the alert strip
+   (measured at 1024×768), and the rain line now raises the card at every
+   step until the description reaches under it too — reserve the column's
+   width for the ink, the same trade the ≤700px tier and the radar-open
+   rule make. */
 @media (min-height: 701px) and (max-height: 900px) {
-  body[data-text-size="2"] #view-showcase .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
+  .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
 }
 /* at Large and Larger on stages up to 900px tall the stepped title grows
    the story body up under the clock slab (measured at 1024×768 step 2 and
@@ -1177,7 +1217,12 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
-  .hub-side .radar-slot.open { height: clamp(120px, 25vh, 220px); }  /* the raised card lines eat into the band: keep the strip inside the stage */
+  .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 57px)); }  /* the raised card lines eat into the band: keep the strip inside the stage — less the rain line's band, the biggest of the raised lines */
+  /* and the card gives back its own slack before the panel gives up more
+     of the radar: the lines sit a shade tighter and the gap under the card
+     narrows, measured against the column's hang at 800×600 */
+  .hub-side { gap: 8px; }
+  .wxh-aq, .wxh-uv, .wxh-rain { margin-top: 3px; padding: 3px 11px; }
   /* and here the column's glass (card + alert strip) reaches down into the
      story band: reserve its width so headline ink never slides under it —
      the radar-open rule above uses the same reservation */

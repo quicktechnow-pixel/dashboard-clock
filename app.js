@@ -5688,7 +5688,13 @@ function clockTick() {
    minutes nobody is. */
 function closeOrphanedDialogs() {
   if (Date.now() - NightMode.lastActiveMs() < 10 * 60000) return;
-  $("#modal-backdrop").classList.remove("show");   /* settings */
+  /* settings go through App's own close funnel when it has one: the
+     a11y pass made closeSettings() the single path that releases the
+     page's inert and restores focus, and a raw class removal here
+     would leave the page inert behind a closed dialog. The fallback
+     keeps this branch sound before that pass lands. */
+  if (typeof App.closeSettings === "function") App.closeSettings();
+  else $("#modal-backdrop").classList.remove("show");
   UVSheet.closeIfOpen();
   TempSheet.closeIfOpen();
   RainSheet.closeIfOpen();

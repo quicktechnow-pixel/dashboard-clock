@@ -106,10 +106,14 @@ into a dead network shows the weather it last knew instead of going blank
 — but it says so: the weather meta reads "Cached · 26h ago", and past a
 six-hour horizon the word becomes "Stale". Air quality holds a shorter
 two-hour rope (a stale AQI chip is decoration, and a lie dressed as data);
-official alerts hold the same two hours (above). Radar frame stamps read
-the location's clock — the one the hour strip reads — never the device's,
+official alerts hold the same two hours (above). Age is written as age —
+relative words, never a bare clock time that could be read as tonight's.
+Timezone policy for stamps: one clock, the location's — the hour strip,
+the sheets and the radar's frame stamps all read it, never the device's,
 so a tablet with a stale clock can't show the front in two time zones at
-once.
+once. And a stamp that isn't today carries its date ("Dec 12, 11:30 PM"):
+the radar loop's nowcast tail reaches into tomorrow, where a bare time is
+a coin flip.
 
 ## Air quality
 

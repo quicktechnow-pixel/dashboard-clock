@@ -2569,8 +2569,16 @@ var RadarView = {
     var wdata = WeatherView.data || (Store.getCachedL("weather") || {}).d || null;
     var off = ((wdata && wdata.utc_offset_seconds) || 0) * 1000;
     var fd = new Date(f.time * 1000 + off);
-    var label = Time.short(new Date(fd.getUTCFullYear(), fd.getUTCMonth(), fd.getUTCDate(),
-      fd.getUTCHours(), fd.getUTCMinutes()));
+    /* …and a stamp that isn't today carries its date: the loop's tail
+       reaches into tomorrow's nowcast, and "12:30 AM" alone can't tell
+       tonight from next tonight (U16). "Today" is the LOCATION's today —
+       the same shifted clock the stamp reads. */
+    var nowL = new Date(Date.now() + off);
+    var sameDay = fd.getUTCFullYear() === nowL.getUTCFullYear() &&
+      fd.getUTCMonth() === nowL.getUTCMonth() && fd.getUTCDate() === nowL.getUTCDate();
+    var label = (sameDay ? "" : MONTHS_SHORT[fd.getUTCMonth()] + " " + fd.getUTCDate() + ", ") +
+      Time.short(new Date(fd.getUTCFullYear(), fd.getUTCMonth(), fd.getUTCDate(),
+        fd.getUTCHours(), fd.getUTCMinutes()));
     if (i >= this.nowcastStart && this.frames.length) {
       var base = this.frames[Math.max(0, this.nowcastStart - 1)];
       var diff = Math.round((f.time - base.time) / 60);

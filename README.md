@@ -19,7 +19,12 @@ living in tooltips and screen-reader labels. A small floating menu button
 in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Clock**, **Showcase**, **Weather**, **News**, **Food**.
 Swiping (or the arrow keys) still pages between the sections, the clock
-excepted. The clock is the night/idle surface: night mode parks the screen
+excepted. When a feed dies with nothing cached, the showcase's cards stop
+shimmering and say so — "News feeds unavailable · retrying", the weather
+card's "Weather unavailable", the food card's offline suggestion — the
+same honesty the full views have always carried, and the minute tick's
+retries bring the real thing back without a touch. The clock is the
+night/idle surface: night mode parks the screen
 on it after a spell without a touch, and the first touch hands it back —
 but the menu opens it any time of day, not just at night. The story card
 carries the feed's own description when it has one — a GitHub repo's
@@ -33,9 +38,14 @@ by default; a span may cross midnight), the screen follows hands instead of a
 schedule: after **Idle → clock after** minutes without a touch (2/5/10/30), the
 clock takes the screen, and the first touch hands it back.
 
-- No boundary ever yanks a page mid-use, and the idle mark survives reloads:
+- No boundary ever yanks a page mid-use — and a dialog counts as use: the
+  radar loop mid-watch, an open day sheet, a settings form being filled
+  all hold the clock off until they close. The idle mark survives reloads:
   a self-refresh in the middle of use resumes the same clock instead of
   booting you off the showcase.
+- A view change takes the floating sheets down with it — the radar popup
+  always did; the day, food and confirmation sheets now follow — so no
+  boundary ever orphans one over the surface it lands on.
 - A page parked on weather, news or food is never pulled away.
 - Turn it **Off** to leave the view to whoever is holding the tablet.
 

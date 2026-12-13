@@ -3841,6 +3841,17 @@ var ShowcaseView = {
     var d = WeatherView.data;
     if (!d || !d.current) {
       if (!WeatherView.lastFetch) WeatherView.refresh(false);
+      /* an eternal shimmer read as "still thinking" forever (U4): after
+         a failed attempt with no cache to stand in, the card says so —
+         the weather tab's error card has always told the truth, and the
+         card on the wall does now too */
+      if (WeatherView.lastFetch && !d && WeatherView.errs > 0) {
+        if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
+        el.innerHTML = this.noteCard("Weather unavailable", "retrying");
+        el.setAttribute("aria-label", "Weather unavailable — retrying");
+        this.fitHub();
+        return;
+      }
       /* shimmer where the numbers will land: the icon+temp block, then
          the strip's bar */
       el.innerHTML =
@@ -3995,6 +4006,34 @@ var ShowcaseView = {
       "</div>";
   },
 
+  /* terminal feed state: after the first failed attempt with nothing to
+     show, the card stops shimmering and says so — in the skeleton's own
+     grammar (a wash, a headline, a kicker) and with the card's existing
+     classes, so it reads as a card, not an error dialog. sp-card-inert
+     keeps it a readout, not a door (U4): the wall's surfaces used to
+     shimmer "still thinking" forever while the full views told the
+     truth. */
+  noteCard: function (title, kicker) {
+    return '<div class="sp-card sp-card-inert">' +
+      '<div class="sp-card-wash"></div>' +
+      '<div class="sp-card-body">' +
+        '<div class="sp-card-title">' + esc(title) + "</div>" +
+        '<div class="sp-card-kicker">' + esc(kicker) + "</div>" +
+      "</div></div>";
+  },
+
+  /* every enabled source has failed at least once and none ever landed:
+     the merged list is dead, not on its way. A source that merely hasn't
+     reported yet keeps the card shimmering — "unknown" is not "gone". */
+  feedsDead: function () {
+    var en = NewsView.enabled(), anyOk = false, i;
+    for (i = 0; i < en.length; i++) {
+      if (NewsView.srcOk[en[i]]) anyOk = true;
+      else if (!NewsView.srcErr[en[i]]) return false;
+    }
+    return !anyOk;
+  },
+
   /* a photo that fails to load just uncovers the wash already behind it */
   wireImg: function (mount) {
     var img = mount.querySelector(".sp-card-img");
@@ -4010,7 +4049,14 @@ var ShowcaseView = {
     var items = NewsView.items;
     if (!items || !items.length) {
       if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
-      this.els.news.innerHTML = this.skelCard();
+      /* an eternal shimmer read as "still thinking" forever while the
+         news tab told the truth (U4): after the first attempt has failed
+         across the enabled sources, the card says so. The minute tick
+         keeps re-asking, so recovery lands without a touch. */
+      else if (NewsView.lastFetch && !NewsView.items && this.feedsDead()) {
+        this.els.news.innerHTML = this.noteCard("News feeds unavailable", "retrying");
+      }
+      else this.els.news.innerHTML = this.skelCard();
       this.setCount(-1, 0);
       this.syncNav();
       return;
@@ -4040,7 +4086,17 @@ var ShowcaseView = {
     var meals = FoodView.meals;
     if (!meals || !meals.length) {
       if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
-      this.els.food.innerHTML = this.skelCard();
+      /* the food tab answers a dead API with an honestly labelled
+         offline-suggestion grid (U4) — the card does the same instead of
+         shimmering forever: a real dish, labelled as offline */
+      else if (FoodView.lastFetch && !FoodView.meals && FoodView.errs > 0) {
+        this.els.food.innerHTML = this.card({
+          food: true,
+          title: FALLBACK_FOODS[this.slot(this.foodIdx, FALLBACK_FOODS.length)],
+          kicker: "<b>Offline suggestion</b>"
+        });
+      }
+      else this.els.food.innerHTML = this.skelCard();
       this.setCount(-1, 0);
       this.syncNav();
       return;

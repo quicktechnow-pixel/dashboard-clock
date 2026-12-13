@@ -68,10 +68,20 @@ The weather view's **UV** chip and the showcase card's UV line both show
 today's peak, tinted by WHO band (Low → Extreme). Tap either and a sheet
 draws the whole day: one bar per hour in its band's colour, a tick on the
 hour it is now, the peak called out above its bar, and the band's
-sun-protection advice underneath. The hourly curve rides the same
-Open-Meteo forecast the rest of the weather uses — no extra call — and a
-cache written before the column existed gets the peak and a note instead
-of an empty chart.
+sun-protection advice underneath. The arrows beside the title — or the
+arrow keys — page the curve through the coming days, and the title always
+names the day on show with its date and place in the week. The hourly
+curve rides the same Open-Meteo forecast the rest of the weather uses —
+no extra call — and a cache written before the column existed gets the
+peak and a note instead of an empty chart.
+
+## The week, day by day
+
+The weather view's hour strip is not stuck on today: the arrows flanking
+its title step through the seven days the forecast carries, the title
+always names the day on show ("Tomorrow · Dec 18"), and tapping a card
+under **Next days** jumps the strip to that day — the selected day wears
+the ring.
 
 ## Saved places
 

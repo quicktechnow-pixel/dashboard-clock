@@ -11,6 +11,8 @@ var DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturda
 var DAYS_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 var MONTHS = ["January","February","March","April","May","June",
               "July","August","September","October","November","December"];
+var MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun",
+                    "Jul","Aug","Sep","Oct","Nov","Dec"];
 
 function $(sel, root) { return (root || document).querySelector(sel); }
 function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -740,7 +742,7 @@ function wxMood(code, isDay) {
 
 var WeatherView = {
   els: {}, data: null, lastFetch: 0, fetching: false, gen: 0,
-  lastOk: 0, errs: 0,
+  lastOk: 0, errs: 0, day: 0,   /* day: which day the hour strip shows */
 
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
@@ -753,6 +755,26 @@ var WeatherView = {
     this.els.now.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.target.closest && e.target.closest("[data-wxuv]")) { e.preventDefault(); UVSheet.open(); }
+    });
+    /* the hour strip's day pager: the arrows step through the week and
+       the title between them names the day on show */
+    $("#wx-hr-prev").onclick = function () { self.setDay(self.day - 1); };
+    $("#wx-hr-next").onclick = function () { self.setDay(self.day + 1); };
+    /* the week's cards are doors too: tapping (or Enter/Space on) one
+       pages the hour strip to that day (delegated — they re-render) */
+    this.els.daily.addEventListener("click", function (e) {
+      var card = e.target.closest ? e.target.closest(".day-card") : null;
+      if (!card) return;
+      var k = parseInt(card.getAttribute("data-k"), 10);
+      if (!isNaN(k)) self.setDay(k, true);
+    });
+    this.els.daily.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var card = e.target.closest ? e.target.closest(".day-card") : null;
+      if (!card) return;
+      e.preventDefault();
+      var k = parseInt(card.getAttribute("data-k"), 10);
+      if (!isNaN(k)) self.setDay(k, true);
     });
     $("#wx-tz-fix").onclick = function () {
       if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
@@ -820,6 +842,10 @@ var WeatherView = {
     placeRadar("wx");
     if ($("#wx-radar-slot").classList.contains("open")) RadarView.show();
     this.updateWarn();
+    this.day = 0;               /* every opening starts on today */
+    /* if the hero already shows cached data, put the strip back on today
+       at once — the fetch throttle may skip the render that would */
+    if (this.data) { this.renderHourly(); this.syncDayNav(); }
     if (Store.settings.lat === null) {
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
         '<div class="err-detail">Set your location in Settings to see the weather.</div></div>';
@@ -897,37 +923,31 @@ var WeatherView = {
   },
 
   /* renders into the weather tab: hero + stat chips + hourly + 7-day row */
-  /* hourly strip markup: now -> midnight with a temperature curve threaded
-     under the columns (one visual instead of card + chart duplicates). */
-  hourlyHTML: function (d, start) {
+  /* one day's hour strip markup: the hours of daily row k — today starts
+     at the current hour ("Now" plus the rest of the day), later days run
+     the full 24 — with a temperature curve threaded under the columns
+     (one visual instead of card + chart duplicates). The daynav row's
+     arrows pick the day; the title between them names it. */
+  dayHTML: function (d, k, start) {
     if (start < 0 || !d.hourly || !d.hourly.time) return "";
     var times = d.hourly.time;
-    var off = (d.utc_offset_seconds || 0) * 1000;
-    var locNow = new Date(Date.now() + off);
-    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+    var dayStr = UV.dayDateStr(d, k);
 
     var entries = [];
-    var count = 0;
-    for (var i = start; i < times.length && count < 18; i++, count++) {
-      var t = times[i];
-      var dayStr = t.slice(0, 10);
-      var isToday = dayStr === todayStr;
-      if (!isToday && count >= 6) break;
-      var hh = parseInt(t.slice(11, 13), 10);
-      var label;
-      if (count === 0) label = "Now";
-      else if (isToday) label = Time.is12() ? ((hh % 12 || 12) + (hh < 12 ? "a" : "p")) : pad(hh) + ":00";
-      else {
-        var dow = Date.parse(t + "Z");
-        label = DAYS_SHORT[new Date(dow).getUTCDay()] + " " + (Time.is12() ? (hh % 12 || 12) + (hh < 12 ? "a" : "p") : pad(hh) + ":00");
-      }
+    for (var i = 0; i < times.length; i++) {
+      if (times[i].slice(0, 10) !== dayStr) continue;
+      if (k === 0 && i < start) continue;        /* today: from now on */
+      var hh = parseInt(times[i].slice(11, 13), 10);
+      var first = entries.length === 0;
       var slotDay = d.hourly.is_day ? d.hourly.is_day[i] === 1 : true;
       entries.push({
-        label: label,
+        label: (k === 0 && first)
+          ? "Now"
+          : (Time.is12() ? ((hh % 12 || 12) + (hh < 12 ? "a" : "p")) : pad(hh) + ":00"),
         icon: wmo(d.hourly.weather_code[i], slotDay)[1],
         t: Math.round(d.hourly.temperature_2m[i]),
         pp: d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0,
-        now: count === 0
+        now: k === 0 && first
       });
     }
 
@@ -1048,10 +1068,11 @@ var WeatherView = {
       "</div>" +
       '<div class="wx-stats">' + statsHTML + "</div>";
 
-    if (start < 0) { els.hourly.innerHTML = ""; els.daily.innerHTML = ""; return; }
-    els.hourly.innerHTML = this.hourlyHTML(d, start);
+    if (start < 0) { els.hourly.innerHTML = ""; els.daily.innerHTML = ""; this.syncDayNav(); return; }
+    this.renderHourly();
 
-    /* next days */
+    /* next days — each card is a door as well: tapping it pages the hour
+       strip above to that day, and the selected day wears the ring */
     if (d.daily && d.daily.time) {
       var dh = "";
       for (var k = 0; k < d.daily.time.length && k < 7; k++) {
@@ -1059,8 +1080,12 @@ var WeatherView = {
         var dowLbl = k === 0 ? "Today" : DAYS_SHORT[new Date(d.daily.time[k] + "T00:00:00Z").getUTCDay()];
         var dpp = (d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[k] !== undefined)
           ? d.daily.precipitation_probability_max[k] : null;
+        var dayLbl = UV.dayHeadLabel(d, k);
         dh +=
-          '<div class="day-card' + (k === 0 ? " today" : "") + '">' +
+          '<div class="day-card' + (k === 0 ? " today" : "") + (k === this.day ? " sel" : "") + '"' +
+            ' data-k="' + k + '" role="button" tabindex="0"' +
+            ' title="Hour by hour — ' + esc(dayLbl) + '"' +
+            ' aria-label="Show ' + esc(dayLbl) + ' hour by hour">' +
             '<div class="day-dow">' + dowLbl + "</div>" +
             '<div class="day-ic">' + dw[1] + "</div>" +
             '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
@@ -1071,6 +1096,57 @@ var WeatherView = {
       }
       els.daily.innerHTML = dh;
     }
+    this.syncDayNav();
+  },
+
+  /* ---- the hour strip's day pager ---- */
+
+  /* how many days the pager can reach — the feed's daily row defines them */
+  dayCount: function () {
+    var d = this.data || (Store.getCachedL("weather") || {}).d;
+    return Math.max(1, UV.dayCount(d));
+  },
+
+  /* page the hour strip to another day: the title between the arrows names
+     it, the week's card wears the ring, the strip redraws. scroll === true
+     (a tap down on a day card) also brings the strip into view. */
+  setDay: function (k, scroll) {
+    k = clamp(k, 0, this.dayCount() - 1);
+    this.day = k;
+    this.renderHourly();
+    this.syncDayNav();
+    if (scroll) this.els.hourly.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  },
+
+  /* redraw just the strip for this.day */
+  renderHourly: function () {
+    var d = this.data;
+    var start = this.startIndex();
+    this.els.hourly.innerHTML = (d && start >= 0) ? this.dayHTML(d, this.day, start) : "";
+  },
+
+  /* the pager's furniture: the day's name and date between the arrows,
+     the arrows' own reach, and the selected card in the week's row */
+  syncDayNav: function () {
+    var d = this.data;
+    var n = this.dayCount();
+    this.day = clamp(this.day, 0, n - 1);
+    var k = this.day;
+    var lbl = $("#wx-hr-day");
+    if (lbl) lbl.textContent = d ? UV.dayHeadLabel(d, k) : "Hour by hour";
+    var prev = $("#wx-hr-prev"), next = $("#wx-hr-next");
+    prev.disabled = k <= 0;
+    next.disabled = k >= n - 1;
+    if (d && k > 0) {
+      prev.title = "Previous day — " + UV.dayName(d, k - 1);
+      prev.setAttribute("aria-label", "Previous day — " + UV.dayName(d, k - 1));
+    }
+    if (d && k < n - 1) {
+      next.title = "Next day — " + UV.dayName(d, k + 1);
+      next.setAttribute("aria-label", "Next day — " + UV.dayName(d, k + 1));
+    }
+    var cards = this.els.daily.children;
+    for (var i = 0; i < cards.length; i++) cards[i].classList.toggle("sel", i === k);
   },
 
   /* is it daylight at the location right now? (sun vs. moon icon) */
@@ -1371,28 +1447,70 @@ var UV = {
   },
 
   /* today's peak, straight off the daily row — the number every UV
-     surface shows; null when the feed carries no UV at all */
-  dayMax: function (d) {
-    if (!d || !d.daily || !d.daily.uv_index_max || d.daily.uv_index_max[0] === undefined
-        || d.daily.uv_index_max[0] === null) return null;
-    return d.daily.uv_index_max[0];
+     surface shows; null when the feed carries no UV at all. Pass a day
+     index to ask about a later day of the same forecast. */
+  dayMax: function (d, k) {
+    k = k || 0;
+    if (!d || !d.daily || !d.daily.uv_index_max || d.daily.uv_index_max[k] === undefined
+        || d.daily.uv_index_max[k] === null) return null;
+    return d.daily.uv_index_max[k];
   },
 
-  /* today's hourly curve in location-local order: [{ h, uv }] for the
-     slots of the day the location is in. Null when the feed handed us
-     no hourly uv_index — a cache written before the column existed —
-     so the sheet can say so instead of drawing an empty chart. */
-  todaySeries: function (d) {
+  /* the location-local date (YYYY-MM-DD) of daily row k. The daily row is
+     the source of truth — it is the feed's own naming of the days; the
+     fallback computes day k from "today" at the location for a cache
+     written before the daily array existed. */
+  dayDateStr: function (d, k) {
+    if (d && d.daily && d.daily.time && d.daily.time[k]) return d.daily.time[k].slice(0, 10);
+    var off = ((d && d.utc_offset_seconds) || 0) * 1000;
+    var t = new Date(Date.now() + off + k * 86400000);
+    return t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate());
+  },
+
+  /* how many days the forecast carries — the daily row defines them,
+     seven being what the feed URL asks for */
+  dayCount: function (d) {
+    if (!d || !d.hourly || !d.hourly.time) return 0;
+    var n = (d.daily && d.daily.time) ? d.daily.time.length : 7;
+    return Math.min(n, 7);
+  },
+
+  /* the names a day goes by, and the date under them: "Today" / "Tomorrow"
+     / the short weekday, the full weekday for the sheet's title, and the
+     "Wed, Dec 17" line both pagers date themselves with */
+  dayName: function (d, k) {
+    if (k === 0) return "Today";
+    if (k === 1) return "Tomorrow";
+    return DAYS_SHORT[new Date(UV.dayDateStr(d, k) + "T00:00:00Z").getUTCDay()];
+  },
+  dayNameLong: function (d, k) {
+    if (k === 0) return "Today";
+    if (k === 1) return "Tomorrow";
+    return DAYS[new Date(UV.dayDateStr(d, k) + "T00:00:00Z").getUTCDay()];
+  },
+  dayDateLabel: function (d, k) {
+    var dt = new Date(UV.dayDateStr(d, k) + "T00:00:00Z");
+    return DAYS_SHORT[dt.getUTCDay()] + ", " + MONTHS_SHORT[dt.getUTCMonth()] + " " + dt.getUTCDate();
+  },
+  /* the pager headers' one-liner: "Today · Dec 17", "Fri · Dec 19" */
+  dayHeadLabel: function (d, k) {
+    var dt = new Date(UV.dayDateStr(d, k) + "T00:00:00Z");
+    return UV.dayName(d, k) + " · " + MONTHS_SHORT[dt.getUTCMonth()] + " " + dt.getUTCDate();
+  },
+
+  /* one day's hourly curve in location-local order: [{ h, uv }] for the
+     slots of daily row k's date. Null when the feed handed us no hourly
+     uv_index — a cache written before the column existed — so the sheet
+     can say so instead of drawing an empty chart. */
+  daySeries: function (d, k) {
     if (!d || !d.hourly || !d.hourly.time || !d.hourly.uv_index) return null;
-    var off = (d.utc_offset_seconds || 0) * 1000;
-    var locNow = new Date(Date.now() + off);
-    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+    var dayStr = UV.dayDateStr(d, k || 0);
     var out = [];
     for (var i = 0; i < d.hourly.time.length; i++) {
-      if (d.hourly.time[i].slice(0, 10) !== todayStr) continue;
+      if (d.hourly.time[i].slice(0, 10) !== dayStr) continue;
       var uv = d.hourly.uv_index[i];
       if (uv === undefined || uv === null) continue;
-      out.push({ h: parseInt(d.hourly.time[i].slice(11, 13), 10), uv: d.hourly.uv_index[i] });
+      out.push({ h: parseInt(d.hourly.time[i].slice(11, 13), 10), uv: uv });
     }
     return out.length ? out : null;
   },
@@ -2448,25 +2566,31 @@ var FoodSheet = {
 };
 
 /* ================================================================
-   UV SHEET — the day's UV index, hour by hour. Opens from the
+   UV SHEET — the UV index day by day, hour by hour. Opens from the
    weather view's UV chip or the showcase card's UV line: the peak
    up top, one bar per hour tinted by WHO band, a tick on the hour
    it is now, and the band's sun-protection advice underneath. The
-   data already rode the weather fetch (uv_index_max + uv_index) —
-   this only draws it. A cache written before the hourly column
-   existed gets the peak and a note instead of an empty chart.
+   arrows (or the arrow keys) page the curve through the coming
+   days — the forecast carries a week of them — and the title names
+   the day on show. The data already rode the weather fetch
+   (uv_index_max + uv_index) — this only draws it. A cache written
+   before the hourly column existed gets the peak and a note
+   instead of an empty chart.
    ================================================================ */
 var UVSheet = {
-  els: null,
+  els: null, day: 0,
 
   init: function () {
     this.els = {
       back: $("#uv-backdrop"), sheet: $("#uv-sheet"), name: $("#uv-name"),
-      peak: $("#uv-peak"), chart: $("#uv-chart"), advice: $("#uv-advice"),
+      sub: $("#uv-sub"), peak: $("#uv-peak"), chart: $("#uv-chart"),
+      advice: $("#uv-advice"), prev: $("#uv-prev"), next: $("#uv-next"),
       cancel: $("#uv-cancel")
     };
     this.els.back.onclick = function () { UVSheet.close(); };
     this.els.cancel.onclick = function () { UVSheet.close(); };
+    this.els.prev.onclick = function () { UVSheet.step(-1); };
+    this.els.next.onclick = function () { UVSheet.step(1); };
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && UVSheet.els.sheet.classList.contains("show")) UVSheet.close();
     });
@@ -2475,12 +2599,58 @@ var UVSheet = {
   open: function () {
     if (!this.els) return;
     var d = WeatherView.data;
-    var v = d ? UV.dayMax(d) : null;
+    var v = d ? UV.dayMax(d, 0) : null;
     if (v === null) { toast("No UV data yet — the weather feed hasn't landed"); return; }
-    var b = UV.band(v);
-    var series = UV.todaySeries(d);
+    this.day = 0;               /* every opening starts on today */
+    this.render();
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+  },
 
-    this.els.name.textContent = "UV index — today";
+  /* how far the pager can go: the days the feed carries */
+  days: function () {
+    return Math.max(1, UV.dayCount(WeatherView.data));
+  },
+
+  /* the arrows: step to the neighbouring day and redraw in place */
+  step: function (dir) {
+    var k = clamp(this.day + dir, 0, this.days() - 1);
+    if (k === this.day) return;
+    this.day = k;
+    this.render();
+  },
+
+  /* (re)draw everything for this.day: the day's name and date, the
+     peak, the curve, the advice, and where the arrows may go */
+  render: function () {
+    if (!this.els) return;
+    var d = WeatherView.data;
+    var n = this.days(), k = this.day;
+
+    this.els.name.textContent = "UV index — " + UV.dayNameLong(d, k);
+    this.els.sub.textContent = UV.dayDateLabel(d, k) + " · " + (k + 1) + " / " + n;
+    this.els.prev.disabled = k <= 0;
+    this.els.next.disabled = k >= n - 1;
+    /* the arrows name the day they would bring, so the tap is informed */
+    if (k > 0) {
+      this.els.prev.title = "Previous day — " + UV.dayName(d, k - 1);
+      this.els.prev.setAttribute("aria-label", "Previous day — " + UV.dayName(d, k - 1));
+    }
+    if (k < n - 1) {
+      this.els.next.title = "Next day — " + UV.dayName(d, k + 1);
+      this.els.next.setAttribute("aria-label", "Next day — " + UV.dayName(d, k + 1));
+    }
+
+    var v = d ? UV.dayMax(d, k) : null;
+    var series = d ? UV.daySeries(d, k) : null;
+    if (v === null) {
+      this.els.peak.innerHTML = '<span class="uv-peak-num">–</span>' +
+        '<span class="uv-peak-band">No UV data</span>';
+      this.els.chart.innerHTML = '<div class="uv-none">The feed carries no UV for this day.</div>';
+      this.els.advice.textContent = "";
+      return;
+    }
+    var b = UV.band(v);
     /* the peak line: the number, its band, and when it lands if the
        hourly series is around to say so */
     var when = "";
@@ -2492,11 +2662,9 @@ var UVSheet = {
       '<span class="uv-peak-num" style="color:' + b.col + '">' + Math.round(v) + "</span>" +
       '<span class="uv-peak-band">' + b.short + when + "</span>";
     this.els.chart.innerHTML = series
-      ? this.chartHTML(series)
+      ? this.chartHTML(series, k === 0)
       : '<div class="uv-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
     this.els.advice.textContent = b.advice + " · Open-Meteo";
-    this.els.back.classList.add("show");
-    this.els.sheet.classList.add("show");
   },
 
   close: function () {
@@ -2506,9 +2674,9 @@ var UVSheet = {
   },
 
   /* one bar per hour, band-tinted; the night zeros keep a faint stub so
-     the axis reads continuous; a tick marks the hour it is now and the
-     peak is called out above its bar */
-  chartHTML: function (series) {
+     the axis reads continuous; on today's page a tick marks the hour
+     it is now and the peak is called out above its bar */
+  chartHTML: function (series, isToday) {
     var W = 500, TOP = 18, BASE = 132, LBL = 150, L = 16, R = 484;
     var n = series.length;
     var pitch = (R - L) / n;
@@ -2539,12 +2707,15 @@ var UVSheet = {
           Math.round(peak) + "</text>";
       }
     }
-    /* the now tick: where the day currently stands on the curve */
-    for (var k = 0; k < n; k++) {
-      if (series[k].h !== nowH) continue;
-      var nx = (L + k * pitch + pitch / 2).toFixed(1);
-      s += '<line class="uv-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
-      break;
+    /* the now tick: where today currently stands on the curve — only
+       today's page has a "now" */
+    if (isToday) {
+      for (var k = 0; k < n; k++) {
+        if (series[k].h !== nowH) continue;
+        var nx = (L + k * pitch + pitch / 2).toFixed(1);
+        s += '<line class="uv-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
+        break;
+      }
     }
     return s + "</svg>";
   }
@@ -3704,6 +3875,12 @@ var App = {
       }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       if ($("#modal-backdrop").classList.contains("show")) return;
+      /* an open sheet speaks for the arrows: the UV sheet pages its days
+         instead of letting the view behind it slide away */
+      if (UVSheet.els && UVSheet.els.sheet.classList.contains("show")) {
+        UVSheet.step(e.key === "ArrowRight" ? 1 : -1);
+        return;
+      }
       var t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" ||
                 t.isContentEditable)) return;

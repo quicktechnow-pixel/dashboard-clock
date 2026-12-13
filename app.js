@@ -3643,10 +3643,9 @@ var ShowcaseView = {
 
   /* both showcase cards are built by one function: photo over a wash, one
      headline of type, one kicker. Only the content they carry — and
-     what the tap opens — is different. The corner ↗ is the whole hint:
-     it says "opens something" without spelling it out. A feed that carries
-     a description (GitHub trending repos do) gets a line of it between the
-     two — for a repo the description is the story, the full_name the label. */
+     what the tap opens — is different. A feed that carries a description
+     (GitHub trending repos do) gets a line of it between the two — for a
+     repo the description is the story, the full_name the label. */
   card: function (o) {
     /* no href: the food card is a button (a tap opens the options sheet);
        a story whose feed URL failed the scheme check is inert — the
@@ -3661,7 +3660,6 @@ var ShowcaseView = {
       (o.img ? '<img class="sp-card-img" src="' + esc(o.img) + '" alt="' + esc(o.alt || "") + '" loading="lazy">' : "") +
       '<div class="sp-card-grad"></div>' +
       '<div class="sp-card-body">' +
-        (o.href || o.food ? '<div class="sp-card-badge" aria-hidden="true">' + svgIcon("ext") + "</div>" : "") +
         '<div class="sp-card-title">' + esc(o.title) + "</div>" +
         (o.desc ? '<div class="sp-card-desc">' + esc(o.desc) + "</div>" : "") +
         '<div class="sp-card-kicker">' + o.kicker + "</div>" +

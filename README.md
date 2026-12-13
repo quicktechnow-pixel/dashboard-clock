@@ -77,6 +77,24 @@ conditions (thunderstorm, ice, heavy snow or rain, storm-force gusts,
 extreme heat or cold) are derived from the Open-Meteo forecast and labelled
 as a heads-up. Both are cached like the rest of the weather.
 
+An official list older than two hours is *unconfirmed*: the strips only
+ever show what the network confirms now, and past the horizon the derived
+heads-ups take over. A severe alert that went unconfirmed keeps a muted,
+dashed "Unconfirmed alert" card in the weather view — present, honest
+about its age, never promoted to a strip.
+
+## Freshness
+
+Every feed's last-good copy is cached per location, so a kiosk that boots
+into a dead network shows the weather it last knew instead of going blank
+— but it says so: the weather meta reads "Cached · 26h ago", and past a
+six-hour horizon the word becomes "Stale". Air quality holds a shorter
+two-hour rope (a stale AQI chip is decoration, and a lie dressed as data);
+official alerts hold the same two hours (above). Radar frame stamps read
+the location's clock — the one the hour strip reads — never the device's,
+so a tablet with a stale clock can't show the front in two time zones at
+once.
+
 ## Air quality
 
 The weather view carries a **US AQI** chip — Open-Meteo's keyless

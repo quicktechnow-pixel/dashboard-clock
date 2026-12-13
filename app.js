@@ -281,7 +281,19 @@ var Store = {
      is removed and it is not the place currently being viewed */
   dropL: function (name, lat, lon) {
     try { localStorage.removeItem("dash.cache." + name + "@" + lat.toFixed(4) + "," + lon.toFixed(4) + ".v1"); } catch (e) {}
-  }
+  },
+
+  /* freshness horizons (ms). Every cache record carries a `t` stamp that
+     nothing used to read — so a kiosk rebooted into a dead network showed
+     cached weather, a cached alert strip and a cached AQI chip with zero
+     indication any of it was old. The horizons say how long a record may
+     stand in for fresh data before the surface showing it must say so:
+     weather gets a long rope (a day-old read is still more useful on a
+     wall than a blank, it just has to be labelled), air and official
+     alerts get a short one — a stale AQI chip or an unconfirmed red alert
+     is worse than none. */
+  TTL: { weather: 6 * 3600000, aq: 2 * 3600000, alerts: 2 * 3600000 },
+  ageMs: function (rec) { return rec && rec.t ? Date.now() - rec.t : Infinity; }
 };
 
 function placeKey(p) { return p.lat.toFixed(4) + "," + p.lon.toFixed(4); }
@@ -905,7 +917,20 @@ var WeatherView = {
       return;
     }
     var cached = Store.getCachedL("weather");
-    if (!this.data && cached) { this.data = cached.d; this.render(); }
+    if (!this.data && cached) {
+      this.data = cached.d;
+      this.render();
+      /* cold boot into a dead network: the cache renders before the fetch
+         is attempted, and the fetch's catch won't rewrite the meta (the
+         data is already standing), so the honesty lands here — from the
+         record's own stamp. Past the horizon the word changes from
+         "Cached" to "Stale": the wall shows the last known weather,
+         labelled with its age, never as if it were the now. */
+      var age = Store.ageMs(cached);
+      this.els.meta.innerHTML = svgIcon("clock", "meta-ic") + "<span>" +
+        (age > Store.TTL.weather ? "Stale" : "Cached") + " · " + timeAgo(cached.t / 1000) + "</span>";
+      this.els.meta.title = "Last fetched " + timeAgo(cached.t / 1000) + " · showing cached data";
+    }
     this.refresh(false);
   },
 
@@ -958,7 +983,11 @@ var WeatherView = {
             self.data = c.d;
             self.render();
             Rain.sync(self.data);
-            self.els.meta.textContent = "Offline — showing cached data";
+            /* the age rides along: "showing cached data" said what, not
+               when — a day-old read has to look like one */
+            var cAge = Store.ageMs(c);
+            self.els.meta.textContent = (cAge > Store.TTL.weather ? "Stale" : "Offline") +
+              " — showing cached data (" + timeAgo(c.t / 1000) + ")";
             self.updateWarn();
             if (self.onData) self.onData();
           } else {
@@ -1292,11 +1321,19 @@ var Alerts = {
      heads-ups are the fallback for everywhere else */
   pick: function (d) {
     var c = Store.getCached("alerts.nws");
-    /* the stamp matters: a tablet that moved would otherwise keep showing
-       the old location's official alerts until the next fetch lands */
+    /* the stamp matters on two axes: a tablet that moved must not keep
+       showing the old location's official alerts, and an outage must not
+       freeze the last known list forever — past the horizon the official
+       list is unconfirmed and the derived alerts (recomputed from every
+       fresh forecast) take over. A severe alert that went unconfirmed
+       leaves a muted note in the weather view instead of a bright red
+       strip: the strips only ever show what is confirmed now. */
     var s = Store.settings;
-    if (c && c.d && c.d.list && c.d.list.length &&
-        c.d.lat === s.lat && c.d.lon === s.lon) return c.d.list;
+    var samePlace = c && c.d && c.d.list && c.d.lat === s.lat && c.d.lon === s.lon;
+    if (samePlace && c.d.list.length && Store.ageMs(c) <= Store.TTL.alerts) return c.d.list;
+    this._stale = (samePlace && c.d.list.length && Store.ageMs(c) > Store.TTL.alerts &&
+        c.d.list.some(function (a) { return a.sev === 2; }))
+      ? { t: c.t } : null;
     return this.from(d);
   },
 
@@ -1413,7 +1450,17 @@ var Alerts = {
         ". Opens the weather view."
       : "";
     var box = $("#wx-alerts");
-    if (box) { box.hidden = !l.length; box.innerHTML = l.length ? this.cards(l) : ""; }
+    if (box) {
+      /* an unconfirmed severe alert keeps a muted card here — present,
+         honest about its age, and never on the strips (pick's _stale) */
+      var stale = this._stale
+        ? '<div class="alert-card stale"><div><div class="al-title">Unconfirmed alert</div>' +
+          '<div class="al-detail">A severe weather alert was last seen ' + timeAgo(this._stale.t / 1000) +
+          " ago and could not be confirmed since. It is not shown on the alert strips.</div></div></div>"
+        : "";
+      box.hidden = !l.length && !stale;
+      box.innerHTML = (l.length ? this.cards(l) : "") + stale;
+    }
     var ck = $("#ck-alerts");
     if (ck) {
       ck.hidden = !l.length;
@@ -1495,12 +1542,15 @@ var AirQuality = {
       })
       .catch(function () {
         self.errs++;
-        /* last-good copy stands in for a dead feed; with nothing cached
-           the chip simply never appears */
+        /* last-good copy stands in for a dead feed — while it is still
+           inside the horizon: a day-old AQI chip is a lie dressed as
+           data, and the chip is decoration anyway (nothing errors on
+           its absence), so past the TTL it simply doesn't stand in */
         if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!self.data) {
           var c = Store.getCachedL("aq");
-          if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null) {
+          if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null &&
+              Store.ageMs(c) <= Store.TTL.aq) {
             self.data = c.d;
             if (self.onData) self.onData();
           }
@@ -2459,7 +2509,15 @@ var RadarView = {
     this.syncScrub();
     var f = this.frames[i];
     if (!f) return;
-    var label = Time.short(new Date(f.time * 1000));
+    /* the frame stamp reads the LOCATION's clock — the same one the hour
+       strip reads — not the device's: a tablet with a stale clock (the
+       tz warning exists precisely because that happens) used to show
+       radar frames in home time beside the location's own hours */
+    var wdata = WeatherView.data || (Store.getCachedL("weather") || {}).d || null;
+    var off = ((wdata && wdata.utc_offset_seconds) || 0) * 1000;
+    var fd = new Date(f.time * 1000 + off);
+    var label = Time.short(new Date(fd.getUTCFullYear(), fd.getUTCMonth(), fd.getUTCDate(),
+      fd.getUTCHours(), fd.getUTCMinutes()));
     if (i >= this.nowcastStart && this.frames.length) {
       var base = this.frames[Math.max(0, this.nowcastStart - 1)];
       var diff = Math.round((f.time - base.time) / 60);

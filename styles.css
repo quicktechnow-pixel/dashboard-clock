@@ -1266,6 +1266,11 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 .alert-card .ic { width: 22px; height: 22px; flex: 0 0 auto; color: #ffb020; }
 .alert-card.sev2 { background: rgba(255, 96, 64, 0.10); border-color: rgba(255, 96, 64, 0.5); }
 .alert-card.sev2 .ic { color: #ff6040; }
+/* the unconfirmed-alert note (U3): a severe alert the network stopped
+   confirming — present in the weather view, muted, dashed, and never
+   promoted to a strip */
+.alert-card.stale { opacity: 0.8; border-style: dashed; }
+.alert-card.stale .al-title { color: var(--fg-dim); }
 .al-title { font-size: 15px; font-weight: 600; }
 .al-detail { font-size: 13px; color: var(--fg-dim); margin-top: 2px; }
 .al-src {

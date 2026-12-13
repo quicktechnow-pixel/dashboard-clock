@@ -43,6 +43,9 @@ clock takes the screen, and the first touch hands it back.
   all hold the clock off until they close. The idle mark survives reloads:
   a self-refresh in the middle of use resumes the same clock instead of
   booting you off the showcase.
+- Rotating content counts as a screen someone set down to watch: while
+  the showcase is cycling its cards, parking waits twice the idle limit —
+  the clock never lands mid-headline on a reader who is still glancing.
 - A view change takes the floating sheets down with it — the radar popup
   always did; the day, food and confirmation sheets now follow — so no
   boundary ever orphans one over the surface it lands on.

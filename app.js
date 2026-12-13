@@ -4324,9 +4324,16 @@ var NightMode = {
        with no dialog up: watching the radar sweep or reading a sheet is
        use, and the boundary must not yank it (U1). The minute tick
        re-checks every minute, so the clock takes over the moment the
-       dialog goes down and the idle mark matures. */
+       dialog goes down and the idle mark matures.
+       While the showcase rotates, parking waits twice the idle limit
+       (U11): the cards swap under the reader without a single touch, so
+       touch alone under-reports use — a screen whose content keeps
+       moving is a screen someone set down to watch, and yanking it
+       mid-headline breaks the one promise the night surface makes. */
+    var limit = this.limitMs();
+    if ((Store.settings.splitInterval || 0) > 0) limit *= 2;
     if (inWin && !this.owns && App.current === "showcase" &&
-        this.idleMs() >= this.limitMs() && !this.dialogOpen()) {
+        this.idleMs() >= limit && !this.dialogOpen()) {
       this.owns = true;
       App.show("clock");
     }

@@ -19,7 +19,12 @@ living in tooltips and screen-reader labels. A small floating menu button
 in the bottom-right corner — it appears with the auto-hiding chrome — opens
 the sections: **Clock**, **Showcase**, **Weather**, **News**, **Food**.
 Swiping (or the arrow keys) still pages between the sections, the clock
-excepted. The clock is the night/idle surface: night mode parks the screen
+excepted. When a feed dies with nothing cached, the showcase's cards stop
+shimmering and say so — "News feeds unavailable · retrying", the weather
+card's "Weather unavailable", the food card's offline suggestion — the
+same honesty the full views have always carried, and the minute tick's
+retries bring the real thing back without a touch. The clock is the
+night/idle surface: night mode parks the screen
 on it after a spell without a touch, and the first touch hands it back —
 but the menu opens it any time of day, not just at night. The story card
 carries the feed's own description when it has one — a GitHub repo's
@@ -33,9 +38,17 @@ by default; a span may cross midnight), the screen follows hands instead of a
 schedule: after **Idle → clock after** minutes without a touch (2/5/10/30), the
 clock takes the screen, and the first touch hands it back.
 
-- No boundary ever yanks a page mid-use, and the idle mark survives reloads:
+- No boundary ever yanks a page mid-use — and a dialog counts as use: the
+  radar loop mid-watch, an open day sheet, a settings form being filled
+  all hold the clock off until they close. The idle mark survives reloads:
   a self-refresh in the middle of use resumes the same clock instead of
   booting you off the showcase.
+- Rotating content counts as a screen someone set down to watch: while
+  the showcase is cycling its cards, parking waits twice the idle limit —
+  the clock never lands mid-headline on a reader who is still glancing.
+- A view change takes the floating sheets down with it — the radar popup
+  always did; the day, food and confirmation sheets now follow — so no
+  boundary ever orphans one over the surface it lands on.
 - A page parked on weather, news or food is never pulled away.
 - Turn it **Off** to leave the view to whoever is holding the tablet.
 
@@ -62,7 +75,10 @@ Stray taps never fling the kiosk at another site: every outbound link (a story
 card, the radar source, a news row) is intercepted and answered with a
 confirmation sheet — open it, or stay. The page also refreshes itself every
 four hours, but only when nobody has touched the screen for two minutes and no
-dialog is open.
+dialog is open — a backgrounded tab walks the same gates, so waking a
+half-filled Settings form doesn't reload it away. And a dialog left open
+through ten idle minutes isn't held hostage: it closes, because the kiosk
+picture (and the self-refresh) matters more than a sheet nobody is holding.
 
 ## Severe weather alerts
 
@@ -76,6 +92,34 @@ live alerts are shown with an NWS tag; everywhere else, warning-grade
 conditions (thunderstorm, ice, heavy snow or rain, storm-force gusts,
 extreme heat or cold) are derived from the Open-Meteo forecast and labelled
 as a heads-up. Both are cached like the rest of the weather.
+
+An official list older than two hours is *unconfirmed*: the strips only
+ever show what the network confirms now, and past the horizon the derived
+heads-ups take over. A severe alert that went unconfirmed keeps a muted,
+dashed "Unconfirmed alert" card in the weather view — present, honest
+about its age, never promoted to a strip.
+
+## Freshness
+
+Every feed's last-good copy is cached per location, so a kiosk that boots
+into a dead network shows the weather it last knew instead of going blank
+— but it says so: the weather meta reads "Cached · 26h ago", and past a
+six-hour horizon the word becomes "Stale". Air quality holds a shorter
+two-hour rope (a stale AQI chip is decoration, and a lie dressed as data);
+official alerts hold the same two hours (above). Age is written as age —
+relative words, never a bare clock time that could be read as tonight's.
+Timezone policy for stamps: one clock, the location's — the hour strip,
+the sheets and the radar's frame stamps all read it, never the device's,
+so a tablet with a stale clock can't show the front in two time zones at
+once. And a stamp that isn't today carries its date ("Dec 12, 11:30 PM"):
+the radar loop's nowcast tail reaches into tomorrow, where a bare time is
+a coin flip.
+
+Storage tells the truth too. A device that blocks site storage — private
+mode, a full quota after months of feeds — gets one toast at boot and a
+line in Settings ▸ diagnostics, instead of quietly becoming amnesiac.
+Cache records older than thirty days evict themselves at boot: a kiosk
+that runs for months shouldn't hoard every place it ever visited.
 
 ## Air quality
 
@@ -110,7 +154,9 @@ the ring.
 ## Temperature & rain detail
 
 The temperature is a door on both surfaces, and the showcase card grows a
-rain pill to go with it:
+rain pill to go with it. Every door wears a small corner chevron — on a
+touch tablet the cursor and the tooltip never render, so the eyes get
+the sentence the labels already say:
 
 - **Temperature** — the weather view's hero temperature (with its
   feels-like, high and low chips) and the showcase card's temperature
@@ -141,6 +187,11 @@ air and the radar follow it; news and food are place-independent), and the
 **×** removes a place. Each place keeps its own cached weather and air
 data, so switching back is instant even offline.
 
+A first run whose browser denies geolocation gets doors, not prose: the
+no-location weather view and the showcase's weather card each carry an
+**Open Settings** button, because the toast that says "set your location"
+used to point at chips that hide with the chrome seconds later.
+
 ## Calendar
 
 Settings ▸ **Calendar feed** takes an ICS URL (opt-in, off by default) and
@@ -151,6 +202,14 @@ the proxy sees it and free proxies may log it. Parsing is deliberately
 minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
 actually use. Recurrence is not expanded — a repeating event shows only
 while its listed start is still upcoming.
+
+The feed answers for itself: Settings ▸ feed health carries a `cal` cell
+(`cal 2h ago ✗2`, or `cal off` while none is set), saving a *changed* URL
+probes it once and toasts the outcome ("Calendar feed: 12 events" /
+"Couldn't reach that URL — saved anyway; the clock will keep retrying"),
+and changing the URL deletes the old one's cache instead of leaving it to
+squat in storage. A dead subscription shows as a ✗, never as a calendar
+that has quietly stopped existing.
 
 ## Adding a news feed
 
@@ -240,6 +299,13 @@ has one) crossfades in a loop the moment the map opens; the timeline in
 the bottom deck scrubs or pauses it and the stamp reads out the minute
 on screen. The map takes a drag to pan, a tap to glide to that point,
 and a pinch, a wheel or the buttons to zoom.
+
+Failure answers honestly and interactively: a dead fetch with nothing
+on screen carries a **Try again** button, not a passive line the visitor
+has to know how to retry. The coverage verdict is a hypothesis until it
+isn't — the first sweep that sees mostly-404 tiles says "No radar signal
+here yet — checking…" and only firms up to a verdict when the next check
+agrees; a clean sweep clears the question.
 
 ## Files
 

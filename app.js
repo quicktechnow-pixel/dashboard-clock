@@ -312,7 +312,66 @@ var Store = {
      is removed and it is not the place currently being viewed */
   dropL: function (name, lat, lon) {
     try { localStorage.removeItem("dash.cache." + name + "@" + lat.toFixed(4) + "," + lon.toFixed(4) + ".v1"); } catch (e) {}
-  }
+  },
+  /* drop one plain cache record — the calendar's old-URL key is the
+     caller for now; parsed copies go with it or the next read of the
+     (recreated) key could be served from memory */
+  drop: function (name) {
+    try { localStorage.removeItem("dash.cache." + name + ".v1"); } catch (e) {}
+    if (this._raw) delete this._raw[name];
+    if (this._c) delete this._c[name];
+  },
+
+  /* Storage honesty (U15): every localStorage touch in this file
+     swallows its exceptions — right for resilience, wrong for the
+     owner. A kiosk in private mode or on a full quota loses settings,
+     saved places, the idle mark and every cache at each reload, with
+     nothing anywhere saying so. One write-read-delete of a sentinel
+     key at boot settles the question once; the diagnostics line and a
+     toast carry the answer. */
+  storageOk: true,
+  probe: function () {
+    try {
+      localStorage.setItem("dash.probe", "1");
+      this.storageOk = localStorage.getItem("dash.probe") === "1";
+      localStorage.removeItem("dash.probe");
+    } catch (e) { this.storageOk = false; }
+    return this.storageOk;
+  },
+
+  /* Age-based eviction: caches never evicted — a kiosk that runs for
+     months accumulates every place it ever visited, every calendar URL
+     it ever rotated through, every news and weather record between.
+     Anything older than 30 days goes; a record with no parsable stamp
+     goes with it (nothing honest can be built from it, and it can only
+     predate the stamp itself). The sweep runs once per boot, guarded
+     like every other storage touch: hygiene must never outrank boot. */
+  sweep: function () {
+    try {
+      var cutoff = Date.now() - 30 * 86400000;
+      var dead = [], i, k, t;
+      for (i = 0; i < localStorage.length; i++) {
+        k = localStorage.key(i);
+        if (!k || k.indexOf("dash.cache.") !== 0) continue;
+        t = 0;
+        try { t = (JSON.parse(localStorage.getItem(k)) || {}).t || 0; } catch (e) {}
+        if (!t || t < cutoff) dead.push(k);
+      }
+      for (i = 0; i < dead.length; i++) localStorage.removeItem(dead[i]);
+    } catch (e) {}
+  },
+
+  /* freshness horizons (ms). Every cache record carries a `t` stamp that
+     nothing used to read — so a kiosk rebooted into a dead network showed
+     cached weather, a cached alert strip and a cached AQI chip with zero
+     indication any of it was old. The horizons say how long a record may
+     stand in for fresh data before the surface showing it must say so:
+     weather gets a long rope (a day-old read is still more useful on a
+     wall than a blank, it just has to be labelled), air and official
+     alerts get a short one — a stale AQI chip or an unconfirmed red alert
+     is worse than none. */
+  TTL: { weather: 6 * 3600000, aq: 2 * 3600000, alerts: 2 * 3600000 },
+  ageMs: function (rec) { return rec && rec.t ? Date.now() - rec.t : Infinity; }
 };
 
 function placeKey(p) { return p.lat.toFixed(4) + "," + p.lon.toFixed(4); }
@@ -1016,14 +1075,34 @@ var WeatherView = {
        at once — the fetch throttle may skip the render that would */
     if (this.data) { this.renderHourly(); this.syncDayNav(); }
     if (Store.settings.lat === null) {
+      /* the prose used to be the whole invitation, and Settings' doors
+         (the gear, the location chip) hide with the chrome — a first-run
+         owner whose browser denied geolocation had nowhere to click.
+         The card carries its own door now (U17c). */
       this.els.now.innerHTML = '<div class="error-card"><div class="err-title">No location set</div>' +
-        '<div class="err-detail">Set your location in Settings to see the weather.</div></div>';
+        '<div class="err-detail">Set your location in Settings to see the weather.</div>' +
+        '<button class="btn retry-btn">Open Settings</button></div>';
+      var ob = this.els.now.querySelector(".retry-btn");
+      if (ob) ob.onclick = function () { App.openSettings(); };
       this.els.hourly.innerHTML = "";
       this.els.meta.textContent = "";
       return;
     }
     var cached = Store.getCachedL("weather");
-    if (!this.data && cached) { this.data = cached.d; this.render(); }
+    if (!this.data && cached) {
+      this.data = cached.d;
+      this.render();
+      /* cold boot into a dead network: the cache renders before the fetch
+         is attempted, and the fetch's catch won't rewrite the meta (the
+         data is already standing), so the honesty lands here — from the
+         record's own stamp. Past the horizon the word changes from
+         "Cached" to "Stale": the wall shows the last known weather,
+         labelled with its age, never as if it were the now. */
+      var age = Store.ageMs(cached);
+      this.els.meta.innerHTML = svgIcon("clock", "meta-ic") + "<span>" +
+        (age > Store.TTL.weather ? "Stale" : "Cached") + " · " + timeAgo(cached.t / 1000) + "</span>";
+      this.els.meta.title = "Last fetched " + timeAgo(cached.t / 1000) + " · showing cached data";
+    }
     this.refresh(false);
   },
 
@@ -1076,7 +1155,11 @@ var WeatherView = {
             self.data = c.d;
             self.render();
             Rain.sync(self.data);
-            self.els.meta.textContent = "Offline — showing cached data";
+            /* the age rides along: "showing cached data" said what, not
+               when — a day-old read has to look like one */
+            var cAge = Store.ageMs(c);
+            self.els.meta.textContent = (cAge > Store.TTL.weather ? "Stale" : "Offline") +
+              " — showing cached data (" + timeAgo(c.t / 1000) + ")";
             self.updateWarn();
             if (self.onData) self.onData();
           } else {
@@ -1427,11 +1510,26 @@ var Alerts = {
      heads-ups are the fallback for everywhere else */
   pick: function (d) {
     var c = Store.getCached("alerts.nws");
-    /* the stamp matters: a tablet that moved would otherwise keep showing
-       the old location's official alerts until the next fetch lands */
+    /* the stamp matters on two axes: a tablet that moved must not keep
+       showing the old location's official alerts, and an outage must not
+       freeze the last known list forever — past the horizon the official
+       list is unconfirmed and the derived alerts (recomputed from every
+       fresh forecast) take over. A severe alert that went unconfirmed
+       leaves a muted note in the weather view instead of a bright red
+       strip: the strips only ever show what is confirmed now. */
     var s = Store.settings;
-    if (c && c.d && c.d.list && c.d.list.length &&
-        c.d.lat === s.lat && c.d.lon === s.lon) return c.d.list;
+    var samePlace = c && c.d && c.d.list && c.d.lat === s.lat && c.d.lon === s.lon;
+    if (samePlace && c.d.list.length && Store.ageMs(c) <= Store.TTL.alerts) {
+      /* confirmed and fresh supersedes any armed note: without this
+         disarm, a successful refetch after an outage would leave the
+         phantom "unconfirmed" card sitting beside the now-confirmed
+         alerts forever (review finding) */
+      this._stale = null;
+      return c.d.list;
+    }
+    this._stale = (samePlace && c.d.list.length && Store.ageMs(c) > Store.TTL.alerts &&
+        c.d.list.some(function (a) { return a.sev === 2; }))
+      ? { t: c.t } : null;
     return this.from(d);
   },
 
@@ -1464,6 +1562,10 @@ var Alerts = {
         }
         Store.cache("alerts.nws", { lat: s.lat, lon: s.lon, list: list });
         self.list = list;
+        /* NWS speaks again: the confirmed list supersedes any armed
+           "unconfirmed alert" note (review finding — the note would
+           otherwise sit beside the confirmed cards indefinitely) */
+        self._stale = null;
         self.render();
       })
       .catch(function () { /* no coverage or offline: derived list stands */ });
@@ -1565,7 +1667,17 @@ var Alerts = {
         ". Opens the weather view."
       : "";
     var box = $("#wx-alerts");
-    if (box) { box.hidden = !l.length; box.innerHTML = l.length ? this.cards(l) : ""; }
+    if (box) {
+      /* an unconfirmed severe alert keeps a muted card here — present,
+         honest about its age, and never on the strips (pick's _stale) */
+      var stale = this._stale
+        ? '<div class="alert-card stale"><div><div class="al-title">Unconfirmed alert</div>' +
+          '<div class="al-detail">A severe weather alert was last seen ' + timeAgo(this._stale.t / 1000) +
+          " ago and could not be confirmed since. It is not shown on the alert strips.</div></div></div>"
+        : "";
+      box.hidden = !l.length && !stale;
+      box.innerHTML = (l.length ? this.cards(l) : "") + stale;
+    }
     var ck = $("#ck-alerts");
     if (ck) {
       ck.hidden = !l.length;
@@ -1651,12 +1763,15 @@ var AirQuality = {
       })
       .catch(function () {
         self.errs++;
-        /* last-good copy stands in for a dead feed; with nothing cached
-           the chip simply never appears */
+        /* last-good copy stands in for a dead feed — while it is still
+           inside the horizon: a day-old AQI chip is a lie dressed as
+           data, and the chip is decoration anyway (nothing errors on
+           its absence), so past the TTL it simply doesn't stand in */
         if (gen !== self.gen) return; /* stale: the place moved under this fetch */
         if (!self.data) {
           var c = Store.getCachedL("aq");
-          if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null) {
+          if (c && c.d && c.d.us_aqi !== undefined && c.d.us_aqi !== null &&
+              Store.ageMs(c) <= Store.TTL.aq) {
             self.data = c.d;
             if (self.onData) self.onData();
           }
@@ -1884,12 +1999,19 @@ var HourToday = {
    ================================================================ */
 var Calendar = {
   data: null, lastFetch: 0, fetching: false,
+  /* the health pair every other feed carries (Settings ▸ feed health),
+     plus a one-shot announce flag: the save that changes the URL probes
+     the new one and toasts the outcome, because a typo'd URL used to
+     save "Settings saved" and then show no events forever — silently
+     indistinguishable from a genuinely quiet calendar */
+  lastOk: 0, errs: 0, announce: false,
 
   refresh: function (force) {
     var url = Store.settings.calendarUrl;
     /* no feed configured: drop any stale events and hide the block now,
-       rather than leaving the last URL's events on the clock */
-    if (!url) { this.data = null; this.render(); return; }
+       rather than leaving the last URL's events on the clock (and the
+       save-time announce must not stay armed for the next URL's fetch) */
+    if (!url) { this.data = null; this.announce = false; this.render(); return; }
     if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
     var self = this;
@@ -1899,11 +2021,31 @@ var Calendar = {
     fetchT(NEWS_PROXY + encodeURIComponent(url), 30000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
       .then(function (txt) {
+        /* the URL changed while this was in flight: the result belongs
+           to the superseded feed — don't cache it under the dropped
+           key, don't show its events under the new setting, and don't
+           answer the new URL's probe toast with its verdict */
+        if (url !== Store.settings.calendarUrl) return;
         self.data = self.parse(txt);
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cache("calendar:" + url, self.data);
         self.render();
+        if (self.announce) {
+          self.announce = false;
+          toast("Calendar feed: " + self.data.length + " events");
+        }
       })
       .catch(function () {
+        if (url !== Store.settings.calendarUrl) return;   /* superseded feed */
+        self.errs++;
+        /* the save-time probe answers honestly too: saved anyway (the
+           URL is the owner's, not ours to judge), retrying every 30
+           minutes, and the health line will show the ✗n */
+        if (self.announce) {
+          self.announce = false;
+          toast("Couldn't reach that calendar URL — saved anyway; the clock will keep retrying", 6000);
+        }
         /* last-good copy of THIS feed stands in; with nothing cached the
            clock simply shows no events. The cache round-trips through
            JSON, so the Dates come back as strings — revive them here or
@@ -2021,6 +2163,7 @@ var RadarView = {
   playing: false, timer: null, refreshTimer: null, playMs: 450,
   autoArm: false, _glide: 0, _pinchStep: 0, _layoutQ: false,
   _fetching: false, userPaused: false,
+  _covBad: 0,               /* consecutive suspicious coverage sweeps (U14) */
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
   TILE_COLOR: "2",      // colour scheme — verified against live API
@@ -2175,7 +2318,14 @@ var RadarView = {
            "unavailable" — the loop keeps sweeping the last good list;
            only say so when there is nothing left to show */
         if (!self.frames.length) {
-          self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+          /* a passive line made the visitor hunt for the retry on their
+             own (closing and reopening was the only way back); the note
+             now carries the weather view's own "Try again" button, wired
+             to the fetch itself */
+          self.els.note.innerHTML = "Radar unavailable — " + esc(e.message || "network error") +
+            ' <button class="btn mini" id="rd-retry">Try again</button>';
+          var rb = document.getElementById("rd-retry");
+          if (rb) rb.onclick = function () { RadarView.fetchFrames(); };
         }
       })
       /* both arms release the latch: even a throw inside the catch handler
@@ -2387,7 +2537,13 @@ var RadarView = {
     }
   },
 
-  /* if nearly all tiles 404, RainViewer has no coverage here */
+  /* if nearly all tiles 404, RainViewer has no coverage here — but one
+     sweep is a heuristic, not a verdict: a captive portal or a slow tile
+     CDN once read as "no coverage" and stuck, because the next success
+     silently overwrote the word only after it had already been believed.
+     The first suspicious sweep says "checking…"; the verdict only firms
+     up when the next check agrees (U14), and a clean sweep clears the
+     question without touching any other note. */
   checkCoverage: function () {
     var self = this;
     setTimeout(function () {
@@ -2398,8 +2554,18 @@ var RadarView = {
       if (!imgs.length) return;
       var broken = 0;
       for (var i = 0; i < imgs.length; i++) if (imgs[i].style.display === "none") broken++;
-      if (broken >= imgs.length * 0.8) {
-        self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      var suspicious = broken >= imgs.length * 0.8;
+      if (suspicious && self._covBad === 0) {
+        self._covBad = 1;
+        self.els.note.textContent = "No radar signal here yet — checking…";
+      } else if (suspicious) {
+        self._covBad++;
+        if (self._covBad >= 2)
+          self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      } else {
+        self._covBad = 0;
+        if (self.els.note.textContent === "No radar signal here yet — checking…")
+          self.els.note.textContent = "";
       }
     }, 2500);
   },
@@ -2685,7 +2851,23 @@ var RadarView = {
     this.syncScrub();
     var f = this.frames[i];
     if (!f) return;
-    var label = Time.short(new Date(f.time * 1000));
+    /* the frame stamp reads the LOCATION's clock — the same one the hour
+       strip reads — not the device's: a tablet with a stale clock (the
+       tz warning exists precisely because that happens) used to show
+       radar frames in home time beside the location's own hours */
+    var wdata = WeatherView.data || (Store.getCachedL("weather") || {}).d || null;
+    var off = ((wdata && wdata.utc_offset_seconds) || 0) * 1000;
+    var fd = new Date(f.time * 1000 + off);
+    /* …and a stamp that isn't today carries its date: the loop's tail
+       reaches into tomorrow's nowcast, and "12:30 AM" alone can't tell
+       tonight from next tonight (U16). "Today" is the LOCATION's today —
+       the same shifted clock the stamp reads. */
+    var nowL = new Date(Date.now() + off);
+    var sameDay = fd.getUTCFullYear() === nowL.getUTCFullYear() &&
+      fd.getUTCMonth() === nowL.getUTCMonth() && fd.getUTCDate() === nowL.getUTCDate();
+    var label = (sameDay ? "" : MONTHS_SHORT[fd.getUTCMonth()] + " " + fd.getUTCDate() + ", ") +
+      Time.short(new Date(fd.getUTCFullYear(), fd.getUTCMonth(), fd.getUTCDate(),
+        fd.getUTCHours(), fd.getUTCMinutes()));
     if (i >= this.nowcastStart && this.frames.length) {
       var base = this.frames[Math.max(0, this.nowcastStart - 1)];
       var diff = Math.round((f.time - base.time) / 60);
@@ -4080,8 +4262,16 @@ var ShowcaseView = {
     var el = this.els.wx;
     if (!el) return;
     if (Store.settings.lat === null) {
+      /* prose alone was a dead end: the toast that follows a denied
+         geolocation prompt said "Set it in Settings" while every door to
+         Settings hid with the chrome. The card carries its own now (U17c). */
       el.innerHTML = '<div class="wxh-load">No location set</div>' +
-        '<div class="wxh-meta">Set it in Settings</div>';
+        '<div class="wxh-meta">Set it in Settings</div>' +
+        '<div class="wxh-cta"><button class="btn mini" data-open-settings>Open Settings</button></div>';
+      var ob = el.querySelector("[data-open-settings]");
+      /* the card underneath is a tap target of its own — the button opens
+         Settings, it must not also page the stage */
+      if (ob) ob.onclick = function (ev) { ev.stopPropagation(); App.openSettings(); };
       /* no weather to read a mood from: the card wears the sky's accent */
       if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
       el.setAttribute("aria-label", "Current weather — open the weather view");
@@ -4091,6 +4281,17 @@ var ShowcaseView = {
     var d = WeatherView.data;
     if (!d || !d.current) {
       if (!WeatherView.lastFetch) WeatherView.refresh(false);
+      /* an eternal shimmer read as "still thinking" forever (U4): after
+         a failed attempt with no cache to stand in, the card says so —
+         the weather tab's error card has always told the truth, and the
+         card on the wall does now too */
+      if (WeatherView.lastFetch && !d && WeatherView.errs > 0) {
+        if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
+        el.innerHTML = this.noteCard("Weather unavailable", "retrying");
+        el.setAttribute("aria-label", "Weather unavailable — retrying");
+        this.fitHub();
+        return;
+      }
       /* shimmer where the numbers will land: the icon+temp block, then
          the strip's bar */
       el.innerHTML =
@@ -4219,7 +4420,7 @@ var ShowcaseView = {
        headline still reads, nothing tappable happens */
     var open = o.href
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
-      : (o.food
+      : (o.food && !o.inert
           ? '<div class="sp-card" role="button" tabindex="0" data-card="food">'
           : '<div class="sp-card sp-card-inert">');
     return open +
@@ -4242,6 +4443,34 @@ var ShowcaseView = {
       "</div>";
   },
 
+  /* terminal feed state: after the first failed attempt with nothing to
+     show, the card stops shimmering and says so — in the skeleton's own
+     grammar (a wash, a headline, a kicker) and with the card's existing
+     classes, so it reads as a card, not an error dialog. sp-card-inert
+     keeps it a readout, not a door (U4): the wall's surfaces used to
+     shimmer "still thinking" forever while the full views told the
+     truth. */
+  noteCard: function (title, kicker) {
+    return '<div class="sp-card sp-card-inert">' +
+      '<div class="sp-card-wash"></div>' +
+      '<div class="sp-card-body">' +
+        '<div class="sp-card-title">' + esc(title) + "</div>" +
+        '<div class="sp-card-kicker">' + esc(kicker) + "</div>" +
+      "</div></div>";
+  },
+
+  /* every enabled source has failed at least once and none ever landed:
+     the merged list is dead, not on its way. A source that merely hasn't
+     reported yet keeps the card shimmering — "unknown" is not "gone". */
+  feedsDead: function () {
+    var en = NewsView.enabled(), anyOk = false, i;
+    for (i = 0; i < en.length; i++) {
+      if (NewsView.srcOk[en[i]]) anyOk = true;
+      else if (!NewsView.srcErr[en[i]]) return false;
+    }
+    return !anyOk;
+  },
+
   /* a photo that fails to load just uncovers the wash already behind it */
   wireImg: function (mount) {
     var img = mount.querySelector(".sp-card-img");
@@ -4257,7 +4486,14 @@ var ShowcaseView = {
     var items = NewsView.items;
     if (!items || !items.length) {
       if (!NewsView.items && !NewsView.lastFetch) NewsView.refresh(false);
-      this.els.news.innerHTML = this.skelCard();
+      /* an eternal shimmer read as "still thinking" forever while the
+         news tab told the truth (U4): after the first attempt has failed
+         across the enabled sources, the card says so. The minute tick
+         keeps re-asking, so recovery lands without a touch. */
+      else if (NewsView.lastFetch && !NewsView.items && this.feedsDead()) {
+        this.els.news.innerHTML = this.noteCard("News feeds unavailable", "retrying");
+      }
+      else this.els.news.innerHTML = this.skelCard();
       this.setCount(-1, 0);
       this.syncNav();
       return;
@@ -4289,7 +4525,20 @@ var ShowcaseView = {
     var meals = FoodView.meals;
     if (!meals || !meals.length) {
       if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
-      this.els.food.innerHTML = this.skelCard();
+      /* the food tab answers a dead API with an honestly labelled
+         offline-suggestion grid (U4) — the card does the same instead of
+         shimmering forever: a real dish, labelled as offline. inert: the
+         fallback opens no sheet, so it must not wear the door's
+         role="button" (review finding) */
+      else if (FoodView.lastFetch && !FoodView.meals && FoodView.errs > 0) {
+        this.els.food.innerHTML = this.card({
+          food: true,
+          inert: true,
+          title: FALLBACK_FOODS[this.slot(this.foodIdx, FALLBACK_FOODS.length)],
+          kicker: "<b>Offline suggestion</b>"
+        });
+      }
+      else this.els.food.innerHTML = this.skelCard();
       this.setCount(-1, 0);
       this.syncNav();
       return;
@@ -4420,6 +4669,23 @@ var NightMode = {
 
   limitMs: function () { return (Store.settings.nightIdle || 5) * 60000; },
 
+  /* a dialog is use: a radar loop mid-watch, a day sheet being read, a
+     settings form being filled — the screen is doing something for
+     someone with a hand off the glass. Chrome.sleep and kioskReload
+     already knew this (both enumerate the backdrops); parking was the
+     only boundary that didn't, and it tore a playing radar down
+     underneath its viewer and left the day sheets hanging over
+     whatever it parked onto (U1). */
+  dialogOpen: function () {
+    var ids = ["#modal-backdrop", "#fs-backdrop", "#go-backdrop", "#go-sheet",
+               "#uv-backdrop", "#temp-backdrop", "#rain-backdrop", "#rd-backdrop"];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (el && el.classList.contains("show")) return true;
+    }
+    return false;
+  },
+
   lastActiveMs: function () {
     var p = 0;
     try { p = parseInt(localStorage.getItem("dash.lastactive"), 10) || 0; } catch (e) {}
@@ -4467,8 +4733,20 @@ var NightMode = {
     } else if (this.owns && App.current !== "clock" && App.current !== "showcase") {
       this.owns = false;
     }
-    /* night, idle, and still on the showcase: take the screen */
-    if (inWin && !this.owns && App.current === "showcase" && this.idleMs() >= this.limitMs()) {
+    /* night, idle, and still on the showcase: take the screen — but only
+       with no dialog up: watching the radar sweep or reading a sheet is
+       use, and the boundary must not yank it (U1). The minute tick
+       re-checks every minute, so the clock takes over the moment the
+       dialog goes down and the idle mark matures.
+       While the showcase rotates, parking waits twice the idle limit
+       (U11): the cards swap under the reader without a single touch, so
+       touch alone under-reports use — a screen whose content keeps
+       moving is a screen someone set down to watch, and yanking it
+       mid-headline breaks the one promise the night surface makes. */
+    var limit = this.limitMs();
+    if ((Store.settings.splitInterval || 0) > 0) limit *= 2;
+    if (inWin && !this.owns && App.current === "showcase" &&
+        this.idleMs() >= limit && !this.dialogOpen()) {
       this.owns = true;
       App.show("clock");
     }
@@ -4706,7 +4984,11 @@ function feedHealth() {
     cell("air", AirQuality.lastOk, AirQuality.errs),
     cell("news " + okN + "/" + en.length, newest, errN),
     cell("food", FoodView.lastOk, FoodView.errs),
-    cell("radar", RadarView.lastOk, RadarView.errs)
+    cell("radar", RadarView.lastOk, RadarView.errs),
+    /* the calendar is opt-in: "cal off" is its honest rest state, and
+       once a URL is set the feed answers like every other — a dead
+       proxy shows here instead of the clock quietly losing its events */
+    Store.settings.calendarUrl ? cell("cal", Calendar.lastOk, Calendar.errs) : "cal off"
   ].join(" · ");
 }
 
@@ -4859,6 +5141,15 @@ var App = {
        underneath it would leave the map floating over a surface nobody
        asked for — a view change is a fresh intent and takes it down */
     RadarPopup.close();
+    /* …and so do the sheets that float over a view: night-mode parking
+       used to tear down the radar and leave the day sheets and the food
+       and go sheets hanging over whatever it parked onto (U1). No
+       boundary orphans one now; each opener re-opens its own. */
+    UVSheet.closeIfOpen();
+    TempSheet.closeIfOpen();
+    RainSheet.closeIfOpen();
+    FoodSheet.close();
+    GoSheet.close();
     var prev = this.viewById(this.current);
     if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
 
@@ -5081,6 +5372,7 @@ var App = {
       ") · moon " + mp.name + " " + Math.round(mp.illum * 100) + "%" +
       (tz ? " · loc TZ " + WeatherView.fmtOff(tz.loc) + " / dev TZ " + WeatherView.fmtOff(tz.dev) : "") +
       " · " + Wake.status() +
+      (Store.storageOk ? "" : " · storage unavailable — settings won't persist on this device") +
       " · build " + BUILD;
     $("#set-health").textContent = feedHealth();
     this.clearFieldErrors();
@@ -5206,7 +5498,19 @@ var App = {
     });
     s.newsSources = nsObj;
     s.calendarUrl = $("#set-cal").value.trim();
-    if (s.calendarUrl !== calBefore) { Calendar.data = null; Calendar.lastFetch = 0; Calendar.refresh(false); }
+    if (s.calendarUrl !== calBefore) {
+      Calendar.data = null; Calendar.lastFetch = 0;
+      /* the old URL's cache is orphaned the moment the URL changes —
+         nothing reads it again, and a kiosk that rotates feeds five
+         times over its life would otherwise squat five feeds' worth
+         of events in localStorage forever */
+      if (calBefore) Store.drop("calendar:" + calBefore);
+      /* and the new URL gets one probe with one honest word back: the
+         save used to say "Settings saved" for a typo'd URL that would
+         then show no events forever, indistinguishable from silence */
+      Calendar.announce = true;
+      Calendar.refresh(false);
+    }
     Store.save();
     this.closeSettings();
     this.updateLocLabel();
@@ -5257,6 +5561,7 @@ var App = {
     NewsView.refresh(this.current === "news" || this.current === "showcase");
     RadarView.frames = [];
     RadarView.layers = [];
+    RadarView._covBad = 0;   /* a fresh place's map earns a fresh coverage verdict */
     if (RadarView.onScreen()) RadarView.show();
   },
 
@@ -5399,6 +5704,7 @@ var App = {
     ClockView.updateSkyDependents(true);
     RadarView.frames = [];
     RadarView.layers = [];
+    RadarView._covBad = 0;   /* a fresh place's map earns a fresh coverage verdict */
     if (RadarView.onScreen()) RadarView.show();
   }
 };
@@ -5806,10 +6112,37 @@ function clockTick() {
   try { if (App.current === "showcase") ShowcaseView.renderClock(false); } catch (e) {}
 }
 
+/* A dialog left open is use — until it stops being use. Someone left
+   Settings up overnight used to freeze the kiosk's self-refresh (the
+   deferral loop had no cap) AND pin the chrome lit at full brightness
+   until morning, because Chrome.sleep waits out every backdrop too.
+   Ten idle minutes closes every floating surface at once: the kiosk
+   picture returns, the refresh unblocks, and the next touch simply
+   opens what it needs again. Same philosophy as Chrome.sleep — the
+   screen belongs to whoever is holding it, and after ten quiet
+   minutes nobody is. */
+function closeOrphanedDialogs() {
+  if (Date.now() - NightMode.lastActiveMs() < 10 * 60000) return;
+  /* settings go through App's own close funnel when it has one: the
+     a11y pass made closeSettings() the single path that releases the
+     page's inert and restores focus, and a raw class removal here
+     would leave the page inert behind a closed dialog. The fallback
+     keeps this branch sound before that pass lands. */
+  if (typeof App.closeSettings === "function") App.closeSettings();
+  else $("#modal-backdrop").classList.remove("show");
+  UVSheet.closeIfOpen();
+  TempSheet.closeIfOpen();
+  RainSheet.closeIfOpen();
+  FoodSheet.close();
+  GoSheet.close();
+  RadarPopup.close();
+}
+
 function minuteTick() {
   clockTick();
   /* every step isolated: one failing view must not freeze the theme */
   try { NightMode.check(); } catch (e) {}
+  try { closeOrphanedDialogs(); } catch (e) {}
   try { ClockView.updateSkyDependents(false); } catch (e) {}
   try { WeatherView.refresh(false); } catch (e) {}
   try { AirQuality.refresh(false); } catch (e) {}
@@ -5828,6 +6161,13 @@ function scheduleNextMinute() {
 
 function boot() {
   Store.load();
+  /* does this device actually persist? settled before the page makes
+     any promise it can't keep (U15) — the answer rides the diagnostics
+     line, and a blocked device gets one honest word at boot */
+  Store.probe();
+  Store.sweep();   /* and the 30-days-or-older caches go before they pile up */
+  if (!Store.storageOk)
+    toast("This device blocks site storage — settings and cached data won't survive a reload", 8000);
   /* one-time hygiene: the pre-saved-places single-location caches are
      orphaned by the @lat,lon keying (nothing reads the plain keys any
      more) — drop them instead of leaking quota on a kiosk that runs
@@ -5910,7 +6250,13 @@ function boot() {
                   $("#rain-backdrop").classList.contains("show") ||
                   $("#rd-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
-    if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
+    /* hidden is not a licence to reload: the old `document.hidden ||`
+       arm short-circuited both gates below, so a tab that backgrounded
+       (or a tablet whose screen slept — the documented Fire HD wake-lock
+       loss) mid-edit reloaded on wake and ate the half-filled form.
+       The hidden tab walks the same two gates now; a genuinely idle,
+       dialog-free one still reloads on the next check. */
+    if (!editing && !inUse) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
   }
   setTimeout(kioskReload, 4 * 60 * 60 * 1000);

@@ -357,6 +357,28 @@ body.chrome-off #topbar {
 .wx-hero-main[data-wxtemp] { cursor: pointer; }
 .wx-stat[data-wxuv]:focus-visible, .wx-stat[data-wxtemp]:focus-visible,
 .wx-stat[data-wxrain]:focus-visible, .wx-hero-main[data-wxtemp]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* The doors say so. The temp/rain/UV chips open day sheets, and on a
+   touch tablet none of the old tells — cursor, hover, title — render at
+   all, so the richest interaction in the product was reachable only by
+   accident. A small persistent corner chevron gives the eyes the
+   sentence the aria-labels already say aloud. currentColor rides the
+   palette wherever the sky paints it; nothing here sets a color value. */
+.wx-stat[data-wxuv], .wx-stat[data-wxtemp], .wx-stat[data-wxrain],
+.wx-hero-main[data-wxtemp], .wxh-top[data-wxtemp] { position: relative; }
+.wx-stat[data-wxuv]::after, .wx-stat[data-wxtemp]::after, .wx-stat[data-wxrain]::after,
+.wx-hero-main[data-wxtemp]::after, .wxh-top[data-wxtemp]::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.55;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
@@ -971,6 +993,11 @@ body.chrome-off #topbar {
   box-shadow: inset 0 1px 0 var(--glass-inset-top);
 }
 .wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
+/* the no-location card's own door to Settings (U17c) — sized to the
+   card's own text (the showcase floor the legibility gate holds), so
+   the button never renders below the type it sits beside */
+.wxh-cta { text-align: center; padding: 10px 0 4px; }
+.wxh-cta .btn { font-size: clamp(20px, 2.4vmin, 26px); padding: 8px 18px; }
 /* the showcase card — news and food are the same object: a full-bleed photo
    (or a wash when the feed has none), one headline of type, one kicker line,
    one hint. Only what they carry differs, not how they look. */
@@ -1382,6 +1409,11 @@ body.chrome-off #hub-fab {
 .alert-card .ic { width: 22px; height: 22px; flex: 0 0 auto; color: var(--alert-1); }
 .alert-card.sev2 { background: rgba(var(--alert-2-rgb), 0.10); border-color: rgba(var(--alert-2-rgb), 0.5); }
 .alert-card.sev2 .ic { color: var(--alert-2); }
+/* the unconfirmed-alert note (U3): a severe alert the network stopped
+   confirming — present in the weather view, muted, dashed, and never
+   promoted to a strip */
+.alert-card.stale { opacity: 0.8; border-style: dashed; }
+.alert-card.stale .al-title { color: var(--fg-dim); }
 .al-title { font-size: 15px; font-weight: 600; }
 .al-detail { font-size: 15px; color: var(--fg-dim); margin-top: 2px; }
 .al-src {

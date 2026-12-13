@@ -572,6 +572,22 @@ var Sky = {
     Rain.setInk(ink);
     rs.setProperty("--glass-fill", rgba(fr, fg, fb, fa.toFixed(2)));
     rs.setProperty("--ctl-fill", rgba(fr, fg, fb, Math.min(0.74, fa + 0.18).toFixed(2)));
+    /* the modal fill: the .lg surfaces (sheets, settings, toast, hub menu)
+       open over the dimmed backdrop — and on the showcase over the dark
+       band under the story card — so their fill runs denser than the
+       ambient glass: whatever sits behind must never read as noise under
+       the sheet's own ink. Same recipe as the glass above (the palette
+       plus the tint setting's accent mix, already folded into fr/fg/fb),
+       turned up: a deep frost at night, a milky one by day, and in lite
+       mode the same value flat — with the blur gone the fill alone has
+       to carry the legibility. */
+    rs.setProperty("--pop-fill", rgba(fr, fg, fb, lerp(0.82, 0.78, d).toFixed(2)));
+    /* ...and its opaque plate for the modes that drop the blur: with no
+       frost left to soften the backdrop, even a few percent of show-
+       through reads as a window onto it at night, so lite and
+       prefers-reduced-transparency lay this solid colour down instead.
+       Same base and tint mix as the fill above. */
+    rs.setProperty("--pop-plate", "rgb(" + fr + "," + fg + "," + fb + ")");
     rs.setProperty("--glass-hi", rgba(255, 255, 255, lerp(0.26, 0.72, d).toFixed(2)));
     rs.setProperty("--glass-lo", rgba(255, 255, 255, lerp(0.05, 0.22, d).toFixed(2)));
     rs.setProperty("--glass-inset-top", rgba(255, 255, 255, lerp(0.20, 0.55, d).toFixed(2)));

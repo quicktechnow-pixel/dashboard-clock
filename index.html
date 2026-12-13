@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!-- pinch-zoom stays on: the double-tap guard the old maximum-scale=1.0
+     was standing in for is already provided by touch-action: manipulation
+     (styles.css), and blocking zoom fails WCAG 1.4.4 with no compliant
+     route left -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a1124">
 <link rel="icon" href="data:,">
 <title>Dashboard</title>
@@ -48,7 +52,11 @@
 -->
 <link rel="stylesheet" href="styles.css">
 </head><body>
-<canvas id="stars"></canvas>
+<!-- the page's one h1 (A15): every view carries its own h2 heading and
+     landmark label, but a screen reader landing on the kiosk needs the
+     surface itself named — invisible on the glass, first in the tree -->
+<h1 class="sr-only">Dashboard clock</h1>
+<canvas id="stars" aria-hidden="true"></canvas>
 <canvas id="rain" aria-hidden="true"></canvas>
 
 <div id="topbar">
@@ -62,23 +70,25 @@
 <div id="views">
 
   <!-- ============ VIEW: CLOCK ============ -->
-  <section class="view" id="view-clock">
+  <section class="view" id="view-clock" aria-label="Clock">
     <div class="emblem-zone">
       <div class="sun-emblem" id="ck-sun"></div>
       <div class="moon-wrap" id="ck-moonwrap">
-        <canvas class="moon-emblem" id="ck-moon" width="240" height="240"></canvas>
+        <canvas class="moon-emblem" id="ck-moon" width="240" height="240" aria-hidden="true"></canvas>
       </div>
     </div>
     <div class="time" id="ck-time"></div>
     <div class="date" id="ck-date"></div>
     <div class="ck-astro" id="ck-astro" hidden></div>
     <div class="ck-events" id="ck-events" hidden></div>
-    <div class="ck-alerts" id="ck-alerts" hidden role="button" tabindex="0"
-         title="Open the weather view"></div>
+    <!-- the strip's title rides with its aria-label: Alerts.render keeps the
+         two in sync (count + every alert name), so a mouse hover and a screen
+         reader hear the same sentence -->
+    <div class="ck-alerts" id="ck-alerts" hidden role="button" tabindex="0"></div>
   </section>
 
   <!-- ============ VIEW: SHOWCASE — clock + weather read-out over a news/food stage ============ -->
-  <section class="view" id="view-showcase">
+  <section class="view" id="view-showcase" aria-label="Showcase">
     <div class="hub-stage" id="sp-right">
       <div class="hub-scrim" aria-hidden="true"></div>
       <div class="hub-clock">
@@ -88,7 +98,7 @@
             <span class="sp-astro" aria-hidden="true">
               <span class="sun-emblem" id="sp-sun"></span>
               <span class="moon-wrap" id="sp-moonwrap">
-                <canvas class="moon-emblem" id="sp-moon" width="72" height="72"></canvas>
+                <canvas class="moon-emblem" id="sp-moon" width="72" height="72" aria-hidden="true"></canvas>
               </span>
             </span>
             <div class="sp-date" id="sp-date"></div>
@@ -110,8 +120,7 @@
             <span class="skel s-b"></span>
           </div>
         </div>
-        <div class="wxh-alert" id="sp-alert" hidden role="button" tabindex="0"
-             title="Open the weather view"></div>
+        <div class="wxh-alert" id="sp-alert" hidden role="button" tabindex="0"></div>
       </div>
       <div class="sp-track" id="sp-track">
         <div class="sp-slide sp-slide-news">
@@ -124,7 +133,10 @@
       <!-- tap arrows: page through the stories / dishes on the card in view -->
       <button class="sp-nav sp-nav-l" id="sp-prev" aria-label="Previous story"><span data-ic="chevL"></span></button>
       <button class="sp-nav sp-nav-r" id="sp-next" aria-label="Next story"><span data-ic="chevR"></span></button>
-      <div class="sp-count" id="sp-count"></div>
+      <!-- progress line for the carousel: setCount writes the words
+           ("3 of 12") into its aria-label — role="img" is what makes a
+           label-less div's label reachable at all (A7) -->
+      <div class="sp-count" id="sp-count" role="img"></div>
       <div class="sp-bar" id="sp-bar">
         <div class="sp-segs" id="sp-segs"></div>
       </div>
@@ -132,9 +144,9 @@
   </section>
 
   <!-- ============ VIEW: WEATHER ============ -->
-  <section class="view" id="view-weather">
+  <section class="view" id="view-weather" aria-label="Weather">
     <div class="view-head">
-      <div class="view-title">Weather</div>
+      <h2 class="view-title">Weather</h2>
       <button class="btn mini" id="wx-radar-btn"><span data-ic="radar"></span> Radar</button>
     </div>
     <div class="tzwarn card" id="wx-tzwarn" hidden>
@@ -147,28 +159,30 @@
          the title between them always names the day on show -->
     <div class="daynav-row">
       <button class="btn day-nav" id="wx-hr-prev" aria-label="Previous day" disabled><span data-ic="chevL"></span></button>
-      <div class="section-title" id="wx-hr-day">Hour by hour</div>
+      <h3 class="section-title" id="wx-hr-day">Hour by hour</h3>
       <button class="btn day-nav" id="wx-hr-next" aria-label="Next day" disabled><span data-ic="chevR"></span></button>
     </div>
     <div class="hr-wrap" id="wx-hourly"></div>
-    <div class="section-title">Next days</div>
+    <h3 class="section-title">Next days</h3>
     <div class="daily-row" id="wx-daily"></div>
     <div class="wx-meta" id="wx-meta"></div>
   </section>
 
   <!-- ============ VIEW: NEWS ============ -->
-  <section class="view" id="view-news">
+  <section class="view" id="view-news" aria-label="News">
     <div class="view-head">
-      <div class="view-title">Hacker News</div>
+      <!-- the view renders the merged multi-source feed, not Hacker News
+           alone — the title says what it is (the hn-* ids are internal) -->
+      <h2 class="view-title">News</h2>
       <button class="btn mini" id="hn-refresh"><span data-ic="refresh"></span> Refresh</button>
     </div>
     <div class="news-list" id="hn-list"><div class="hn-skel" aria-hidden="true"><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt"></span></div><div class="row"><span class="skel rk"></span><span class="skel tt short"></span></div></div></div>
   </section>
 
   <!-- ============ VIEW: FOOD ============ -->
-  <section class="view" id="view-food">
+  <section class="view" id="view-food" aria-label="Food">
     <div class="view-head">
-      <div class="view-title">Tonight's Dinner</div>
+      <h2 class="view-title">Tonight's Dinner</h2>
       <button class="btn mini" id="fd-shuffle"><span data-ic="shuffle"></span> Shuffle</button>
     </div>
     <div class="food-grid" id="fd-grid"><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span><span class="skel fsk"></span></div>
@@ -181,19 +195,22 @@
 
 <!-- ============ SETTINGS ============ -->
 <div id="modal-backdrop">
-  <div id="settings" class="lg">
-    <h2>Settings</h2>
+  <!-- a true modal: backdrop, blocks the dashboard behind it — so it gets
+       the dialog semantics the sliding sheets deliberately refuse
+       (see the UV sheet's note below), plus inert chrome while it is up -->
+  <div id="settings" class="lg" role="dialog" aria-modal="true" aria-labelledby="set-title" tabindex="-1">
+    <h2 id="set-title">Settings</h2>
     <div class="set-row">
-      <label>LOCATION NAME</label>
+      <label for="set-label">LOCATION NAME</label>
       <input type="text" id="set-label" placeholder="e.g. Berlin">
     </div>
     <div class="set-cols">
       <div class="set-row">
-        <label>LATITUDE</label>
+        <label for="set-lat">LATITUDE</label>
         <input type="number" id="set-lat" step="0.0001" placeholder="52.52">
       </div>
       <div class="set-row">
-        <label>LONGITUDE</label>
+        <label for="set-lon">LONGITUDE</label>
         <input type="number" id="set-lon" step="0.0001" placeholder="13.405">
       </div>
     </div>
@@ -201,89 +218,92 @@
       <button class="btn" id="set-gps" style="width:100%;justify-content:center"><span data-ic="pin"></span> Use my location</button>
     </div>
     <div class="set-row">
-      <label>SAVED PLACES</label>
-      <div class="chips" id="set-places"></div>
+      <label id="lbl-places">SAVED PLACES</label>
+      <div class="chips" id="set-places" role="group" aria-labelledby="lbl-places"></div>
     </div>
     <div class="set-row">
-      <label>TIME FORMAT</label>
-      <div class="seg" id="set-fmt">
+      <label id="lbl-fmt">TIME FORMAT</label>
+      <div class="seg" id="set-fmt" role="group" aria-labelledby="lbl-fmt">
         <button data-v="auto">Auto</button><button data-v="12">12-hour</button><button data-v="24">24-hour</button>
       </div>
     </div>
     <div class="set-row">
-      <label>UNITS</label>
-      <div class="seg" id="set-units">
+      <label id="lbl-units">UNITS</label>
+      <div class="seg" id="set-units" role="group" aria-labelledby="lbl-units">
         <button data-v="metric">°C · km/h</button><button data-v="imperial">°F · mph</button>
       </div>
     </div>
     <div class="set-row">
-      <label>GLASS APPEARANCE</label>
-      <div class="seg" id="set-glass">
+      <label id="lbl-glass">GLASS APPEARANCE</label>
+      <div class="seg" id="set-glass" role="group" aria-labelledby="lbl-glass">
         <button data-v="clear">Clear</button><button data-v="tinted">Tinted</button>
       </div>
     </div>
     <div class="set-row">
-      <label>PERFORMANCE</label>
-      <div class="seg" id="set-lite">
+      <label id="lbl-lite">PERFORMANCE</label>
+      <div class="seg" id="set-lite" role="group" aria-labelledby="lbl-lite" aria-describedby="set-hint-lite">
         <button data-v="standard">Standard</button><button data-v="lite">Lite</button>
       </div>
     </div>
-    <p class="fineprint set-hint">Lite drops the glass blur, starfield, rain and sun pulse — smoother on older tablets.</p>
+    <p class="fineprint set-hint" id="set-hint-lite">Lite drops the glass blur, starfield, rain and sun pulse — smoother on older tablets.</p>
     <div class="set-row">
-      <label>SHOWCASE ROTATION</label>
-      <div class="seg" id="set-rot">
+      <label id="lbl-rot">SHOWCASE ROTATION</label>
+      <div class="seg" id="set-rot" role="group" aria-labelledby="lbl-rot">
         <button data-v="0">Off</button><button data-v="10">10s</button><button data-v="20">20s</button><button data-v="30">30s</button><button data-v="60">60s</button>
       </div>
     </div>
     <div class="set-row">
-      <label>SHOWCASE TEXT SIZE</label>
-      <div class="seg" id="set-text">
+      <label id="lbl-text">SHOWCASE TEXT SIZE</label>
+      <div class="seg" id="set-text" role="group" aria-labelledby="lbl-text">
         <button data-v="0">Normal</button><button data-v="1">Large</button><button data-v="2">Larger</button>
       </div>
     </div>
     <div class="set-row">
-      <label>NIGHT MODE</label>
-      <div class="seg" id="set-night">
+      <label id="lbl-night">NIGHT MODE</label>
+      <div class="seg" id="set-night" role="group" aria-labelledby="lbl-night" aria-describedby="set-hint-night">
         <button data-v="0">Off</button><button data-v="1">On</button>
       </div>
     </div>
     <div class="set-cols">
       <div class="set-row">
-        <label>NIGHT FROM</label>
-        <input type="time" id="set-night-from" step="60">
+        <label for="set-night-from">NIGHT FROM</label>
+        <input type="time" id="set-night-from" step="60" aria-describedby="set-hint-night">
       </div>
       <div class="set-row">
-        <label>NIGHT TO</label>
-        <input type="time" id="set-night-to" step="60">
+        <label for="set-night-to">NIGHT TO</label>
+        <input type="time" id="set-night-to" step="60" aria-describedby="set-hint-night">
       </div>
     </div>
     <div class="set-row">
-      <label>IDLE → CLOCK AFTER</label>
-      <div class="seg" id="set-nidle">
+      <label id="lbl-nidle">IDLE → CLOCK AFTER</label>
+      <div class="seg" id="set-nidle" role="group" aria-labelledby="lbl-nidle" aria-describedby="set-hint-night">
         <button data-v="2">2m</button><button data-v="5">5m</button><button data-v="10">10m</button><button data-v="30">30m</button>
       </div>
     </div>
-    <p class="fineprint set-hint">Between these times the clock takes the screen after that long without a touch; the first touch brings the showcase back. A span may cross midnight — 20:00 until 06:00.</p>
+    <p class="fineprint set-hint" id="set-hint-night">Between these times the clock takes the screen after that long without a touch; the first touch brings the showcase back. A span may cross midnight — 20:00 until 06:00.</p>
     <div class="set-row">
-      <label>CALENDAR FEED (ICS URL)</label>
-      <input type="text" id="set-cal" placeholder="https://example.com/calendar.ics">
+      <label for="set-cal">CALENDAR FEED (ICS URL)</label>
+      <input type="text" id="set-cal" placeholder="https://example.com/calendar.ics" aria-describedby="set-hint-cal">
     </div>
-    <p class="fineprint set-hint">Fetched through the allorigins CORS proxy, like the RSS feeds — treat the URL like a password: the proxy sees it and free proxies may log it. Up to three upcoming events show on the clock, timed on this tablet's clock; off until a URL is set. Recurring events are not expanded — a repeat shows only while its listed start is still upcoming.</p>
+    <p class="fineprint set-hint" id="set-hint-cal">Fetched through the allorigins CORS proxy, like the RSS feeds — treat the URL like a password: the proxy sees it and free proxies may log it. Up to three upcoming events show on the clock, timed on this tablet's clock; off until a URL is set. Recurring events are not expanded — a repeat shows only while its listed start is still upcoming.</p>
     <div class="set-row">
-      <label>NEWS SOURCES</label>
-      <div class="chips" id="set-news">
-        <button class="chip" data-v="hn">Hacker News</button>
-        <button class="chip" data-v="devto">Dev.to</button>
-        <button class="chip" data-v="gh">GitHub Trending</button>
-        <button class="chip" data-v="ars">Ars Technica</button>
-        <button class="chip" data-v="tc">TechCrunch</button>
-        <button class="chip" data-v="bbc">BBC World</button>
-        <button class="chip" data-v="npr">NPR</button>
-        <button class="chip" data-v="guardian">The Guardian</button>
-        <button class="chip" data-v="aj">Al Jazeera</button>
-        <button class="chip" data-v="scidaily">Science Daily</button>
+      <label id="lbl-news">NEWS SOURCES</label>
+      <div class="chips" id="set-news" role="group" aria-labelledby="lbl-news">
+        <button class="chip" data-v="hn" aria-pressed="true">Hacker News</button>
+        <button class="chip" data-v="devto" aria-pressed="true">Dev.to</button>
+        <button class="chip" data-v="gh" aria-pressed="true">GitHub Trending</button>
+        <button class="chip" data-v="ars" aria-pressed="true">Ars Technica</button>
+        <button class="chip" data-v="tc" aria-pressed="true">TechCrunch</button>
+        <button class="chip" data-v="bbc" aria-pressed="true">BBC World</button>
+        <button class="chip" data-v="npr" aria-pressed="true">NPR</button>
+        <button class="chip" data-v="guardian" aria-pressed="true">The Guardian</button>
+        <button class="chip" data-v="aj" aria-pressed="true">Al Jazeera</button>
+        <button class="chip" data-v="scidaily" aria-pressed="true">Science Daily</button>
       </div>
     </div>
+    <!-- validation errors land here too (visually hidden; role="alert"
+         reads them, and the offending field wears aria-invalid — A5) -->
+    <p class="sr-only" id="set-err" role="alert"></p>
     <p class="fineprint" id="set-diag"></p>
     <p class="fineprint" id="set-health"></p>
     <div class="set-btns">
@@ -294,7 +314,11 @@
   </div>
 </div>
 
-<div id="toast" class="lg"></div>
+<!-- the toast carries every validation error, save confirmation, geolocation
+     and wake-lock outcome on the page: a live region so none of them are
+     silent (toast() clears and re-sets the text so an identical message
+     still re-announces) -->
+<div id="toast" class="lg" role="status" aria-live="polite"></div>
 
 <!-- ============ FOOD ACTION SHEET ============ -->
 <div id="fs-backdrop"></div>
@@ -365,18 +389,27 @@
      Backdrop tap, the deck's × or Escape close it; a view change taken
      underneath it closes it too (App.show) -->
 <div id="rd-backdrop"></div>
-<div id="rd-popup">
+<!-- a true modal like Settings (backdrop, blocks the dashboard): dialog
+     semantics + inert chrome while it is up (the sliding sheets below keep
+     their no-aria-modal stance — see the note at the UV sheet) -->
+<div id="rd-popup" role="dialog" aria-modal="true" aria-labelledby="rd-title">
   <div id="radar-root">
-    <div id="radar-map"></div>
+    <div id="radar-map" tabindex="0" role="group"
+         aria-label="Radar map — arrow keys pan; the zoom buttons below zoom"></div>
     <div class="radar-hud-title" id="rd-title">Radar</div>
     <a class="radar-src lg" href="https://www.rainviewer.com/" target="_blank" rel="noopener"><span data-ic="info"></span> Radar source</a>
     <div class="radar-frame" id="rd-frame"></div>
     <!-- one bottom deck: the frame timeline and the play/zoom/close buttons
          share a single pill, so nothing floats across the map -->
     <div class="radar-deck">
-      <div class="radar-scrub" id="rd-scrub" hidden aria-label="Radar timeline — tap or drag to move between frames"></div>
+      <!-- a slider, not just a drag strip: the frame list is the value, the
+           arrows step it, and the spoken value names the frame and flags the
+           nowcast (RadarView.buildScrub/syncScrub keep the numbers honest) -->
+      <div class="radar-scrub" id="rd-scrub" hidden role="slider" tabindex="0"
+           aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"
+           aria-label="Radar timeline — tap, drag, or press the arrow keys to move between frames"></div>
       <div class="radar-controls">
-        <button class="btn" id="rd-play" title="Animate frames"><span data-ic="play"></span></button>
+        <button class="btn" id="rd-play" title="Animate frames" aria-label="Animate frames" aria-pressed="false"><span data-ic="play"></span></button>
         <button class="btn" id="rd-out" title="Zoom out">−</button>
         <span id="rd-z">6</span>
         <button class="btn" id="rd-in" title="Zoom in">+</button>

@@ -394,6 +394,7 @@ const FLOOR_FOR = (w) => (w <= 900 ? 18 : 20);
 const EXCEPTIONS = [
   { match: "radar-attr", min: 11 },   // OSM legal microtext
   { match: "al-src", min: 11 },       // alert source tag — legal-adjacent microtext
+  { match: "al-sev", min: 11 },       // severity tag — same recipe as the source stamp
   { match: "radar-frame", min: 14 },  // frame stamp chip
   { match: "radar-note", min: 14 },   // status note chip
   { match: "rd-z", min: 15 }          // zoom-level readout

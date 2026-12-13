@@ -120,10 +120,34 @@ function timeAgo(ts) {
 }
 function toast(msg, ms) {
   var t = $("#toast");
-  t.textContent = msg;
-  t.classList.add("show");
+  /* the toast is a role="status" live region: setting the same text
+     twice in a row is not a change, and a live region only announces
+     changes — so clear first and let the message land a frame later.
+     Two toasts back to back ("Set a location first" after a denied
+     prompt, say) then announce every time. Both timers get cleared:
+     a stale hide-timer would yank the next message off-screen. */
+  t.textContent = "";
+  t.classList.remove("show");
   clearTimeout(t._h);
-  t._h = setTimeout(function () { t.classList.remove("show"); }, ms || 3400);
+  clearTimeout(t._h2);
+  t._h = setTimeout(function () {
+    t.textContent = msg;
+    t.classList.add("show");
+  }, 30);
+  t._h2 = setTimeout(function () { t.classList.remove("show"); }, (ms || 3400) + 30);
+}
+
+/* While a true modal (Settings, the radar popup) is up, the dashboard
+   behind it leaves the tab order and the a11y tree — otherwise Tab walks
+   out of the dialog and into controls hidden under the backdrop (A11).
+   Engines without `inert` ignore the assignment: there the old behaviour
+   stands, no worse than before. One helper so open and close can never
+   drift apart. */
+function setModalInert(on) {
+  ["#views", "#topbar", "#hub-fab"].forEach(function (sel) {
+    var el = $(sel);
+    if (el) el.inert = on;
+  });
 }
 
 /* ================================================================
@@ -1090,6 +1114,9 @@ var WeatherView = {
           ? "Now"
           : (Time.is12() ? ((hh % 12 || 12) + (hh < 12 ? "a" : "p")) : pad(hh) + ":00"),
         icon: wmo(d.hourly.weather_code[i], slotDay)[1],
+        /* the condition word the icon carries visually — the card's
+           text alternative (A10); wmo() already returns it */
+        cond: wmo(d.hourly.weather_code[i], slotDay)[0],
         t: Math.round(d.hourly.temperature_2m[i]),
         pp: d.hourly.precipitation_probability ? d.hourly.precipitation_probability[i] : 0,
         now: k === 0 && first
@@ -1102,7 +1129,10 @@ var WeatherView = {
       html +=
         '<div class="hr-card' + (entries[e].now ? " now" : "") + '">' +
           '<div class="hr-time">' + entries[e].label + "</div>" +
-          '<div class="hr-icon">' + entries[e].icon + "</div>" +
+          /* role="img" + the condition word: the glyph is aria-hidden, so
+             without this the icon is the only condition carrier and AT
+             hears "3p, 72°, 30%" with no weather at all (A10) */
+          '<div class="hr-icon" role="img" aria-label="' + esc(entries[e].cond) + '">' + entries[e].icon + "</div>" +
           '<div class="hr-temp">' + entries[e].t + "°</div>" +
           '<div class="hr-precip">' + (entries[e].pp > 0 ? svgIcon("drop", "drop-ic") + entries[e].pp + "%" : "&nbsp;") + "</div>" +
         "</div>";
@@ -1174,7 +1204,11 @@ var WeatherView = {
           ' aria-label="' + label + " " + val +
             (door === "rain" ? ". Show today's rain chances" : ". Show today's temperature curve") + '"';
       } else {
-        attrs += ' aria-label="' + label + " " + val + '"';
+        /* role="img": the chip is one glyph + one value with the words
+           living in the label — a div with no role hides aria-label from
+           AT entirely, and role="img" makes the whole tile speak its
+           label (the same pattern rangePair/aqPill already use) */
+        attrs += ' role="img" aria-label="' + label + " " + val + '"';
       }
       return '<div class="wx-stat"' + attrs + ">" +
         '<span class="s-label">' + svgIcon(icon) + "</span>" +
@@ -1248,11 +1282,18 @@ var WeatherView = {
         var dpp = (d.daily.precipitation_probability_max && d.daily.precipitation_probability_max[k] !== undefined)
           ? d.daily.precipitation_probability_max[k] : null;
         var dayLbl = UV.dayHeadLabel(d, k);
+        /* the label carries the forecast, not just the door action (A10):
+           condition, high/low and rain are the card's whole content, and
+           wmo()'s word + the numbers below are already in hand */
+        var daySay = "Show " + esc(dayLbl) + " hour by hour — " + esc(dw[0]) +
+          ", high " + Math.round(d.daily.temperature_2m_max[k]) +
+          ", low " + Math.round(d.daily.temperature_2m_min[k]) +
+          (dpp !== null ? ", " + dpp + " percent rain" : "");
         dh +=
           '<div class="day-card' + (k === 0 ? " today" : "") + (k === this.day ? " sel" : "") + '"' +
             ' data-k="' + k + '" role="button" tabindex="0"' +
             ' title="Hour by hour — ' + esc(dayLbl) + '"' +
-            ' aria-label="Show ' + esc(dayLbl) + ' hour by hour">' +
+            ' aria-label="' + daySay + '">' +
             '<div class="day-dow">' + dowLbl + "</div>" +
             '<div class="day-ic">' + dw[1] + "</div>" +
             '<div class="day-hi">' + Math.round(d.daily.temperature_2m_max[k]) + "°</div>" +
@@ -1477,8 +1518,12 @@ var Alerts = {
     var html = "";
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
+      /* the severity word rides the title: the cards have room for it,
+         and it keeps the tint from being the only severity signal */
       html += '<div class="alert-card sev' + a.sev + '">' + svgIcon(a.icon) +
-        '<div><div class="al-title">' + esc(a.title) +
+        '<div><div class="al-title"><span class="al-sev">' +
+        (a.sev === 2 ? "Severe" : "Heads-up") + "</span>" +
+        esc(a.title) +
         (a.official ? ' <span class="al-src">NWS</span>' : "") + "</div>" +
         '<div class="al-detail">' + esc(a.detail) + "</div></div></div>";
     }
@@ -1487,22 +1532,35 @@ var Alerts = {
 
   /* the glance strips (clock + showcase card): the worst alert's glyph in
      its severity colour, plus the count when there is more than one. No
-     words — the tint says severe-or-not, the glyph says what kind, the
-     number says how many; the titles live in the aria-label and in the
-     weather view's cards, one tap away. */
+     words — the glyph says what kind, the number says how many, the ring
+     (CSS, sev2 only) says severe without leaning on hue, and the small
+     chevron says "this is a door"; the titles live in the aria-label —
+     and the tooltip — and in the weather view's cards, one tap away. */
   strip: function (list) {
     if (!list.length) return "";
     return svgIcon(list[0].icon) +
-      (list.length > 1 ? '<span class="al-n">' + list.length + "</span>" : "");
+      (list.length > 1 ? '<span class="al-n">' + list.length + "</span>" : "") +
+      '<span class="al-chev" aria-hidden="true">' + svgIcon("chevR") + "</span>";
   },
 
   /* push the list onto every surface at once */
   render: function () {
-    var l = this.list, sev2 = !!(l.length && l[0].sev === 2);
+    var l = this.list;
+    /* severity first: the strips paint list[0]'s glyph and tint, but
+       Alerts.from() pushes in a fixed kind order and the NWS path keeps
+       the server's — a sev-1 snow line ahead of sev-2 gusts would paint
+       the strip amber while a severe alert sat in the list. Sort desc
+       (stable: equal severities keep their onset order) before anything
+       picks, labels or paints. */
+    l.sort(function (a, b) { return b.sev - a.sev; });
+    var sev2 = !!(l.length && l[0].sev === 2);
     /* the strips show no words, so the words go here: one label naming
-       every alert and the view the strip opens */
+       the severity grade, every alert and the view the strip opens; the
+       tooltip carries the same sentence for mouse users */
     var label = l.length
-      ? l.length + (l.length > 1 ? " weather alerts" : " weather alert") + " — " +
+      ? l.length + " " + (sev2
+          ? (l.length > 1 ? "severe weather alerts" : "severe weather alert")
+          : (l.length > 1 ? "weather heads-ups" : "weather heads-up")) + " — " +
         l.map(function (a) { return esc(a.title); }).join("; ") +
         ". Opens the weather view."
       : "";
@@ -1513,6 +1571,7 @@ var Alerts = {
       ck.hidden = !l.length;
       ck.className = "ck-alerts" + (sev2 ? " sev2" : "");
       ck.innerHTML = l.length ? this.strip(l) : "";
+      ck.title = label;
       if (l.length) ck.setAttribute("aria-label", label);
       else ck.removeAttribute("aria-label");
     }
@@ -1521,6 +1580,7 @@ var Alerts = {
       sp.hidden = !l.length;
       sp.className = "wxh-alert" + (sev2 ? " sev2" : "");
       sp.innerHTML = l.length ? this.strip(l) : "";
+      sp.title = label;
       if (l.length) sp.setAttribute("aria-label", label);
       else sp.removeAttribute("aria-label");
     }
@@ -1611,7 +1671,7 @@ var AirQuality = {
     var v = this.value();
     if (v === null) return "";
     var b = this.band(v);
-    return '<div class="wx-stat" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
+    return '<div class="wx-stat" role="img" title="Air quality — ' + b.long + '" aria-label="Air quality ' + v + ", " + b.long + '">' +
       '<span class="s-label">' + svgIcon("air") + "</span>" +
       '<span class="s-val" style="color:' + bandInk(b) + '">' + v + "</span></div>";
   }
@@ -2469,6 +2529,25 @@ var RadarView = {
       self.setZoom(self.z + (e.deltaY < 0 ? 1 : -1), e);
     }, { passive: false });
     map.addEventListener("dblclick", function (e) { self.setZoom(self.z + 1, e); });
+    /* the keyboard pan (2.1.1): with the map focused, an arrow press is
+       the drag — the view steps a short way each press. (Zoom already
+       has its own +/− buttons.) */
+    map.addEventListener("keydown", function (e) {
+      var s = 100, dx = 0, dy = 0;   /* s: pixels the view steps per press */
+      if (e.key === "ArrowLeft") dx = -s;
+      else if (e.key === "ArrowRight") dx = s;
+      else if (e.key === "ArrowUp") dy = -s;
+      else if (e.key === "ArrowDown") dy = s;
+      else return;
+      e.preventDefault();
+      self.cancelGlide();
+      var c = self.project(self.lat, self.lon, self.z);
+      var n = Math.pow(2, self.z);
+      var p = self.unproject(clamp(c.x + dx / 256, 0, n), clamp(c.y + dy / 256, 0, n), self.z);
+      self.lat = clamp(p.lat, -85, 85);
+      self.lon = ((p.lon + 180) % 360 + 360) % 360 - 180;
+      self.queueLayout();
+    });
     window.addEventListener("resize", function () { if (self.onScreen()) self.layout(); });
   },
 
@@ -2500,6 +2579,27 @@ var RadarView = {
     });
     track.addEventListener("pointerup", function () { scrubbing = false; });
     track.addEventListener("pointercancel", function () { scrubbing = false; });
+    /* the keyboard path (2.1.1): the track is a slider — arrows step the
+       timeline frame by frame, Page keys take bigger strides, Home/End
+       reach the ends. Stepping pauses the loop, exactly like a grab. */
+    track.addEventListener("keydown", function (e) {
+      var n = self.frames.length, i = self.idx;
+      if (!n) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowDown") i -= 1;
+      else if (e.key === "ArrowRight" || e.key === "ArrowUp") i += 1;
+      else if (e.key === "PageDown") i -= 5;
+      else if (e.key === "PageUp") i += 5;
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = n - 1;
+      else return;
+      e.preventDefault();
+      i = clamp(i, 0, n - 1);
+      if (i !== self.idx) {
+        if (self.playing) self.stopPlay();
+        self.idx = i;
+        self.setFrame(i);
+      }
+    });
   },
 
   /* one segment per frame: past and nowcast tinted apart, the frame in
@@ -2516,6 +2616,9 @@ var RadarView = {
     }
     track.innerHTML = html;
     track.hidden = false;
+    /* the slider's range: one value per frame, indices only */
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", String(n - 1));
   },
 
   syncScrub: function () {
@@ -2523,6 +2626,17 @@ var RadarView = {
     if (!track || track.hidden) return;
     var segs = track.children;
     for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("on", i === this.idx);
+    /* the slider's spoken value (4.1.2): the frame's time, flagged as a
+       forecast when the playhead is inside the nowcast run — the words
+       the frame HUD already shows, so a drag and an arrow-step read the
+       same */
+    var f = this.frames[this.idx];
+    track.setAttribute("aria-valuenow", String(this.idx));
+    if (f) {
+      var t = Time.short(new Date(f.time * 1000));
+      if (this.idx >= this.nowcastStart) t += ", forecast";
+      track.setAttribute("aria-valuetext", t);
+    }
   },
 
   /* ---- frame animation ----
@@ -2533,6 +2647,11 @@ var RadarView = {
     if (this.frames.length < 2) return;
     this.playing = true;
     this.els.play.innerHTML = svgIcon("pause");
+    /* the button's name and state ride the icon: a screen that swapped
+       the glyph but kept saying "Animate frames" desyncs state from name */
+    this.els.play.title = "Pause frames";
+    this.els.play.setAttribute("aria-label", "Pause frames");
+    this.els.play.setAttribute("aria-pressed", "true");
     var self = this;
     this.timer = setInterval(function () {
       /* an off-screen map burns no frames: switching views parks the
@@ -2547,7 +2666,12 @@ var RadarView = {
   },
   stopPlay: function () {
     this.playing = false;
-    if (this.els.play) this.els.play.innerHTML = svgIcon("play");
+    if (this.els.play) {
+      this.els.play.innerHTML = svgIcon("play");
+      this.els.play.title = "Animate frames";
+      this.els.play.setAttribute("aria-label", "Animate frames");
+      this.els.play.setAttribute("aria-pressed", "false");
+    }
     clearInterval(this.timer);
   },
   setFrame: function (i) {
@@ -2589,13 +2713,19 @@ var RadarPopup = {
     if (!this.els.pop) return;
     this.els.back.onclick = function () { RadarPopup.close(); };
     this.els.close.onclick = function () { RadarPopup.close(); };
+    /* Capture phase, and that is the whole trick: this listener then
+       runs BEFORE the sheets' own Escape handlers (registered later in
+       boot, bubbling), so while the go confirmation sits on top the
+       backdrop is still up and the map yields — and the keypress that
+       closes the go sheet can never ALSO close the radar underneath,
+       at any press speed. */
     document.addEventListener("keydown", function (e) {
       /* the go confirmation can sit on top of the popup (the source
          link); while it's up, Escape belongs to it — not to the map
-         underneath, which has no Escape of its own to yield to */
+         underneath */
       if (e.key === "Escape" && RadarPopup.isOpen() &&
           !$("#go-backdrop").classList.contains("show")) RadarPopup.close();
-    });
+    }, true);
   },
 
   isOpen: function () {
@@ -2604,8 +2734,18 @@ var RadarPopup = {
 
   open: function () {
     if (!this.els || !this.els.pop) return;
+    /* a true modal, same rails as Settings (A11): focus moves in, the
+       dashboard behind goes inert, and the opener gets focus back on
+       close. Close is the first stop — the way out, then the map. */
+    this._return = document.activeElement;
     this.els.back.classList.add("show");
     this.els.pop.classList.add("show");
+    setModalInert(true);
+    var closer = this.els.close;
+    requestAnimationFrame(function () {
+      if (!RadarPopup.isOpen()) return;
+      try { closer.focus(); } catch (err) {}
+    });
     /* the popup's box is the map's new size the instant .show lands —
        show() schedules a layout of its own, and this one fills the
        tiles before the scale-in has even started */
@@ -2614,9 +2754,17 @@ var RadarPopup = {
   },
 
   close: function () {
-    if (!this.els || !this.els.pop) return;
+    /* guarded on isOpen: a close call that lands while the popup is
+       already down must not release another modal's inert (Settings can
+       be up when App.show drags the radar down) */
+    if (!this.els || !this.els.pop || !this.els.pop.classList.contains("show")) return;
     this.els.back.classList.remove("show");
     this.els.pop.classList.remove("show");
+    setModalInert(false);
+    if (this._return && this._return.focus) {
+      try { this._return.focus(); } catch (err) {}
+    }
+    this._return = null;
     RadarView.userPaused = false;   /* closing the popup is a fresh intent */
     RadarView.hide();
   }
@@ -2865,13 +3013,27 @@ var NewsView = {
   render: function (listEl) {
     if (!this.items) return;
     listEl = listEl || this.els.list;
+    /* every source switched off is a choice, not a bug: say so, and put
+       the door back to Settings (U7) — a blank page is indistinguishable
+       from breakage, and the chip row is an easy thing to forget */
+    if (!this.items.length && !this.enabled().length) {
+      listEl.innerHTML = '<div class="error-card"><div class="err-title">All news sources are off</div>' +
+        '<div class="err-detail">Turn some on in Settings to bring the feed back.</div>' +
+        '<button class="btn" id="hn-open-set">Open Settings</button></div>';
+      var ob = listEl.querySelector("#hn-open-set");
+      if (ob) ob.onclick = function () { App.openSettings(); };
+      return;
+    }
     var html = "";
     for (var i = 0; i < this.items.length; i++) {
       var it = this.items[i];
       var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
       var icon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
       var bits = [];
-      if (it.score) bits.push(icon + " " + esc(it.score));
+      /* the score's kicker glyph is decoration: read aloud it is "black
+         up-pointing triangle 123" noise (A15) — hide the glyph, keep the
+         number, and let the word carry the meaning */
+      if (it.score) bits.push('<span aria-hidden="true">' + icon + "</span> " + esc(it.score));
       /* the description rides early: for a GitHub repo it is the thing
          worth reading, and at the tail of the meta line it used to be
          the first thing nobody saw */
@@ -2931,6 +3093,11 @@ var FoodSheet = {
     };
     this.els.back.onclick = function () { FoodSheet.close(); };
     this.els.cancel.onclick = function () { FoodSheet.close(); };
+    /* the day sheets had Escape and focus-restore from the start; this
+       sheet shipped without them (A11) — same rails as UVSheet below */
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && FoodSheet.els.sheet.classList.contains("show")) FoodSheet.close();
+    });
   },
 
   open: function (meal) {
@@ -2943,14 +3110,24 @@ var FoodSheet = {
     this.els.name.textContent = meal.strMeal || "";
     this.els.recipe.href = recipe;
     this.els.search.href = search;
+    this._return = document.activeElement;
     this.els.back.classList.add("show");
     this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (FoodSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
   },
 
   close: function () {
     if (!this.els) return;
     this.els.back.classList.remove("show");
     this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
   }
 };
 
@@ -3559,6 +3736,14 @@ var GoSheet = {
     };
     this.els.back.onclick = function () { GoSheet.close(); };
     this.els.cancel.onclick = function () { GoSheet.close(); };
+    /* Escape and focus-restore, the same rails the day sheets ride (A11):
+       this sheet used to close on backdrop-click or Cancel only. (The
+       radar's Escape listener watches in the capture phase and yields
+       while this sheet is up, so one keypress closes one sheet — at any
+       press speed.) */
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && GoSheet.els.sheet.classList.contains("show")) GoSheet.close();
+    });
     /* one capture listener for the whole page: everything outbound
        passes through here before anything else can act on the click */
     document.addEventListener("click", function (e) {
@@ -3567,7 +3752,11 @@ var GoSheet = {
       if (t.closest("#go-sheet, #fs-sheet, #settings")) return;  /* deliberate */
       var a = t.closest("a[href^='http']");
       if (!a) return;
-      var woke = Chrome._wakeAt && Date.now() - Chrome._wakeAt < 900;
+      /* the wake window is one value for the whole page (wokeRecently,
+         700ms) — this capture listener used to keep its own private
+         900ms copy, so the same tap could be swallowed here and acted
+         on everywhere else */
+      var woke = wokeRecently();
       var swiped = Date.now() - (ShowcaseView._swipedAt || 0) < 660;
       e.preventDefault();
       e.stopPropagation();
@@ -3579,14 +3768,24 @@ var GoSheet = {
   ask: function (url, label) {
     this.els.name.textContent = label;
     this.els.open.href = url;
+    /* re-asking while open keeps the original opener as the return
+       target — the sheet hasn't gone anywhere in between */
+    if (!this.els.sheet.classList.contains("show")) this._return = document.activeElement;
     this.els.back.classList.add("show");
     this.els.sheet.classList.add("show");
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (GoSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
   },
 
   close: function () {
     if (!this.els) return;
     this.els.back.classList.remove("show");
     this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
   }
 };
 function goLabel(a) {
@@ -3774,9 +3973,16 @@ var ShowcaseView = {
     });
   },
 
+  /* the pager pills: the .on tint is the sighted state, aria-current the
+     same state for AT — which card is showing was visual-only before */
   markSegs: function () {
     var segs = this.els.segs.children;
-    for (var k = 0; k < segs.length; k++) segs[k].classList.toggle("on", k === this.idx);
+    for (var k = 0; k < segs.length; k++) {
+      var on = k === this.idx;
+      segs[k].classList.toggle("on", on);
+      if (on) segs[k].setAttribute("aria-current", "true");
+      else segs[k].removeAttribute("aria-current");
+    }
   },
 
   /* the floating pager + arrows: shown for `ms` (0 = stay until told
@@ -4061,7 +4267,9 @@ var ShowcaseView = {
     var srcName = (NEWS_SOURCES[it.src] || {}).name || it.src || "";
     var scoreIcon = it.src === "gh" ? "★" : it.src === "devto" ? "♥" : "▲";
     var bits = [];
-    if (it.score) bits.push(scoreIcon + " " + esc(it.score));
+    /* the kicker glyph is decoration, not speech (A15) — same treatment
+       as the news view's meta line */
+    if (it.score) bits.push('<span aria-hidden="true">' + scoreIcon + "</span> " + esc(it.score));
     if (it.author) bits.push(esc(it.author));
     if (it.t) bits.push(timeAgo(it.t));
     this.els.news.innerHTML = this.card({
@@ -4565,7 +4773,13 @@ var HubMenu = {
       self.close();
     });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") self.close();
+      if (e.key !== "Escape") return;
+      if (!self.els || !self.els.pop.classList.contains("show")) return;
+      self.close();
+      /* Escape is a keyboard gesture, so the focus comes home to the
+         trigger; an outside-click close leaves focus where the click
+         put it */
+      try { self.els.fab.focus(); } catch (err) {}
     });
     this.mark();
   },
@@ -4574,6 +4788,16 @@ var HubMenu = {
     if (!this.els) return;
     this.els.pop.classList.add("show");
     this.els.fab.setAttribute("aria-expanded", "true");
+    /* the keyboard lands inside the menu, on the current view's item —
+       a menu that opens with focus still on the FAB strands Tab users
+       behind it; the frame waits for the visibility flip to take */
+    var self = this;
+    var first = this.els.pop.querySelector(".hub-item.on") ||
+                this.els.pop.querySelector(".hub-item");
+    requestAnimationFrame(function () {
+      if (!self.els || !self.els.pop.classList.contains("show") || !first) return;
+      try { first.focus(); } catch (err) {}
+    });
   },
 
   /* idempotent, and safe to call before init or without the markup —
@@ -4591,11 +4815,15 @@ var HubMenu = {
   },
 
   /* highlight the item for the view on screen (App.show calls this;
-     on the clock the clock item lights, like anywhere else) */
+     on the clock the clock item lights, like anywhere else). aria-current
+     is the same state for AT — the accent tint alone is visual-only. */
   mark: function () {
     if (!this.els) return;
     $$("#hub-pop .hub-item").forEach(function (b) {
-      b.classList.toggle("on", b.getAttribute("data-view") === App.current);
+      var on = b.getAttribute("data-view") === App.current;
+      b.classList.toggle("on", on);
+      if (on) b.setAttribute("aria-current", "true");
+      else b.removeAttribute("aria-current");
     });
   }
 };
@@ -4667,9 +4895,9 @@ var App = {
     /* settings modal */
     $("#gear-btn").onclick = function () { self.openSettings(); };
     $("#loc-btn").onclick = function () { self.openSettings(); };
-    $("#set-cancel").onclick = function () { $("#modal-backdrop").classList.remove("show"); };
+    $("#set-cancel").onclick = function () { self.closeSettings(); };
     $("#modal-backdrop").onclick = function (e) {
-      if (e.target === $("#modal-backdrop")) $("#modal-backdrop").classList.remove("show");
+      if (e.target === $("#modal-backdrop")) self.closeSettings();
     };
     $("#set-save").onclick = function () { self.saveSettings(); };
     $("#set-gps").onclick = function () { self.useGPS(); };
@@ -4710,31 +4938,41 @@ var App = {
       b.onclick = function () { self.segPick("#set-nidle", b); };
     });
     $$("#set-news .chip").forEach(function (b) {
-      b.onclick = function () { b.classList.toggle("on"); };
+      b.onclick = function () {
+        b.classList.toggle("on");
+        b.setAttribute("aria-pressed", b.classList.contains("on") ? "true" : "false");
+      };
     });
 
     /* saved places: delegated, because openSettings rebuilds the chips */
     $("#set-places").addEventListener("click", function (e) {
       var t = e.target;
-      var chip = t.closest ? t.closest(".chip") : null;
-      if (!chip) return;
-      var i = parseInt(chip.getAttribute("data-i"), 10);
-      if (t.closest && t.closest(".chip-x")) {
+      /* the remove × is its own button now (A9), and it never deletes on
+         the first tap (U6): the first press arms it — the glyph swaps to
+         "Remove?" — and only a second press inside the window removes. */
+      var xb = t.closest ? t.closest(".chip-x") : null;
+      if (xb) {
+        if (!xb.classList.contains("arm")) { self.armRemove(xb); return; }
         var pl = Store.settings.places;
         if (!Array.isArray(pl)) { self.renderPlaces(); return; }
-        if (!isNaN(i) && i >= 0 && i < pl.length) {
-          var gone = pl[i];
-          pl.splice(i, 1); Store.save();
+        var xi = parseInt(xb.getAttribute("data-x"), 10);
+        if (!isNaN(xi) && xi >= 0 && xi < pl.length) {
+          var gone = pl[xi];
+          pl.splice(xi, 1); Store.save();
           /* the removed place's per-location caches are unreachable now;
              the place being viewed keeps its live last-good copy */
           if (gone && typeof gone.lat === "number" && placeKey(gone) !== Store.locKey()) {
             Store.dropL("weather", gone.lat, gone.lon);
             Store.dropL("aq", gone.lat, gone.lon);
           }
+          toast("Removed " + ((gone && gone.label) || "place"));
         }
         self.renderPlaces();
         return;
       }
+      var chip = t.closest ? t.closest(".chip") : null;
+      if (!chip) return;
+      var i = parseInt(chip.getAttribute("data-i"), 10);
       if (chip.id === "set-place-add") { self.addPlace(); return; }
       if (!isNaN(i)) self.switchPlace(i);
     });
@@ -4760,7 +4998,7 @@ var App = {
        focus, or typing in Settings would swap the view behind the dialog */
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
-        $("#modal-backdrop").classList.remove("show");
+        if ($("#modal-backdrop").classList.contains("show")) self.closeSettings();
         return;
       }
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -4830,8 +5068,9 @@ var App = {
     $("#set-cal").value = s.calendarUrl || "";
     var ns = s.newsSources || {};
     $$("#set-news .chip").forEach(function (b) {
-      if (ns[b.getAttribute("data-v")] !== false) b.classList.add("on");
-      else b.classList.remove("on");
+      var on = ns[b.getAttribute("data-v")] !== false;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
     });
     this.renderPlaces();
     var alt = Sky.currentAlt(new Date());
@@ -4844,17 +5083,65 @@ var App = {
       " · " + Wake.status() +
       " · build " + BUILD;
     $("#set-health").textContent = feedHealth();
+    this.clearFieldErrors();
     $("#modal-backdrop").classList.add("show");
+    /* a true modal: focus moves into the dialog and the dashboard behind
+       it goes inert (A11). Focus lands on the panel itself, so the dialog
+       is announced without popping a tablet keyboard open under a
+       settings glance; whatever opened it gets focus back on close. */
+    this._setReturn = document.activeElement;
+    setModalInert(true);
+    var panel = $("#settings");
+    requestAnimationFrame(function () {
+      if (!$("#modal-backdrop").classList.contains("show")) return;
+      try { panel.focus(); } catch (err) {}
+    });
   },
 
+  /* every close path (Cancel, backdrop, Escape, Save) goes through here,
+     so focus-restore and the inert release can't be forgotten on one */
+  closeSettings: function () {
+    $("#modal-backdrop").classList.remove("show");
+    setModalInert(false);
+    if (this._setReturn && this._setReturn.focus) {
+      try { this._setReturn.focus(); } catch (err) {}
+    }
+    this._setReturn = null;
+  },
+
+  /* validation lands in two channels (A5): the toast everyone sees, and
+     a visually-hidden role="alert" plus aria-invalid on the offending
+     fields, so a screen reader is pointed at WHERE the problem is */
+  markFieldError: function (sels, msg) {
+    ["#set-lat", "#set-lon", "#set-night-from", "#set-night-to"].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.removeAttribute("aria-invalid");
+    });
+    (sels || []).forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.setAttribute("aria-invalid", "true");
+    });
+    $("#set-err").textContent = msg || "";
+  },
+  clearFieldErrors: function () { this.markFieldError([], ""); },
+
+  /* segmented controls: the .on class is the sighted state, aria-pressed
+     the same state for AT (the segments are toggle buttons in a labelled
+     group — not radios: arrow keys already belong to view-stepping, and
+     a radio group would owe arrow-key navigation it doesn't have) */
   segPick: function (sel, btn) {
-    $$(sel + " button").forEach(function (b) { b.classList.remove("on"); });
+    $$(sel + " button").forEach(function (b) {
+      b.classList.remove("on");
+      b.setAttribute("aria-pressed", "false");
+    });
     btn.classList.add("on");
+    btn.setAttribute("aria-pressed", "true");
   },
   segMark: function (sel, val) {
     $$(sel + " button").forEach(function (b) {
-      if (b.getAttribute("data-v") === val) b.classList.add("on");
-      else b.classList.remove("on");
+      var on = b.getAttribute("data-v") === val;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
     });
   },
   segValue: function (sel) {
@@ -4870,21 +5157,31 @@ var App = {
        be saved before geolocation ever succeeds */
     var latRaw = $("#set-lat").value.trim(), lonRaw = $("#set-lon").value.trim();
     if ((latRaw === "") !== (lonRaw === "")) {
+      this.markFieldError([latRaw === "" ? "#set-lat" : "#set-lon"],
+        "Enter both latitude and longitude, or leave both empty");
       toast("Enter both latitude and longitude, or leave both empty");
       return;
     }
     var lat = latRaw === "" ? null : parseFloat(latRaw);
     var lon = lonRaw === "" ? null : parseFloat(lonRaw);
-    if ((lat !== null && (isNaN(lat) || lat < -90 || lat > 90)) ||
-        (lon !== null && (isNaN(lon) || lon < -180 || lon > 180))) {
+    var badLat = lat !== null && (isNaN(lat) || lat < -90 || lat > 90);
+    var badLon = lon !== null && (isNaN(lon) || lon < -180 || lon > 180);
+    if (badLat || badLon) {
+      var bad = [];
+      if (badLat) bad.push("#set-lat");
+      if (badLon) bad.push("#set-lon");
+      this.markFieldError(bad, "Please enter a valid latitude (-90..90) and longitude (-180..180)");
       toast("Please enter a valid latitude (-90..90) and longitude (-180..180)");
       return;
     }
     var nFrom = $("#set-night-from").value, nTo = $("#set-night-to").value;
     if (NightMode.minutes(nFrom) === null || NightMode.minutes(nTo) === null) {
+      this.markFieldError(["#set-night-from", "#set-night-to"],
+        "Night mode needs two times of day, like 20:00 and 06:00");
       toast("Night mode needs two times of day, like 20:00 and 06:00");
       return;
     }
+    this.clearFieldErrors();
     s.nightOn = this.segValue("#set-night") !== "0";
     s.nightFrom = nFrom;
     s.nightTo = nTo;
@@ -4893,7 +5190,10 @@ var App = {
     s.lon = lon === null ? null : Math.round(lon * 10000) / 10000;
     s.label = $("#set-label").value.trim();
     s.timeFmt = this.segValue("#set-fmt") || "auto";
-    s.units = this.segValue("#set-units") || "metric";
+    /* the fallback matches the Store default ("imperial", app.js Store
+       settings): a segment that fails to mark must not silently flip
+       every temperature and wind readout to the other system (U17b) */
+    s.units = this.segValue("#set-units") || "imperial";
     s.glassTint = this.segValue("#set-glass") || "clear";
     s.lite = this.segValue("#set-lite") === "lite";
     s.splitInterval = parseInt(this.segValue("#set-rot") || "20", 10);
@@ -4908,7 +5208,7 @@ var App = {
     s.calendarUrl = $("#set-cal").value.trim();
     if (s.calendarUrl !== calBefore) { Calendar.data = null; Calendar.lastFetch = 0; Calendar.refresh(false); }
     Store.save();
-    $("#modal-backdrop").classList.remove("show");
+    this.closeSettings();
     this.updateLocLabel();
     toast("Settings saved");
 
@@ -4996,11 +5296,47 @@ var App = {
     var html = "", i;
     for (i = 0; i < pl.length; i++) {
       var act = pl[i].lat === Store.settings.lat && pl[i].lon === Store.settings.lon;
-      html += '<button class="chip' + (act ? " on" : "") + '" data-i="' + i + '">' +
-        esc(pl[i].label) + '<span class="chip-x" title="Remove this place">×</span></button>';
+      /* the switch chip and its remove × are sibling buttons now (A9):
+         two real Tab stops, two accessible names — the old inline ×
+         could only be pressed with a pointer, and it folded a stray "×"
+         into the chip's name. The wrapper keeps the joined-pill look. */
+      html += '<span class="place-chip">' +
+        '<button class="chip' + (act ? " on" : "") + '" data-i="' + i + '"' +
+        ' aria-label="' + (act ? esc(pl[i].label) + ", current location"
+                               : "Switch to " + esc(pl[i].label)) + '">' +
+        esc(pl[i].label) + "</button>" +
+        '<button class="chip-x" data-x="' + i + '"' +
+        ' aria-label="Remove ' + esc(pl[i].label) + '" title="Remove this place">×</button>' +
+        "</span>";
     }
     html += '<button class="chip add" id="set-place-add">＋ save current</button>';
     $("#set-places").innerHTML = html;
+  },
+
+  /* U6's friction on the remove ×: the first press only arms it — the
+     glyph swaps to "Remove?" and a short window opens; a second press
+     inside the window deletes. Expiry (or the next renderPlaces) stands
+     the armed chip back down, so a walked-away confirm never lingers. */
+  armRemove: function (btn) {
+    var self = this;
+    $$("#set-places .chip-x.arm").forEach(function (b) { if (b !== btn) self.disarmRemove(b); });
+    var pl = Store.settings.places, xi = parseInt(btn.getAttribute("data-x"), 10);
+    var nm = (Array.isArray(pl) && pl[xi] && pl[xi].label) || "this place";
+    btn.classList.add("arm");
+    btn.textContent = "Remove?";
+    btn.setAttribute("aria-label", "Confirm removal of " + nm);
+    btn._armT = setTimeout(function () { self.disarmRemove(btn); }, 4000);
+  },
+
+  disarmRemove: function (btn) {
+    if (!btn) return;
+    clearTimeout(btn._armT);
+    if (!btn.classList.contains("arm")) return;
+    var pl = Store.settings.places, xi = parseInt(btn.getAttribute("data-x"), 10);
+    var nm = (Array.isArray(pl) && pl[xi] && pl[xi].label) || "this place";
+    btn.classList.remove("arm");
+    btn.textContent = "×";
+    btn.setAttribute("aria-label", "Remove " + nm);
   },
 
   addPlace: function () {
@@ -5594,7 +5930,7 @@ function boot() {
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
                   Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
-                  UV: UV, UVSheet: UVSheet, HourToday: HourToday,
+                  UV: UV, UVSheet: UVSheet, HourToday: HourToday, FoodSheet: FoodSheet,
                   TempSheet: TempSheet, RainSheet: RainSheet, Wake: Wake,
                   RadarPopup: RadarPopup };
 }

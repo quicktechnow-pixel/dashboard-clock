@@ -295,6 +295,13 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
 .section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+/* the day pager flanking the hour strip: arrows step through the week's
+   days and the title between them always names the day on show */
+.daynav-row { display: flex; align-items: center; gap: 10px; margin: 14px 4px 8px; }
+#view-weather .daynav-row .section-title { flex: 1; margin: 0; text-align: center; }
+.day-nav { width: 40px; height: 40px; padding: 0; border-radius: 50%; justify-content: center; }
+.day-nav .ic { width: 19px; height: 19px; }
+.day-nav:disabled { opacity: 0.32; }
 .hr-wrap { position: relative; }
 .scroll-x {
   display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden;
@@ -337,6 +344,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .daily-row::-webkit-scrollbar-thumb { background: var(--card-line); border-radius: 3px; }
 .day-card {
   flex: 0 0 auto; width: 96px; padding: 12px 4px; text-align: center; border-radius: 16px;
+  cursor: pointer;
   background:
     linear-gradient(var(--ctl-fill), var(--ctl-fill)) padding-box,
     linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
@@ -344,6 +352,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   box-shadow: 0 4px 14px rgba(0,0,0,0.20), inset 0 1px 0 var(--glass-inset-top);
 }
 .day-card.today { box-shadow: 0 6px 18px rgba(0,0,0,0.24), inset 0 1px 0 var(--glass-inset-top), 0 0 0 1.5px var(--accent); }
+/* the week's cards are doors: tapping one pages the hour strip above to
+   that day. The ring follows the pager in bright ink — distinct from the
+   accent ring the Today card wears as a label of its own */
+.day-card.sel { box-shadow: 0 6px 18px rgba(0,0,0,0.24), inset 0 1px 0 var(--glass-inset-top), 0 0 0 2px var(--fg); }
+.day-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .day-dow { font-size: 15px; color: var(--fg-dim); letter-spacing: 0.04em; }
 .day-ic { font-size: 34px; margin: 7px 0; filter: drop-shadow(0 4px 12px rgba(var(--accent-rgb), 0.3)); }
 .day-hi { font-size: 20px; font-weight: 600; }
@@ -362,6 +375,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   #view-weather .wx-temp { font-size: clamp(56px, 11vmin, 104px); }
   #view-weather .wx-stats { margin-top: clamp(8px, 1.6vmin, 16px); }
   #view-weather .section-title { margin: 10px 4px 6px; }
+  #view-weather .daynav-row { margin: 10px 4px 6px; }
 }
 .tzwarn {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -504,7 +518,18 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   visibility: hidden;
   transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1), visibility 0s linear 0.28s; }
 #uv-sheet.show, #temp-sheet.show, #rain-sheet.show { visibility: visible; transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1); }
-#uv-name, #temp-name, #rain-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
+/* the UV title sits inside .uv-head below, which carries the top padding;
+   the temperature and rain titles are still plain rows and keep theirs */
+#uv-name { text-align: center; font-size: 17px; font-weight: 600; }
+#temp-name, #rain-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 0; }
+/* the head: the arrows page the curve through the coming days and the
+   title between them names the day on show, the sub-line under it
+   dates that day and counts the position in the week */
+.uv-head { display: flex; align-items: center; gap: 10px; padding: 6px 4px 0; }
+.uv-headtext { flex: 1; min-width: 0; text-align: center; }
+#uv-sheet .uv-nav { width: 40px; height: 40px; flex: 0 0 auto; padding: 0; border-radius: 50%; justify-content: center; }
+#uv-sheet .uv-nav .ic { width: 19px; height: 19px; }
+#uv-sheet .uv-nav:disabled { opacity: 0.32; }
 #uv-peak, #temp-peak, #rain-peak { display: flex; align-items: baseline; justify-content: center; gap: 10px; padding: 2px 8px 0; }
 .uv-peak-num, .temp-peak-num, .rain-peak-num { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .uv-peak-band, .temp-peak-band, .rain-peak-band { font-size: 18px; font-weight: 600; color: var(--fg-dim); }

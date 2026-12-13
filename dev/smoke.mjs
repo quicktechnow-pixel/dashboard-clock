@@ -219,6 +219,53 @@ try {
     });
     ok("rain: showcase line opens the sheet", spRn.line && spRn.open, JSON.stringify(spRn));
 
+    /* UV pager: the arrows walk the curve through the week and the title
+       always names the day on show, dated and counted */
+    const uvp = await page.evaluate(() => {
+      const chip = document.querySelector("#wx-now [data-wxuv]");
+      if (!chip) return { chip: false };
+      chip.click();
+      const name = () => document.getElementById("uv-name").textContent;
+      const out = { chip: true, today: name(), barsToday: document.querySelectorAll("#uv-chart .uv-bar").length };
+      document.getElementById("uv-next").click();
+      out.next = name();
+      out.sub = document.getElementById("uv-sub").textContent;
+      out.barsNext = document.querySelectorAll("#uv-chart .uv-bar").length;
+      out.nowTickNext = document.querySelectorAll("#uv-chart .uv-now").length;
+      document.getElementById("uv-prev").click();
+      out.back = name();
+      Dash.UVSheet.close();
+      return out;
+    });
+    ok("uv: arrows page the days", uvp.chip && /Today/.test(uvp.today) && /Tomorrow/.test(uvp.next) &&
+      /Today/.test(uvp.back) && uvp.barsNext >= 20 && uvp.nowTickNext === 0 && /\d \/ \d/.test(uvp.sub),
+      JSON.stringify(uvp));
+
+    /* weather view: the hour strip's pager steps the days, the day cards
+       are doors onto it, and the title names the day on show */
+    const pager = await page.evaluate(() => {
+      const lbl = () => document.getElementById("wx-hr-day").textContent;
+      const sel = () => { const c = document.querySelector("#wx-daily .day-card.sel"); return c ? c.getAttribute("data-k") : null; };
+      Dash.App.show("weather");
+      const out = { first: lbl(), cards: document.querySelectorAll("#wx-daily .day-card").length };
+      document.getElementById("wx-hr-next").click();
+      out.second = lbl();
+      out.sel1 = sel();
+      const c3 = document.querySelector('#wx-daily .day-card[data-k="3"]');
+      if (c3) c3.click();
+      out.fourth = lbl();
+      out.sel3 = sel();
+      document.getElementById("wx-hr-prev").click();
+      document.getElementById("wx-hr-prev").click();
+      document.getElementById("wx-hr-prev").click();
+      out.backToday = lbl();
+      out.sel0 = sel();
+      return out;
+    });
+    ok("weather: day pager pages the hour strip", /Today/.test(pager.first) && pager.cards >= 7 &&
+      /Tomorrow/.test(pager.second) && pager.sel1 === "1" && pager.sel3 === "3" &&
+      /Today/.test(pager.backToday) && pager.sel0 === "0", JSON.stringify(pager));
+
     await page.evaluate(() => { Dash.App.show("weather"); document.getElementById("wx-radar-btn").click(); });
     let frames = false;
     try {

@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v46";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v47";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -156,6 +156,7 @@ var IC = {
   down:    '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
   wind:    '<path d="M9.6 4.6A2 2 0 1 1 11 8H2.5"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2.5"/><path d="M17.5 7.5a2.5 2.5 0 1 1 1.9 4.2H2.5"/>',
   sun:     '<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.6 12h2.2M19.2 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+  moon:    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
   sunset:  '<path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V2.6"/><path d="m9 6 3 3 3-3"/><path d="M2.5 18H5M19 18h2.5"/><path d="M2 21.5h20"/>',
   cloudrain: '<path d="M20 16.6A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><path d="M8 14.5v3.5M12 16v3.5M16 14.5v3.5"/>',
   /* air quality: a gust on the left, particles drifting off to the right */
@@ -3725,14 +3726,18 @@ var ShowcaseView = {
     }
   },
 
-  /* the corner read-out: condition icon, temperature and the day's range.
-     Everything richer (hourly strip, 7 days, sunset, wind %) stays in
-     the tab — this card is for glancing from across the room, so it carries
-     only the big numbers: now (its block is a door — tap for the day's
-     curve), the high/low that still matter, today's peak rain chance and
-     the UV peak (both doors — tap for the day's hours). Late in the day
-     (after 5 pm local) today's numbers are history, so the range line
-     flips to tomorrow's forecast. */
+  /* the corner read-out: the condition's icon and the temperature over
+     one strip of glyph-and-number pills. Everything richer (hourly
+     strip, 7 days, sunset, wind %) stays in the tab — this card is for
+     glancing from across the room, so it carries only the big reads and
+     lets the furniture speak: the condition rides the icon and the
+     card's mood colour, the high/low ride arrows and band colours, the
+     day's peak rain and UV ride tinted pills (doors — tap for the
+     day's hours), the air shows only when the air is the story. The
+     words live in titles and aria-labels now; the card's own label
+     still says the condition aloud. Late in the day (after 5 pm local)
+     today's numbers are history, so the pair flips to tomorrow's and
+     its day glyph turns from the sun to the moon. */
   renderWeather: function () {
     var el = this.els.wx;
     if (!el) return;
@@ -3741,22 +3746,24 @@ var ShowcaseView = {
         '<div class="wxh-meta">Set it in Settings</div>';
       /* no weather to read a mood from: the card wears the sky's accent */
       if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
+      el.setAttribute("aria-label", "Current weather — open the weather view");
       this.fitHub();
       return;
     }
     var d = WeatherView.data;
     if (!d || !d.current) {
       if (!WeatherView.lastFetch) WeatherView.refresh(false);
-      /* shimmer where the numbers will land: icon+temp block, then two lines */
+      /* shimmer where the numbers will land: the icon+temp block, then
+         the strip's bar */
       el.innerHTML =
         '<div class="wxh-skel" aria-hidden="true">' +
           '<div class="r1"><span class="skel ic-b"></span><span class="skel t-b"></span></div>' +
-          '<span class="skel d-b"></span>' +
-          '<span class="skel g-b"></span>' +
+          '<span class="skel s-b"></span>' +
         "</div>";
       /* a place just switched and the refetch is still on the way: the
          previous place's mood must not linger over the shimmer */
       if (this._wxm) { el.classList.remove(this._wxm); this._wxm = null; }
+      el.setAttribute("aria-label", "Current weather — open the weather view");
       this.fitHub();
       return;
     }
@@ -3777,6 +3784,12 @@ var ShowcaseView = {
     var loA = (d.daily && d.daily.temperature_2m_min) || [];
     var hi = hiA[k] !== undefined ? Math.round(hiA[k]) : null;
     var lo = loA[k] !== undefined ? Math.round(loA[k]) : null;
+    /* the card speaks in glyphs and colours: the condition rides the icon
+       and the mood wash, everything else lands on the strip below as a
+       pill. The condition's words stay for anyone asking — in the card's
+       own label, which is where they were always read aloud from. */
+    el.setAttribute("aria-label", "Current weather — " + w[0] + ", " +
+      Math.round(c.temperature_2m) + " degrees. Open the weather view");
     el.innerHTML =
       '<div class="wxh-top" data-wxtemp role="button" tabindex="0"' +
         ' title="Temperature — ' + tb.short + " · tap for the day's curve\"" +
@@ -3785,66 +3798,80 @@ var ShowcaseView = {
         '<div class="wxh-icon">' + w[1] + "</div>" +
         '<div class="wxh-temp">' + Math.round(c.temperature_2m) + "°</div>" +
       "</div>" +
-      '<div class="wxh-desc">' + w[0] + "</div>" +
-      '<div class="wxh-range">' +
-        '<span class="wxh-day">' + (k ? "Tomorrow" : "Today") + "</span>" +
-        '<span class="wxh-nums">' +
-          '<span class="wxh-hi">' + (hi === null ? "–" : hi + "°") + "</span>" +
-          '<span class="wxh-sep">/</span>' +
-          '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
-        "</span>" +
-      "</div>" + this.rainLine() + this.uvLine() + this.aqLine() +
-      '<div class="wxh-btns">' +
-        '<button class="btn" data-wxradar title="Show the rain radar">' + svgIcon("radar") + " Radar</button>" +
+      '<div class="wxh-strip">' +
+        this.rangePair(k, hi, lo) + this.rainPill() + this.uvPill() + this.aqPill() +
+        '<button class="wxh-pill wxh-rad" data-wxradar title="Show the rain radar"' +
+        ' aria-label="Show the rain radar">' + svgIcon("radar") + "</button>" +
       "</div>";
     this.fitHub();
   },
 
-  /* the air line: only when the air is the story (AQI 100+) — the same
-     recipe as the alert strip: a translucent band tint, a coloured glyph,
-     and type that stays readable on both skies */
-  aqLine: function () {
+  /* the high/low pair: arrows say up or down, the comfort band's colour
+     says how it feels — the same palette the temperature sheet speaks
+     in — and a sun-or-moon glyph says whose numbers these are: today's
+     until the evening, tomorrow's after it. */
+  rangePair: function (k, hi, lo) {
+    var day = k ? "Tomorrow" : "Today";
+    var hiB = hi === null ? null : TempSheet.band(hi);
+    var loB = lo === null ? null : TempSheet.band(lo);
+    return '<span class="wxh-tmp" role="img" title="' + day + " — high and low\"" +
+      ' aria-label="' + day + " high " + (hi === null ? "unavailable" : hi) +
+      " degrees, low " + (lo === null ? "unavailable" : lo) + ' degrees">' +
+      '<span class="wxh-dayg" aria-hidden="true">' + svgIcon(k ? "moon" : "sun") + "</span>" +
+      '<span class="wxh-hi"' + (hiB ? ' style="color:' + hiB.col + '"' : "") + ">" +
+        svgIcon("up") + (hi === null ? "–" : hi + "°") + "</span>" +
+      '<span class="wxh-lo"' + (loB ? ' style="color:' + loB.col + '"' : "") + ">" +
+        svgIcon("down") + (lo === null ? "–" : lo + "°") + "</span>" +
+      "</span>";
+  },
+
+  /* the air pill: only when the air is the story (AQI 100+) — the band's
+     tint rides the pill, the glyph takes the band's colour, the number
+     stays foreground. No door here: the weather view's chip is the read,
+     and the label says the band aloud for anyone asking. */
+  aqPill: function () {
     var v = AirQuality.value();
     if (v === null || v < 100) return "";
     var b = AirQuality.band(v);
     var bc = hexToRgb(b.col).join(",");
-    return '<div class="wxh-aq" style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
-      ' title="Air quality — ' + b.long + '">' +
+    return '<div class="wxh-pill wxh-aq" role="img" style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+      ' title="Air quality — ' + b.long + '"' +
+      ' aria-label="Air quality ' + v + ", " + b.short + '">' +
       '<span style="color:' + b.col + '">' + svgIcon("air") + "</span>" +
-      "<span>Air <b>" + v + "</b> · " + b.short + "</span>" +
+      "<span>" + v + "</span>" +
       "</div>";
   },
 
-  /* the rain line: today's peak chance, tinted by band the same way
-     the UV line is — a button, because the tap opens the day's
-     hour-by-hour chances. Gone entirely when the feed carries no
-     precipitation probability at all. */
-  rainLine: function () {
+  /* the rain pill: today's peak chance, tinted by band the same way the
+     UV pill is — a button, because the tap opens the day's hour-by-hour
+     chances. Gone entirely when the feed carries no precipitation
+     probability at all. */
+  rainPill: function () {
     var v = RainSheet.dayMax(WeatherView.data);
     if (v === null) return "";
     var b = RainSheet.band(v);
     var bc = hexToRgb(b.col).join(",");
-    return '<button class="wxh-rain" data-wxrain style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+    return '<button class="wxh-pill" data-wxrain style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
       ' title="Rain — ' + b.short + " · tap for the day's chances\"" +
       " aria-label=\"Rain " + Math.round(v) + " percent, " + b.short + ". Show today's rain chances\">" +
       '<span style="color:' + b.col + '">' + svgIcon("cloudrain") + "</span>" +
-      "<span>Rain <b>" + Math.round(v) + "%</b> · " + b.short + "</span>" +
+      "<span>" + Math.round(v) + "%</span>" +
       "</button>";
   },
 
-  /* the UV line: today's peak, tinted by band the same way the air line
-     is — but a button, because the tap opens the day's hour-by-hour curve.
-     Gone entirely when the feed carries no UV at all. */
-  uvLine: function () {
+  /* the UV pill: today's peak, tinted by band like the rain pill — a
+     button, because the tap opens the day's hour-by-hour curve. Gone
+     entirely when the feed carries no UV at all. */
+  uvPill: function () {
     var v = UV.dayMax(WeatherView.data);
     if (v === null) return "";
     var b = UV.band(v);
     var bc = hexToRgb(b.col).join(",");
-    return '<button class="wxh-uv" data-wxuv style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+    return '<button class="wxh-pill" data-wxuv style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
       ' title="UV index — ' + b.short + " · tap for the day's curve\"" +
       " aria-label=\"UV index " + Math.round(v) + ", " + b.short + ". Show today's UV curve\">" +
       '<span style="color:' + b.col + '">' + svgIcon("sun") + "</span>" +
-      "<span>UV <b>" + Math.round(v) + "</b> · " + b.short + "</span>" +
+      "<span>" + Math.round(v) + "</span>" +
       "</button>";
   },
 

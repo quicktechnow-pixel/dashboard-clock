@@ -213,7 +213,7 @@ const OVERFLOW = () => {
         res.push(sel + " overflows horizontally (" + el.scrollWidth + " > " + el.clientWidth + ")");
     });
   };
-  [".hub-wx", ".wxh-range", ".wxh-aq", ".wxh-alert", ".sp-card-body",
+  [".hub-wx", ".wxh-strip", ".wxh-tmp", ".wxh-aq", ".wxh-alert", ".sp-card-body",
    ".sp-card-title", ".sp-card-desc", ".sp-card-kicker", ".radar-deck"].forEach(check);
   const side = document.querySelector(".hub-side"), stage = document.querySelector(".hub-stage");
   if (side && stage) {
@@ -339,7 +339,7 @@ try {
       await p.evaluate(() => {
         Dash.Alerts.list = [{ icon: "bolt", sev: 2, title: "Severe Thunderstorm Warning", detail: "Until 21:00" }];
         Dash.Alerts.render();
-        Dash.Showcase.toggleRadar();
+        Dash.RadarPopup.open();
       });
       await p.waitForFunction(() => document.querySelectorAll("#rd-scrub .rs-seg").length >= 2,
                               null, { timeout: 8000 }).catch(() => {});
@@ -356,7 +356,7 @@ try {
           collision candidate against the hub column's glass. */
     if (vp.name === "tablet-1280x800") {
       await run("radar-empty", base + "&radar=none", async (p) => {
-        await p.evaluate(() => { Dash.Showcase.toggleRadar(); });
+        await p.evaluate(() => { Dash.RadarPopup.open(); });
         await p.waitForTimeout(600);
       });
 

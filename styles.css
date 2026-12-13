@@ -1075,7 +1075,7 @@ body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] 
    so the empty strip still never shows.) */
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
 body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
-body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size="2"] #view-showcase .wxh-alert .al-more { margin-left: 8px; }
+body[data-text-size="1"] #view-showcase .wxh-alert .al-n, body[data-text-size="2"] #view-showcase .wxh-alert .al-n { margin-left: 8px; }
 /* and the column's glass reaches down into the story band on stages up to
    900px tall: Larger grows the title's second line under the alert strip
    (measured at 1024×768), and the rain line now raises the card at every
@@ -1283,19 +1283,24 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 .ck-alerts .ic { width: 1.2em; height: 1.2em; flex: 0 0 auto; color: #ffb020; }
 .ck-alerts.sev2 { background: rgba(255, 96, 64, 0.12); border-color: rgba(255, 96, 64, 0.5); }
 .ck-alerts.sev2 .ic { color: #ff6040; }
-.al-more { color: var(--fg-dim); font-size: 0.85em; }
-/* the showcase weather card's line */
+/* the count is the strip's only text now: glyph says kind, tint says
+   severity, the number says how many */
+.al-n { font-size: 0.9em; font-weight: 600; color: var(--fg); }
+/* the showcase weather card's pill: the worst alert's glyph and the count,
+   parked under the card and sized to its content — the same grammar as the
+   clock's strip, words living in the label and the weather view's cards */
 .wxh-alert {
+  align-self: flex-start;
   margin-top: 8px; display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; border-radius: 12px;
   background: rgba(255, 176, 32, 0.14);
   border: 1px solid rgba(255, 176, 32, 0.45);
   font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; cursor: pointer;
 }
-/* the "+N more" tail keeps the card's floor too — at 0.85em it used to be
-   the smallest text on the whole display; the dim colour carries the
-   hierarchy now, not the size */
-.wxh-alert .al-more { font-size: 1em; }
+/* the count keeps the card's floor too — at 0.9em it would be the
+   smallest text on the whole display; 1em holds the 20px floor, and the
+   glyph's colour carries the severity */
+.wxh-alert .al-n { font-size: 1em; }
 .wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
 .wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
 .wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }

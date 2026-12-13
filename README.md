@@ -66,10 +66,12 @@ dialog is open.
 
 ## Severe weather alerts
 
-When severe weather is present it shows on the clock (a strip under the
-date), on the showcase (a line in the weather card) and as cards at the top
-of the weather view. Tap any of them to jump to the weather view. Where the
-US National Weather Service covers the location (`api.weather.gov`), its
+When severe weather is present it shows as a glance strip under the date on
+the clock and as a line in the showcase's weather card: the worst alert's
+glyph, tinted by severity, plus a count when there is more than one. The
+strips carry no words — the alert names live in their labels and as cards at
+the top of the weather view. Tap either strip to jump to the weather view.
+Where the US National Weather Service covers the location (`api.weather.gov`), its
 live alerts are shown with an NWS tag; everywhere else, warning-grade
 conditions (thunderstorm, ice, heavy snow or rain, storm-force gusts,
 extreme heat or cold) are derived from the Open-Meteo forecast and labelled

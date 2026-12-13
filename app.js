@@ -1391,17 +1391,27 @@ var Alerts = {
     return html;
   },
 
-  /* the one-line strip: the first alert plus a count */
+  /* the glance strips (clock + showcase card): the worst alert's glyph in
+     its severity colour, plus the count when there is more than one. No
+     words — the tint says severe-or-not, the glyph says what kind, the
+     number says how many; the titles live in the aria-label and in the
+     weather view's cards, one tap away. */
   strip: function (list) {
     if (!list.length) return "";
-    var a = list[0];
-    return svgIcon(a.icon) + "<span>" + esc(a.title) + "</span>" +
-      (list.length > 1 ? '<span class="al-more">+' + (list.length - 1) + " more</span>" : "");
+    return svgIcon(list[0].icon) +
+      (list.length > 1 ? '<span class="al-n">' + list.length + "</span>" : "");
   },
 
   /* push the list onto every surface at once */
   render: function () {
     var l = this.list, sev2 = !!(l.length && l[0].sev === 2);
+    /* the strips show no words, so the words go here: one label naming
+       every alert and the view the strip opens */
+    var label = l.length
+      ? l.length + (l.length > 1 ? " weather alerts" : " weather alert") + " — " +
+        l.map(function (a) { return esc(a.title); }).join("; ") +
+        ". Opens the weather view."
+      : "";
     var box = $("#wx-alerts");
     if (box) { box.hidden = !l.length; box.innerHTML = l.length ? this.cards(l) : ""; }
     var ck = $("#ck-alerts");
@@ -1409,12 +1419,16 @@ var Alerts = {
       ck.hidden = !l.length;
       ck.className = "ck-alerts" + (sev2 ? " sev2" : "");
       ck.innerHTML = l.length ? this.strip(l) : "";
+      if (l.length) ck.setAttribute("aria-label", label);
+      else ck.removeAttribute("aria-label");
     }
     var sp = $("#sp-alert");
     if (sp) {
       sp.hidden = !l.length;
       sp.className = "wxh-alert" + (sev2 ? " sev2" : "");
       sp.innerHTML = l.length ? this.strip(l) : "";
+      if (l.length) sp.setAttribute("aria-label", label);
+      else sp.removeAttribute("aria-label");
     }
   }
 };

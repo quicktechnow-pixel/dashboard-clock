@@ -1938,6 +1938,7 @@ var RadarView = {
   playing: false, timer: null, refreshTimer: null, playMs: 450,
   autoArm: false, _glide: 0, _pinchStep: 0, _layoutQ: false,
   _fetching: false, userPaused: false,
+  _covBad: 0,               /* consecutive suspicious coverage sweeps (U14) */
   z: 8, lat: null, lon: null,
   TILE_HOST: "https://tilecache.rainviewer.com",
   TILE_COLOR: "2",      // colour scheme — verified against live API
@@ -2092,7 +2093,14 @@ var RadarView = {
            "unavailable" — the loop keeps sweeping the last good list;
            only say so when there is nothing left to show */
         if (!self.frames.length) {
-          self.els.note.textContent = "Radar unavailable — " + (e.message || "network error");
+          /* a passive line made the visitor hunt for the retry on their
+             own (closing and reopening was the only way back); the note
+             now carries the weather view's own "Try again" button, wired
+             to the fetch itself */
+          self.els.note.innerHTML = "Radar unavailable — " + esc(e.message || "network error") +
+            ' <button class="btn mini" id="rd-retry">Try again</button>';
+          var rb = document.getElementById("rd-retry");
+          if (rb) rb.onclick = function () { RadarView.fetchFrames(); };
         }
       })
       /* both arms release the latch: even a throw inside the catch handler
@@ -2304,7 +2312,13 @@ var RadarView = {
     }
   },
 
-  /* if nearly all tiles 404, RainViewer has no coverage here */
+  /* if nearly all tiles 404, RainViewer has no coverage here — but one
+     sweep is a heuristic, not a verdict: a captive portal or a slow tile
+     CDN once read as "no coverage" and stuck, because the next success
+     silently overwrote the word only after it had already been believed.
+     The first suspicious sweep says "checking…"; the verdict only firms
+     up when the next check agrees (U14), and a clean sweep clears the
+     question without touching any other note. */
   checkCoverage: function () {
     var self = this;
     setTimeout(function () {
@@ -2315,8 +2329,18 @@ var RadarView = {
       if (!imgs.length) return;
       var broken = 0;
       for (var i = 0; i < imgs.length; i++) if (imgs[i].style.display === "none") broken++;
-      if (broken >= imgs.length * 0.8) {
-        self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      var suspicious = broken >= imgs.length * 0.8;
+      if (suspicious && self._covBad === 0) {
+        self._covBad = 1;
+        self.els.note.textContent = "No radar signal here yet — checking…";
+      } else if (suspicious) {
+        self._covBad++;
+        if (self._covBad >= 2)
+          self.els.note.textContent = "Looks like there's no radar coverage for this area.";
+      } else {
+        self._covBad = 0;
+        if (self.els.note.textContent === "No radar signal here yet — checking…")
+          self.els.note.textContent = "";
       }
     }, 2500);
   },

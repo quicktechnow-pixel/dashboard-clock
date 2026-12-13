@@ -283,6 +283,13 @@ the bottom deck scrubs or pauses it and the stamp reads out the minute
 on screen. The map takes a drag to pan, a tap to glide to that point,
 and a pinch, a wheel or the buttons to zoom.
 
+Failure answers honestly and interactively: a dead fetch with nothing
+on screen carries a **Try again** button, not a passive line the visitor
+has to know how to retry. The coverage verdict is a hypothesis until it
+isn't — the first sweep that sees mostly-404 tiles says "No radar signal
+here yet — checking…" and only firms up to a verdict when the next check
+agrees; a clean sweep clears the question.
+
 ## Files
 
 Three files, no build step, no dependencies, no third-party scripts or fonts:

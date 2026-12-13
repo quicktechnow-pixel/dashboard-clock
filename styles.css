@@ -371,7 +371,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .tzwarn[hidden] { display: none; }
 .tzwarn #wx-tzwarn-text b { color: var(--fg); }
 
-/* ================= radar (embedded in weather) ================= */
+/* ================= radar (full-screen popup) ================= */
 #radar-map {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
   overflow: hidden; touch-action: none; cursor: grab;
@@ -399,15 +399,16 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .radar-controls .btn { width: 42px; height: 42px; justify-content: center; font-size: 19px; padding: 0; }
 #rd-z { min-width: 30px; text-align: center; font-size: 15px; color: var(--fg-dim); }
 .radar-note {
-  position: absolute; bottom: 86px; left: 12px; font-size: 15px; color: var(--fg-dim);
+  position: absolute; bottom: 98px; left: 12px; font-size: 15px; color: var(--fg-dim);
   padding: 8px 13px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); max-width: 70%;
 }
 .radar-note:empty { display: none; }
 .radar-src { position: absolute; top: 56px; left: 12px; font-size: 14px; padding: 7px 13px; border-radius: 999px; color: var(--fg); }
 /* map-data attribution (OSM / CARTO): required, tiny, out of the way —
-   sits under the controls and the note rather than fighting them */
+   rides above the deck's pill: at the panel's bottom edge the popup's
+   rounded corners clipped the line on narrow screens */
 .radar-attr {
-  position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
   font-size: 10px; line-height: 1.3; color: var(--fg-dim); opacity: 0.8;
   white-space: nowrap; pointer-events: none; z-index: 3;
 }
@@ -424,6 +425,34 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .rs-seg { flex: 1 1 0; height: 9px; border-radius: 5px; background: var(--fg-dim); opacity: 0.25; transition: opacity 0.18s, background 0.18s; }
 .rs-seg.fc { opacity: 0.45; }
 .rs-seg.on { background: var(--accent); opacity: 1; }
+
+/* ---- the popup: the map's whole screen ----
+   The radar's one and only home: a near-full-screen panel on the
+   sheets' rails. The inset keeps a sliver of the dashboard visible on
+   big screens — the popup reads as a window, not a new page — and
+   closes to the edges on phones; the scale-in is the one flourish,
+   the map is the content. It sits above everything the dashboard
+   itself floats at, but below the sheets' band (60/61) so the go
+   confirmation still lands over it when the source link is tapped. */
+#rd-backdrop {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 58;
+  background: rgba(0,0,0,0.55); display: none;
+}
+#rd-backdrop.show { display: block; animation: rd-backdrop-in 0.24s ease; }
+#rd-popup {
+  position: fixed; z-index: 59;
+  top: clamp(6px, 1.8vmin, 22px); left: clamp(6px, 1.8vmin, 22px);
+  right: clamp(6px, 1.8vmin, 22px); bottom: clamp(6px, 1.8vmin, 22px);
+  display: none; overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid var(--card-line);
+  background: var(--card);
+  box-shadow: 0 30px 90px rgba(0,0,0,0.55);
+}
+#rd-popup.show { display: block; animation: rd-popup-in 0.3s cubic-bezier(0.32, 0.9, 0.35, 1); }
+@keyframes rd-backdrop-in { from { opacity: 0; } }
+@keyframes rd-popup-in { from { opacity: 0; transform: scale(0.965); } }
+#radar-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
 
 /* upcoming events on the clock (Calendar.render) */
 .ck-events { margin-top: 2vmin; display: flex; flex-direction: column; gap: 6px; align-items: center; }
@@ -535,7 +564,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    weather and content read as a single surface. */
 #view-showcase {
   --hub-top: clamp(280px, 52vmin, 520px);   /* scrim depth; ShowcaseView.fitHub measures it */
-  --wx-w: clamp(190px, 25vw, 360px);        /* weather card / radar column */
+  --wx-w: clamp(190px, 25vw, 360px);        /* weather card column */
   --hub-k: 1;                               /* clock shrink-to-fit, set by fitHub */
 }
 .hub-stage {
@@ -675,7 +704,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .hub-stage.nav-off .sp-nav { opacity: 0; pointer-events: none; }
 /* compact weather read-out: same glass language as the clock slab, parked
    top-right like the date (below the floating top bar's constant strip).
-   Radar expands in the column beneath it. */
+   Its radar pill opens the full-screen map (#rd-popup). */
 .hub-side {
   position: absolute; top: clamp(50px, 7.2vmin, 74px); right: clamp(14px, 2.6vw, 32px); z-index: 6;
   width: var(--wx-w); display: flex; flex-direction: column; gap: 10px;
@@ -813,28 +842,6 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .wxh-btns .btn .ic { width: 1.05em; height: 1.05em; }
 .wxh-load { font-size: clamp(20px, 2.4vmin, 26px); color: var(--fg-dim); text-align: center; padding: 6px 0; }
-/* radar lives inside the weather sections, expandable */
-.radar-slot { height: 0; overflow: hidden; transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1); border-radius: 20px; }
-.radar-slot.open { height: min(52vh, 460px); margin-top: 10px; border: 1px solid var(--card-line); }
-/* showcase radar: a corner panel under the weather card, not a full slide */
-.hub-side .radar-slot { margin-top: 0; }
-.hub-side .radar-slot.open { height: clamp(170px, 34vh, 360px); }
-#radar-root { position: relative; width: 100%; height: 100%; border-radius: 20px; overflow: hidden; }
-#radar-map { border-radius: 20px; }
-/* the hub panel is smaller than the weather view's: trim the HUD to match —
-   but only down to the size someone reads by stepping up to the map */
-.hub-side .radar-hud-title { display: none; }
-.hub-side .radar-controls .btn { width: 38px; height: 38px; font-size: 17px; }
-.hub-side .radar-src { display: none; }
-.hub-side .radar-frame { padding: 6px 11px; }   /* same 16px as base; only the padding trims */
-.hub-side .radar-deck { left: 8px; right: 8px; bottom: 14px; gap: 8px; padding: 5px 8px; }
-/* the note is the chip that actually moves: base 15px → 16px, step-up size */
-.hub-side .radar-note { font-size: 16px; padding: 6px 11px; bottom: 72px; }
-.hub-side .radar-scrub { gap: 2px; }
-.hub-side .rs-seg { height: 7px; }
-/* with the map unfolded that column is furniture, not backdrop: the
-   headline and dish name wrap out of it instead of running underneath */
-.hub-stage.radar-open .sp-card-body { padding-right: calc(var(--wx-w) + 3vw); }
 /* the showcase card — news and food are the same object: a full-bleed photo
    (or a wash when the feed has none), one headline of type, one kicker line,
    one hint. Only what they carry differs, not how they look. */
@@ -965,10 +972,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    outright, and the tiered rules below mirror those tiers step for step
    (same conditions, same order), so a narrow tier steps its own smaller
    value instead of the wide one — the steps only raise sizes, so no tier
-   can end up worse. Left alone on purpose: the radar HUD (stepped-up-to
-   text with its own lower floors) and the weather card's big numbers
+   can end up worse. Left alone on purpose: the weather card's big numbers
    (.wxh-temp / .wxh-icon — already the largest type on the card, and
-   growing them would push the radar-open column past short stages). */
+   growing them would push the card's column past short stages). */
 body[data-text-size="1"] #view-showcase { --ts-k: 1.15; }
 body[data-text-size="2"] #view-showcase { --ts-k: 1.3; }
 
@@ -1014,47 +1020,20 @@ body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] 
   body[data-text-size="1"] #view-showcase .sp-dateline, body[data-text-size="2"] #view-showcase .sp-dateline { font-size: calc(clamp(24px, 6vmin, 52px) * var(--ts-k)); }
 }
 
-/* two guards so the stepped type stays inside its furniture:
-   1. the alert strip becomes a flowing paragraph. As a flex row its floor
-      (icon + longest word + the "+N more" tail) outgrows a narrow card at
-      +15/+30% and the tail spills past the glass; inline flow wraps at word
-      boundaries at any width. ([hidden] is display:none !important above,
-      so the empty strip still never shows.)
-   2. the radar panel gives back the band the stepped type eats: unfolded,
-      the column (card + alert + panel) would hang past the stage on short
-      screens — the same trade the max-height:700 rule already makes, sized
-      to the growth measured at the test viewports. Portrait keeps the full
-      panel; the floor keeps the panel a panel on very short stages. */
+/* a guard so the stepped type stays inside its furniture:
+   the alert strip becomes a flowing paragraph. As a flex row its floor
+   (icon + longest word + the "+N more" tail) outgrows a narrow card at
+   +15/+30% and the tail spills past the glass; inline flow wraps at word
+   boundaries at any width. ([hidden] is display:none !important above,
+   so the empty strip still never shows.) */
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
 body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
 body[data-text-size="1"] #view-showcase .wxh-alert .al-more, body[data-text-size="2"] #view-showcase .wxh-alert .al-more { margin-left: 8px; }
-/* the card's rain line (and the step bigger temperature) raises the
-   column by a band: unfolded, card + alert strip + panel would hang past
-   the stage, so the panel gives the band back — the same trade the
-   ≤700px tier makes below, sized to what was measured at the test
-   viewports. The line wraps to two rows inside the narrow column under
-   ~1160px wide, and that is the band sized here; a feed without the
-   column keeps the trim as slack. The steps stack on the same base. */
-@media (min-height: 701px) and (max-height: 900px) {
-  .hub-side .radar-slot.open { height: calc(clamp(170px, 34vh, 360px) - 82px); }
-  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 162px)); }
-  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(170px, 34vh, 360px) - 197px)); }
-}
-/* the short tier's base strip is the reduced clamp the max-height:700 rule
-   sets further down the file — less the rain line's band, which the card
-   below raises — so its step reclaim references that base instead —
-   same specificity, later in the file, so it wins there. The floor drops
-   to 80px: measured at 800×600, a 96px floor still hangs 8px at Larger. */
-@media (max-height: 700px) {
-  body[data-text-size="1"] #view-showcase .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 93px)); }
-  body[data-text-size="2"] #view-showcase .hub-side .radar-slot.open { height: max(80px, calc(clamp(120px, 25vh, 220px) - 127px)); }
-}
 /* and the column's glass reaches down into the story band on stages up to
    900px tall: Larger grows the title's second line under the alert strip
    (measured at 1024×768), and the rain line now raises the card at every
    step until the description reaches under it too — reserve the column's
-   width for the ink, the same trade the ≤700px tier and the radar-open
-   rule make. */
+   width for the ink, the same trade the ≤700px tier makes. */
 @media (min-height: 701px) and (max-height: 900px) {
   .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
 }
@@ -1206,15 +1185,10 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   .hub-clock { padding: clamp(10px, 1.8vmin, 18px) clamp(16px, 2.6vmin, 26px); border-radius: 22px; }
   .sp-time { font-size: clamp(88px, 26vmin, 208px); }
   .sp-dateline { font-size: clamp(24px, 6vmin, 52px); }
-  .hub-side .radar-slot.open { height: max(96px, calc(clamp(120px, 25vh, 220px) - 57px)); }  /* the raised card lines eat into the band: keep the strip inside the stage — less the rain line's band, the biggest of the raised lines */
-  /* and the card gives back its own slack before the panel gives up more
-     of the radar: the lines sit a shade tighter and the gap under the card
-     narrows, measured against the column's hang at 800×600 */
   .hub-side { gap: 8px; }
   .wxh-aq, .wxh-uv, .wxh-rain { margin-top: 3px; padding: 3px 11px; }
   /* and here the column's glass (card + alert strip) reaches down into the
-     story band: reserve its width so headline ink never slides under it —
-     the radar-open rule above uses the same reservation */
+     story band: reserve its width so headline ink never slides under it */
   .sp-card-body { padding-right: calc(var(--wx-w) + clamp(16px, 3vw, 40px)); }
 }
 

@@ -4227,6 +4227,23 @@ var NightMode = {
 
   limitMs: function () { return (Store.settings.nightIdle || 5) * 60000; },
 
+  /* a dialog is use: a radar loop mid-watch, a day sheet being read, a
+     settings form being filled — the screen is doing something for
+     someone with a hand off the glass. Chrome.sleep and kioskReload
+     already knew this (both enumerate the backdrops); parking was the
+     only boundary that didn't, and it tore a playing radar down
+     underneath its viewer and left the day sheets hanging over
+     whatever it parked onto (U1). */
+  dialogOpen: function () {
+    var ids = ["#modal-backdrop", "#fs-backdrop", "#go-backdrop", "#go-sheet",
+               "#uv-backdrop", "#temp-backdrop", "#rain-backdrop", "#rd-backdrop"];
+    for (var i = 0; i < ids.length; i++) {
+      var el = $(ids[i]);
+      if (el && el.classList.contains("show")) return true;
+    }
+    return false;
+  },
+
   lastActiveMs: function () {
     var p = 0;
     try { p = parseInt(localStorage.getItem("dash.lastactive"), 10) || 0; } catch (e) {}
@@ -4274,8 +4291,13 @@ var NightMode = {
     } else if (this.owns && App.current !== "clock" && App.current !== "showcase") {
       this.owns = false;
     }
-    /* night, idle, and still on the showcase: take the screen */
-    if (inWin && !this.owns && App.current === "showcase" && this.idleMs() >= this.limitMs()) {
+    /* night, idle, and still on the showcase: take the screen — but only
+       with no dialog up: watching the radar sweep or reading a sheet is
+       use, and the boundary must not yank it (U1). The minute tick
+       re-checks every minute, so the clock takes over the moment the
+       dialog goes down and the idle mark matures. */
+    if (inWin && !this.owns && App.current === "showcase" &&
+        this.idleMs() >= this.limitMs() && !this.dialogOpen()) {
       this.owns = true;
       App.show("clock");
     }
@@ -4646,6 +4668,15 @@ var App = {
        underneath it would leave the map floating over a surface nobody
        asked for — a view change is a fresh intent and takes it down */
     RadarPopup.close();
+    /* …and so do the sheets that float over a view: night-mode parking
+       used to tear down the radar and leave the day sheets and the food
+       and go sheets hanging over whatever it parked onto (U1). No
+       boundary orphans one now; each opener re-opens its own. */
+    UVSheet.closeIfOpen();
+    TempSheet.closeIfOpen();
+    RainSheet.closeIfOpen();
+    FoodSheet.close();
+    GoSheet.close();
     var prev = this.viewById(this.current);
     if (prev && prev.mod && prev.mod.hide && prev.id !== id) prev.mod.hide();
 

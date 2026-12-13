@@ -65,8 +65,13 @@ body.raining #rain { opacity: 1; }
   transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
 }
 #topbar:hover { opacity: 1; }
-/* kiosk chrome: top bar recedes while idle (the hub fab rides along) */
-body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-events: none; }
+/* kiosk chrome: top bar recedes while idle (the hub fab rides along).
+   visibility waits out the slide the same way the sheets' does — an
+   opacity-0 bar is still a run of Tab stops otherwise */
+body.chrome-off #topbar {
+  transform: translateY(-130%); opacity: 0; pointer-events: none; visibility: hidden;
+  transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease, visibility 0s linear 0.34s;
+}
 #loc-btn {
   font-size: 15px; color: var(--fg); padding: 9px 16px; border-radius: 999px;
   max-width: 55vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -221,6 +226,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   animation: sunpulse 6s ease-in-out infinite;
 }
 @keyframes sunpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+/* the pulse is a slow whole-emblem scale (the vestibular trigger this OS
+   setting exists for) — a still sun keeps every bit of the read-out */
+@media (prefers-reduced-motion: reduce) {
+  .sun-emblem { animation: none; }
+}
 .moon-wrap { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 
 .time {
@@ -246,7 +256,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the generous top padding is the constant clearance for the floating
    top bar — #views runs full-bleed now, so headers start below it */
 .view-head { display: flex; align-items: center; justify-content: space-between; padding: 52px 20px 4px; }
-.view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
+/* (the title is a real h2 now — A15 — so the UA's heading margins and
+   bold weight are tamed back to the frozen v50 look) */
+.view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; margin: 0; font-weight: 400; }
 
 /* ================= weather view ================= */
 /* The weather stack is taller than a tablet viewport once the hero, the
@@ -319,7 +331,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
-.section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+.section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; font-weight: 400; }
 /* the day pager flanking the hour strip: arrows step through the week's
    days and the title between them always names the day on show */
 .daynav-row { display: flex; align-items: center; gap: 10px; margin: 14px 4px 8px; }
@@ -459,6 +471,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   flex: 1 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 3px;
   touch-action: none; cursor: pointer;
+  /* the 9px strip sat under WCAG 2.5.8's 24px target floor — and under a
+     comfortable drag at arm's length. The padding grows the track's box
+     (where the pointer handlers live) to 25px+ without restyling the
+     strip itself. */
+  padding: 8px 0;
 }
 .radar-scrub[hidden] { display: none; }
 .rs-seg { flex: 1 1 0; height: 9px; border-radius: 5px; background: var(--fg-dim); opacity: 0.25; transition: opacity 0.18s, background 0.18s; }
@@ -555,6 +572,18 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 #fs-sheet.show, #go-sheet.show, #uv-sheet.show,
 #temp-sheet.show, #rain-sheet.show { transform: translate(-50%, 0); }
+/* the food and go sheets ride the same rails as the day sheets below: a
+   closed sheet leaves the tab order and the a11y tree, or its off-screen
+   buttons are Tab stops a keyboard user lands on with nothing to see
+   (the two older sheets simply missed the fix the day sheets got) */
+#fs-sheet, #go-sheet {
+  visibility: hidden;
+  transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1), visibility 0s linear 0.28s;
+}
+#fs-sheet.show, #go-sheet.show {
+  visibility: visible;
+  transition: transform 0.28s cubic-bezier(0.32, 0.9, 0.35, 1);
+}
 #fs-name, #go-name { text-align: center; font-size: 17px; font-weight: 600; padding: 6px 8px 8px; }
 #fs-sheet .btn, #go-sheet .btn, #uv-sheet .btn,
 #temp-sheet .btn, #rain-sheet .btn { width: 100%; justify-content: flex-start; padding: 14px 18px; font-size: 17px; border-radius: 14px; }
@@ -710,10 +739,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .sp-bar {
   position: absolute; left: 0; right: 0; bottom: 8px; min-height: 40px; z-index: 6;
   display: flex; align-items: center; justify-content: center;
-  opacity: 0; pointer-events: none;
-  transition: opacity 0.35s ease;
+  opacity: 0; pointer-events: none; visibility: hidden;
+  transition: opacity 0.35s ease, visibility 0s linear 0.35s;
 }
-.sp-bar.live { opacity: 1; }
+/* the idle fade hides the pager, so the fade must also hide it from the
+   tab order — an opacity-0 pager is a row of invisible Tab stops */
+.sp-bar.live { opacity: 1; visibility: visible; transition: opacity 0.35s ease; }
 .sp-bar.live .sp-seg { pointer-events: auto; }
 .sp-segs { display: flex; gap: 8px; align-items: center; }
 .sp-seg {
@@ -750,8 +781,9 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .sp-nav-l { left: clamp(8px, 1.2vw, 18px); }
 .sp-nav-r { right: clamp(8px, 1.2vw, 18px); }
 .hub-stage.nav-live .sp-nav { opacity: 1; }
-/* nothing to page through (one story, feeds down) — stand down */
-.hub-stage.nav-off .sp-nav { opacity: 0; pointer-events: none; }
+/* nothing to page through (one story, feeds down) — stand down; hidden
+   (not just faint) so the arrows leave the tab order with them */
+.hub-stage.nav-off .sp-nav { opacity: 0; pointer-events: none; visibility: hidden; }
 /* compact weather read-out: same glass language as the clock slab, parked
    top-right like the date (below the floating top bar's constant strip).
    Its radar pill opens the full-screen map (#rd-popup). */
@@ -1074,7 +1106,8 @@ body[data-text-size="1"] #view-showcase .sp-card-desc, body[data-text-size="2"] 
    boundaries at any width. ([hidden] is display:none !important above,
    so the empty strip still never shows.) */
 body[data-text-size="1"] #view-showcase .wxh-alert, body[data-text-size="2"] #view-showcase .wxh-alert { display: block; }
-body[data-text-size="1"] #view-showcase .wxh-alert .ic, body[data-text-size="2"] #view-showcase .wxh-alert .ic { margin-right: 8px; vertical-align: middle; }
+/* direct-child only: the strip's trailing chevron rides its own span */
+body[data-text-size="1"] #view-showcase .wxh-alert > .ic, body[data-text-size="2"] #view-showcase .wxh-alert > .ic { margin-right: 8px; vertical-align: middle; }
 body[data-text-size="1"] #view-showcase .wxh-alert .al-n, body[data-text-size="2"] #view-showcase .wxh-alert .al-n { margin-left: 8px; }
 /* and the column's glass reaches down into the story band on stages up to
    900px tall: Larger grows the title's second line under the alert strip
@@ -1139,7 +1172,10 @@ body[data-text-size="1"] #view-showcase .wxh-alert .al-n, body[data-text-size="2
 }
 #hub-fab .ic { width: 22px; height: 22px; }
 #hub-fab:active { transform: scale(1.08); }
-body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-events: none; }
+body.chrome-off #hub-fab {
+  transform: translateY(16px); opacity: 0; pointer-events: none; visibility: hidden;
+  transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease, visibility 0s linear 0.34s;
+}
 #hub-pop {
   position: fixed; right: 14px; bottom: 76px; z-index: 31;
   width: 216px; padding: 8px; border-radius: 24px;
@@ -1170,6 +1206,16 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 }
 /* the native time picker draws its own clock glyph and spinner */
 .set-row input[type=time] { color-scheme: dark; }
+/* a failed save points at the offending field (A5): a dashed outline in
+   the field's own ink — structure, not a new palette colour */
+#settings [aria-invalid="true"] { outline: 2px dashed currentColor; outline-offset: 2px; }
+/* visually hidden, still read: live-region text that would be noise on
+   the glass (the validation alert rides the toast visually) */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap; border: 0;
+}
 .set-hint { margin: -4px 0 14px; }
 .set-cols { display: flex; gap: 10px; }
 .set-cols .set-row { flex: 1; }
@@ -1179,10 +1225,25 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { padding: 9px 15px; border-radius: 999px; border: 1px solid var(--card-line); font-size: 15px; color: var(--fg-dim); }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
-/* saved places: the remove × rides inside its chip; the add chip is dashed
-   so it reads as an action, not a destination */
-.chip .chip-x { margin-left: 7px; opacity: 0.65; font-weight: 700; }
-.chip .chip-x:hover { opacity: 1; }
+/* saved places: the switch chip and its remove × are sibling buttons now
+   (A9 — the inline × was pointer-only), while the wrapper keeps the
+   joined-pill look; the add chip is dashed so it reads as an action, not
+   a destination */
+.place-chip {
+  display: inline-flex; align-items: stretch; overflow: hidden;
+  border: 1px solid var(--card-line); border-radius: 999px;
+}
+.place-chip .chip { border: 0; padding-right: 8px; }
+.place-chip .chip-x {
+  /* its own target: ≥24px tall and wide enough to thumb (2.5.8) */
+  min-width: 36px; padding: 0 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 700; color: var(--fg-dim); opacity: 0.65;
+  border-left: 1px solid var(--card-line);
+}
+.place-chip .chip-x:hover, .place-chip .chip-x:focus-visible { opacity: 1; }
+/* the armed state (U6): the word swap carries it — no colour to lean on */
+.place-chip .chip-x.arm { opacity: 1; white-space: nowrap; }
 .chip.add { border-style: dashed; opacity: 0.85; }
 .set-btns { display: flex; gap: 10px; margin-top: 18px; }
 .set-btns .btn { flex: 1; justify-content: center; }
@@ -1273,6 +1334,13 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   color: var(--fg-dim); border: 1px solid var(--card-line);
   border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
 }
+/* the severity word on the card (1.4.1): the tint stops being the only
+   severity signal — same tag recipe as the NWS stamp */
+.al-sev {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--fg-dim); border: 1px solid var(--card-line);
+  border-radius: 6px; padding: 1px 5px; margin-right: 6px; vertical-align: 2px;
+}
 .ck-alerts {
   margin-top: 2.4vmin; display: inline-flex; align-items: center; gap: 10px;
   padding: 10px 20px; border-radius: 999px; cursor: pointer;
@@ -1283,9 +1351,15 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 .ck-alerts .ic { width: 1.2em; height: 1.2em; flex: 0 0 auto; color: #ffb020; }
 .ck-alerts.sev2 { background: rgba(255, 96, 64, 0.12); border-color: rgba(255, 96, 64, 0.5); }
 .ck-alerts.sev2 .ic { color: #ff6040; }
-/* the count is the strip's only text now: glyph says kind, tint says
-   severity, the number says how many */
+/* the strip's text is just the count: the glyph says kind, the number says
+   how many, the chevron says door, the ring (sev2, below) says severe */
 .al-n { font-size: 0.9em; font-weight: 600; color: var(--fg); }
+/* the door affordance the v50 word-removal took with it (U5): a small
+   chevron — the day-nav/pager glyph — riding with the count. Structural,
+   not colour: it says "one tap away" on a touchscreen, where cursor and
+   tooltip never render. */
+.al-chev { display: inline-flex; align-items: center; color: var(--fg-dim); }
+.al-chev .ic { width: 0.8em; height: 0.8em; }
 /* the showcase weather card's pill: the worst alert's glyph and the count,
    parked under the card and sized to its content — the same grammar as the
    clock's strip, words living in the label and the weather view's cards */
@@ -1302,6 +1376,12 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
    glyph's colour carries the severity */
 .wxh-alert .al-n { font-size: 1em; }
 .wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
-.wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
-.wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }
+/* (the old selector also set border-color on the SVG glyph itself — a
+   no-op, SVG roots take no border; the ring below is the real signal) */
+.wxh-alert.sev2 { border-color: rgba(255, 96, 64, 0.5); background: rgba(255, 96, 64, 0.14); }
 .wxh-alert.sev2 .ic { color: #ff6040; }
+/* non-colour severity redundancy (1.4.1): a ring around the glyph, in the
+   glyph's own current colour — shape says "severe" without leaning on hue */
+.ck-alerts.sev2 .ic, .wxh-alert.sev2 .ic {
+  outline: 2px solid currentColor; outline-offset: 2px; border-radius: 50%;
+}

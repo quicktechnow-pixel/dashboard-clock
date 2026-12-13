@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v44";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v45";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -1202,24 +1202,35 @@ var WeatherView = {
      the arrows' own reach, and the selected card in the week's row */
   syncDayNav: function () {
     var d = this.data;
-    var n = this.dayCount();
-    this.day = clamp(this.day, 0, n - 1);
+    /* a cache too old to locate "now" leaves the strip empty — the pager
+       stands down rather than paging into nothing */
+    var alive = !!d && this.startIndex() >= 0;
+    var n = alive ? this.dayCount() : 0;
+    this.day = clamp(this.day, 0, Math.max(0, n - 1));
     var k = this.day;
     var lbl = $("#wx-hr-day");
-    if (lbl) lbl.textContent = d ? UV.dayHeadLabel(d, k) : "Hour by hour";
+    if (lbl) lbl.textContent = alive ? UV.dayHeadLabel(d, k) : "Hour by hour";
     var prev = $("#wx-hr-prev"), next = $("#wx-hr-next");
-    prev.disabled = k <= 0;
-    next.disabled = k >= n - 1;
-    if (d && k > 0) {
+    prev.disabled = !alive || k <= 0;
+    next.disabled = !alive || k >= n - 1;
+    /* the arrows name the day they would bring, so the tap is informed —
+       and go quiet at the ends, where they can't */
+    if (alive && k > 0) {
       prev.title = "Previous day — " + UV.dayName(d, k - 1);
-      prev.setAttribute("aria-label", "Previous day — " + UV.dayName(d, k - 1));
+      prev.setAttribute("aria-label", prev.title);
+    } else {
+      prev.title = "";
+      prev.setAttribute("aria-label", "Previous day");
     }
-    if (d && k < n - 1) {
+    if (alive && k < n - 1) {
       next.title = "Next day — " + UV.dayName(d, k + 1);
-      next.setAttribute("aria-label", "Next day — " + UV.dayName(d, k + 1));
+      next.setAttribute("aria-label", next.title);
+    } else {
+      next.title = "";
+      next.setAttribute("aria-label", "Next day");
     }
     var cards = this.els.daily.children;
-    for (var i = 0; i < cards.length; i++) cards[i].classList.toggle("sel", i === k);
+    for (var i = 0; i < cards.length; i++) cards[i].classList.toggle("sel", alive && i === k);
   },
 
   /* is it daylight at the location right now? (sun vs. moon icon) */
@@ -1533,14 +1544,27 @@ var UV = {
     return d.daily.uv_index_max[k];
   },
 
-  /* the location-local date (YYYY-MM-DD) of daily row k. The daily row is
-     the source of truth — it is the feed's own naming of the days; the
-     fallback computes day k from "today" at the location for a cache
-     written before the daily array existed. */
+  /* the location-local date (YYYY-MM-DD) of day k. The daily row is the
+     source of truth for the days ahead — it is the feed's own naming of
+     them. Day 0 is the exception: "today" follows the clock, not the
+     cache — a cache written before midnight still names yesterday in its
+     daily row while the hourly grid has already turned over, and the
+     pager's Today must show the day the clock is on. The fallback walks
+     calendar days from "today" at the location for a cache written
+     before the daily array existed. */
   dayDateStr: function (d, k) {
+    k = k || 0;
+    if (!k) return UV.locTodayStr(d);
     if (d && d.daily && d.daily.time && d.daily.time[k]) return d.daily.time[k].slice(0, 10);
-    var off = ((d && d.utc_offset_seconds) || 0) * 1000;
-    var t = new Date(Date.now() + off + k * 86400000);
+    var t = new Date(Date.now() + ((d && d.utc_offset_seconds) || 0) * 1000);
+    t.setUTCDate(t.getUTCDate() + k);
+    return t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate());
+  },
+
+  /* the location-local date right now (YYYY-MM-DD) — the clock's answer
+     to "what day is it", whatever day the cache was written on */
+  locTodayStr: function (d) {
+    var t = new Date(Date.now() + ((d && d.utc_offset_seconds) || 0) * 1000);
     return t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate());
   },
 
@@ -2841,14 +2865,21 @@ var UVSheet = {
     this.els.sub.textContent = UV.dayDateLabel(d, k) + " · " + (k + 1) + " / " + n;
     this.els.prev.disabled = k <= 0;
     this.els.next.disabled = k >= n - 1;
-    /* the arrows name the day they would bring, so the tap is informed */
+    /* the arrows name the day they would bring, so the tap is informed —
+       and go quiet at the ends, where they can't */
     if (k > 0) {
       this.els.prev.title = "Previous day — " + UV.dayName(d, k - 1);
-      this.els.prev.setAttribute("aria-label", "Previous day — " + UV.dayName(d, k - 1));
+      this.els.prev.setAttribute("aria-label", this.els.prev.title);
+    } else {
+      this.els.prev.title = "";
+      this.els.prev.setAttribute("aria-label", "Previous day");
     }
     if (k < n - 1) {
       this.els.next.title = "Next day — " + UV.dayName(d, k + 1);
-      this.els.next.setAttribute("aria-label", "Next day — " + UV.dayName(d, k + 1));
+      this.els.next.setAttribute("aria-label", this.els.next.title);
+    } else {
+      this.els.next.title = "";
+      this.els.next.setAttribute("aria-label", "Next day");
     }
 
     var v = d ? UV.dayMax(d, k) : null;

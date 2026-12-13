@@ -471,6 +471,14 @@ var Astro = {
 /* ================================================================
    SKY — palette engine: interpolates the whole UI theme from the
    sun's altitude (day -> golden hour -> twilight -> night)
+
+   The day accent is floored at the noon value: the accent rides as
+   foreground on the ambient glass (the clock's meridiem, links), and
+   the lighter #1f6ab0 fell to 2.95:1 — under the 3:1 large-text bar —
+   on the brightest day glass the legibility gate samples (alt 30).
+   #1a62a8 clears it at 3.3:1 and keeps the ramp monotonic; the ink-on-
+   accent pair only improves (white gains a point), and the flip
+   threshold below (relLum 0.19) is untouched.
    ================================================================ */
 var SKY_STOPS = [
   { alt: -90, top: "#020409", bot: "#070b14", txt: "#c9cdd9", dim: "#9aa1b5", acc: "#7fb0ff", card: "#0d111b", cardA: 0.63, line: "#ffffff", lineA: 0.08 },
@@ -480,7 +488,7 @@ var SKY_STOPS = [
   { alt:   0, top: "#283459", bot: "#a25a48", txt: "#f6eadc", dim: "#d0b9a5", acc: "#ffb377", card: "#262232", cardA: 0.56, line: "#ffffff", lineA: 0.13 },
   { alt:   6, top: "#46608f", bot: "#d98e52", txt: "#fdf2e2", dim: "#dcc5ac", acc: "#ffcb85", card: "#322f3e", cardA: 0.54, line: "#ffffff", lineA: 0.15 },
   { alt:  14, top: "#5f87bb", bot: "#b8c9d9", txt: "#243040", dim: "#3a4a5c", acc: "#2c6cb0", card: "#ffffff", cardA: 0.58, line: "#14283c", lineA: 0.12 },
-  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1f6ab0", card: "#ffffff", cardA: 0.63, line: "#14283c", lineA: 0.12 },
+  { alt:  30, top: "#6fa5dc", bot: "#d4e9f5", txt: "#182430", dim: "#314154", acc: "#1a62a8", card: "#ffffff", cardA: 0.63, line: "#14283c", lineA: 0.12 },
   { alt:  90, top: "#79b0e4", bot: "#dceef8", txt: "#141f2b", dim: "#2c3c4f", acc: "#1a62a8", card: "#ffffff", cardA: 0.66, line: "#14283c", lineA: 0.12 }
 ];
 /* the two ink-flip thresholds, both computed against the composited

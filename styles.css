@@ -316,6 +316,28 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-hero-main[data-wxtemp] { cursor: pointer; }
 .wx-stat[data-wxuv]:focus-visible, .wx-stat[data-wxtemp]:focus-visible,
 .wx-stat[data-wxrain]:focus-visible, .wx-hero-main[data-wxtemp]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* The doors say so. The temp/rain/UV chips open day sheets, and on a
+   touch tablet none of the old tells — cursor, hover, title — render at
+   all, so the richest interaction in the product was reachable only by
+   accident. A small persistent corner chevron gives the eyes the
+   sentence the aria-labels already say aloud. currentColor rides the
+   palette wherever the sky paints it; nothing here sets a color value. */
+.wx-stat[data-wxuv], .wx-stat[data-wxtemp], .wx-stat[data-wxrain],
+.wx-hero-main[data-wxtemp], .wxh-top[data-wxtemp] { position: relative; }
+.wx-stat[data-wxuv]::after, .wx-stat[data-wxtemp]::after, .wx-stat[data-wxrain]::after,
+.wx-hero-main[data-wxtemp]::after, .wxh-top[data-wxtemp]::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.55;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }

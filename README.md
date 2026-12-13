@@ -144,7 +144,9 @@ the ring.
 ## Temperature & rain detail
 
 The temperature is a door on both surfaces, and the showcase card grows a
-rain pill to go with it:
+rain pill to go with it. Every door wears a small corner chevron — on a
+touch tablet the cursor and the tooltip never render, so the eyes get
+the sentence the labels already say:
 
 - **Temperature** — the weather view's hero temperature (with its
   feels-like, high and low chips) and the showcase card's temperature

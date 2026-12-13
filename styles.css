@@ -846,10 +846,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   display: flex; align-items: center; flex-wrap: wrap;
   gap: 6px 8px; margin-top: clamp(8px, 1.4vmin, 14px);
 }
-/* the high/low pair: arrows say up or down, the comfort band's colour
-   (inline from JS) says how it feels, and the sun-or-moon glyph says
-   whose numbers these are — today's until the evening, tomorrow's
-   after it. Nothing splits: each half is one unbreakable unit. */
+/* the high/low pair: arrows say up or down and the sun-or-moon glyph
+   says whose numbers these are — today's until the evening, tomorrow's
+   after it. Foreground type, no band colour: the mood's wash and the
+   pills' tints already carry the card's colour, and coloured numbers
+   on top of them were too many hues in one glance. Nothing splits:
+   each half is one unbreakable unit. */
 .wxh-tmp {
   display: inline-flex; align-items: center; gap: clamp(7px, 1.1vmin, 11px);
   font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap;

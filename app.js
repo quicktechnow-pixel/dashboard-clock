@@ -3747,7 +3747,7 @@ var ShowcaseView = {
      strip, 7 days, sunset, wind %) stays in the tab — this card is for
      glancing from across the room, so it carries only the big reads and
      lets the furniture speak: the condition rides the icon and the
-     card's mood colour, the high/low ride arrows and band colours, the
+     card's mood colour, the high/low ride plain arrows, the
      day's peak rain and UV ride tinted pills (doors — tap for the
      day's hours), the air shows only when the air is the story. The
      words live in titles and aria-labels now; the card's own label
@@ -3822,22 +3822,20 @@ var ShowcaseView = {
     this.fitHub();
   },
 
-  /* the high/low pair: arrows say up or down, the comfort band's colour
-     says how it feels — the same palette the temperature sheet speaks
-     in — and a sun-or-moon glyph says whose numbers these are: today's
-     until the evening, tomorrow's after it. */
+  /* the high/low pair: arrows say up or down and a sun-or-moon glyph says
+     whose numbers these are — today's until the evening, tomorrow's after
+     it. The numbers stay foreground type, not band colour: the card already
+     speaks in the mood's wash and the pills' tints, and a pair of coloured
+     numbers on top of them was too many hues in one glance. The band still
+     speaks where it belongs — on the sheet the temperature block opens. */
   rangePair: function (k, hi, lo) {
     var day = k ? "Tomorrow" : "Today";
-    var hiB = hi === null ? null : TempSheet.band(hi);
-    var loB = lo === null ? null : TempSheet.band(lo);
     return '<span class="wxh-tmp" role="img" title="' + day + " — high and low\"" +
       ' aria-label="' + day + " high " + (hi === null ? "unavailable" : hi) +
       " degrees, low " + (lo === null ? "unavailable" : lo) + ' degrees">' +
       '<span class="wxh-dayg" aria-hidden="true">' + svgIcon(k ? "moon" : "sun") + "</span>" +
-      '<span class="wxh-hi"' + (hiB ? ' style="color:' + hiB.col + '"' : "") + ">" +
-        svgIcon("up") + (hi === null ? "–" : hi + "°") + "</span>" +
-      '<span class="wxh-lo"' + (loB ? ' style="color:' + loB.col + '"' : "") + ">" +
-        svgIcon("down") + (lo === null ? "–" : lo + "°") + "</span>" +
+      '<span class="wxh-hi">' + svgIcon("up") + (hi === null ? "–" : hi + "°") + "</span>" +
+      '<span class="wxh-lo">' + svgIcon("down") + (lo === null ? "–" : lo + "°") + "</span>" +
       "</span>";
   },
 

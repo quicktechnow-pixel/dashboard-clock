@@ -282,6 +282,14 @@ var Store = {
   dropL: function (name, lat, lon) {
     try { localStorage.removeItem("dash.cache." + name + "@" + lat.toFixed(4) + "," + lon.toFixed(4) + ".v1"); } catch (e) {}
   },
+  /* drop one plain cache record — the calendar's old-URL key is the
+     caller for now; parsed copies go with it or the next read of the
+     (recreated) key could be served from memory */
+  drop: function (name) {
+    try { localStorage.removeItem("dash.cache." + name + ".v1"); } catch (e) {}
+    if (this._raw) delete this._raw[name];
+    if (this._c) delete this._c[name];
+  },
 
   /* freshness horizons (ms). Every cache record carries a `t` stamp that
      nothing used to read — so a kiosk rebooted into a dead network showed
@@ -1772,12 +1780,19 @@ var HourToday = {
    ================================================================ */
 var Calendar = {
   data: null, lastFetch: 0, fetching: false,
+  /* the health pair every other feed carries (Settings ▸ feed health),
+     plus a one-shot announce flag: the save that changes the URL probes
+     the new one and toasts the outcome, because a typo'd URL used to
+     save "Settings saved" and then show no events forever — silently
+     indistinguishable from a genuinely quiet calendar */
+  lastOk: 0, errs: 0, announce: false,
 
   refresh: function (force) {
     var url = Store.settings.calendarUrl;
     /* no feed configured: drop any stale events and hide the block now,
-       rather than leaving the last URL's events on the clock */
-    if (!url) { this.data = null; this.render(); return; }
+       rather than leaving the last URL's events on the clock (and the
+       save-time announce must not stay armed for the next URL's fetch) */
+    if (!url) { this.data = null; this.announce = false; this.render(); return; }
     if (this.fetching) return;
     if (!force && Date.now() - this.lastFetch < 30 * 60000) return;
     var self = this;
@@ -1788,10 +1803,24 @@ var Calendar = {
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
       .then(function (txt) {
         self.data = self.parse(txt);
+        self.lastOk = Math.floor(Date.now() / 1000);
+        self.errs = 0;
         Store.cache("calendar:" + url, self.data);
         self.render();
+        if (self.announce) {
+          self.announce = false;
+          toast("Calendar feed: " + self.data.length + " events");
+        }
       })
       .catch(function () {
+        self.errs++;
+        /* the save-time probe answers honestly too: saved anyway (the
+           URL is the owner's, not ours to judge), retrying every 30
+           minutes, and the health line will show the ✗n */
+        if (self.announce) {
+          self.announce = false;
+          toast("Couldn't reach that calendar URL — saved anyway; the clock will keep retrying", 6000);
+        }
         /* last-good copy of THIS feed stands in; with nothing cached the
            clock simply shows no events. The cache round-trips through
            JSON, so the Dates come back as strings — revive them here or
@@ -4535,7 +4564,11 @@ function feedHealth() {
     cell("air", AirQuality.lastOk, AirQuality.errs),
     cell("news " + okN + "/" + en.length, newest, errN),
     cell("food", FoodView.lastOk, FoodView.errs),
-    cell("radar", RadarView.lastOk, RadarView.errs)
+    cell("radar", RadarView.lastOk, RadarView.errs),
+    /* the calendar is opt-in: "cal off" is its honest rest state, and
+       once a URL is set the feed answers like every other — a dead
+       proxy shows here instead of the clock quietly losing its events */
+    Store.settings.calendarUrl ? cell("cal", Calendar.lastOk, Calendar.errs) : "cal off"
   ].join(" · ");
 }
 
@@ -4952,7 +4985,19 @@ var App = {
     });
     s.newsSources = nsObj;
     s.calendarUrl = $("#set-cal").value.trim();
-    if (s.calendarUrl !== calBefore) { Calendar.data = null; Calendar.lastFetch = 0; Calendar.refresh(false); }
+    if (s.calendarUrl !== calBefore) {
+      Calendar.data = null; Calendar.lastFetch = 0;
+      /* the old URL's cache is orphaned the moment the URL changes —
+         nothing reads it again, and a kiosk that rotates feeds five
+         times over its life would otherwise squat five feeds' worth
+         of events in localStorage forever */
+      if (calBefore) Store.drop("calendar:" + calBefore);
+      /* and the new URL gets one probe with one honest word back: the
+         save used to say "Settings saved" for a typo'd URL that would
+         then show no events forever, indistinguishable from silence */
+      Calendar.announce = true;
+      Calendar.refresh(false);
+    }
     Store.save();
     $("#modal-backdrop").classList.remove("show");
     this.updateLocLabel();

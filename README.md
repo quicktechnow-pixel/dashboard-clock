@@ -180,6 +180,14 @@ minimal: VEVENTs, summaries, locations, and the two DTSTART shapes feeds
 actually use. Recurrence is not expanded — a repeating event shows only
 while its listed start is still upcoming.
 
+The feed answers for itself: Settings ▸ feed health carries a `cal` cell
+(`cal 2h ago ✗2`, or `cal off` while none is set), saving a *changed* URL
+probes it once and toasts the outcome ("Calendar feed: 12 events" /
+"Couldn't reach that URL — saved anyway; the clock will keep retrying"),
+and changing the URL deletes the old one's cache instead of leaving it to
+squat in storage. A dead subscription shows as a ✗, never as a calendar
+that has quietly stopped existing.
+
 ## Adding a news feed
 
 The news view's sources live in code, not in Settings — the Settings sheet

@@ -1384,7 +1384,14 @@ var Alerts = {
        strip: the strips only ever show what is confirmed now. */
     var s = Store.settings;
     var samePlace = c && c.d && c.d.list && c.d.lat === s.lat && c.d.lon === s.lon;
-    if (samePlace && c.d.list.length && Store.ageMs(c) <= Store.TTL.alerts) return c.d.list;
+    if (samePlace && c.d.list.length && Store.ageMs(c) <= Store.TTL.alerts) {
+      /* confirmed and fresh supersedes any armed note: without this
+         disarm, a successful refetch after an outage would leave the
+         phantom "unconfirmed" card sitting beside the now-confirmed
+         alerts forever (review finding) */
+      this._stale = null;
+      return c.d.list;
+    }
     this._stale = (samePlace && c.d.list.length && Store.ageMs(c) > Store.TTL.alerts &&
         c.d.list.some(function (a) { return a.sev === 2; }))
       ? { t: c.t } : null;
@@ -1420,6 +1427,10 @@ var Alerts = {
         }
         Store.cache("alerts.nws", { lat: s.lat, lon: s.lon, list: list });
         self.list = list;
+        /* NWS speaks again: the confirmed list supersedes any armed
+           "unconfirmed alert" note (review finding — the note would
+           otherwise sit beside the confirmed cards indefinitely) */
+        self._stale = null;
         self.render();
       })
       .catch(function () { /* no coverage or offline: derived list stands */ });
@@ -1848,6 +1859,11 @@ var Calendar = {
     fetchT(NEWS_PROXY + encodeURIComponent(url), 30000)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
       .then(function (txt) {
+        /* the URL changed while this was in flight: the result belongs
+           to the superseded feed — don't cache it under the dropped
+           key, don't show its events under the new setting, and don't
+           answer the new URL's probe toast with its verdict */
+        if (url !== Store.settings.calendarUrl) return;
         self.data = self.parse(txt);
         self.lastOk = Math.floor(Date.now() / 1000);
         self.errs = 0;
@@ -1859,6 +1875,7 @@ var Calendar = {
         }
       })
       .catch(function () {
+        if (url !== Store.settings.calendarUrl) return;   /* superseded feed */
         self.errs++;
         /* the save-time probe answers honestly too: saved anyway (the
            URL is the owner's, not ours to judge), retrying every 30
@@ -4098,7 +4115,7 @@ var ShowcaseView = {
        headline still reads, nothing tappable happens */
     var open = o.href
       ? '<a class="sp-card" href="' + esc(o.href) + '" target="_blank" rel="noopener">'
-      : (o.food
+      : (o.food && !o.inert
           ? '<div class="sp-card" role="button" tabindex="0" data-card="food">'
           : '<div class="sp-card sp-card-inert">');
     return open +
@@ -4203,10 +4220,13 @@ var ShowcaseView = {
       if (!FoodView.meals && !FoodView.lastFetch) FoodView.refresh(false);
       /* the food tab answers a dead API with an honestly labelled
          offline-suggestion grid (U4) — the card does the same instead of
-         shimmering forever: a real dish, labelled as offline */
+         shimmering forever: a real dish, labelled as offline. inert: the
+         fallback opens no sheet, so it must not wear the door's
+         role="button" (review finding) */
       else if (FoodView.lastFetch && !FoodView.meals && FoodView.errs > 0) {
         this.els.food.innerHTML = this.card({
           food: true,
+          inert: true,
           title: FALLBACK_FOODS[this.slot(this.foodIdx, FALLBACK_FOODS.length)],
           kicker: "<b>Offline suggestion</b>"
         });
@@ -5142,6 +5162,7 @@ var App = {
     NewsView.refresh(this.current === "news" || this.current === "showcase");
     RadarView.frames = [];
     RadarView.layers = [];
+    RadarView._covBad = 0;   /* a fresh place's map earns a fresh coverage verdict */
     if (RadarView.onScreen()) RadarView.show();
   },
 
@@ -5248,6 +5269,7 @@ var App = {
     ClockView.updateSkyDependents(true);
     RadarView.frames = [];
     RadarView.layers = [];
+    RadarView._covBad = 0;   /* a fresh place's map earns a fresh coverage verdict */
     if (RadarView.onScreen()) RadarView.show();
   }
 };

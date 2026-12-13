@@ -6,9 +6,18 @@
   --fg-dim: #adb5c8;
   --accent: #8fbcff;
   --accent-rgb: 143,188,255;   /* kept in sync with --accent by Sky.apply */
+  --accent-photo: #8fbcff;     /* kicker ink on the photo cards — kept in sync by Sky.apply */
+  --on-accent: #0b1220;        /* ink on accent fills — Sky.apply flips it for the day accent */
   --card: rgba(19,24,39,0.78);
   --card-line: rgba(255,255,255,0.10);
   --scrim-rgb: 10,17,36;   /* hub scrim tint; kept in sync with --sky-top by Sky.apply */
+  --alert-1: #ffb020;      /* advisory ink — Sky.apply flips both to their day pair */
+  --alert-1-rgb: 255,176,32;
+  --alert-2: #ff6040;      /* severe ink */
+  --alert-2-rgb: 255,96,64;
+  --backdrop-1: rgba(0,0,0,0.45);   /* the sheets' dimmer */
+  --backdrop-2: rgba(0,0,0,0.55);   /* settings + radar popups' dimmer */
+  --ls-caps: 0.06em;        /* one letter-spacing for every caps label */
   --star-op: 0;
   /* liquid glass (set adaptively by Sky.apply) */
   --glass-fill: rgba(14,18,28,0.42);
@@ -208,6 +217,25 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .lite .sun-emblem { animation: none; }
 .lite #stars { visibility: hidden; }
 
+/* ================= no-blur capability fallback =================
+   The stated target hardware — older Silk on a Fire HD — has neither
+   backdrop-filter nor prefers-reduced-transparency, and its user may
+   never find the Lite toggle. Boot probes CSS.supports and tags
+   html.nobf: the blur token goes flat, and the modal surfaces lay the
+   opaque plate down like Lite does. The ambient glass keeps its shape
+   but Sky.apply thickens the fill alphas inline (they are inline
+   styles on <html> — no stylesheet rule can reach them). Unlike Lite,
+   nothing else parks: the starfield, the rain and the sun's pulse stay
+   — this is the glass Lite would have worn if Lite only cared about
+   the blur. */
+.nobf { --lg-bf: none; }
+.nobf .lg {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background:
+    linear-gradient(var(--pop-plate), var(--pop-plate)) padding-box,
+    linear-gradient(135deg, var(--glass-hi) 0%, rgba(255,255,255,0.05) 45%, var(--glass-lo) 100%) border-box;
+}
+
 /* ================= clock view ================= */
 #view-clock { align-items: center; justify-content: center; gap: 1.4vmin; text-align: center; }
 .emblem-zone {
@@ -246,7 +274,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* the generous top padding is the constant clearance for the floating
    top bar — #views runs full-bleed now, so headers start below it */
 .view-head { display: flex; align-items: center; justify-content: space-between; padding: 52px 20px 4px; }
-.view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: 0.06em; text-transform: uppercase; }
+.view-title { font-size: 17px; color: var(--fg-dim); letter-spacing: var(--ls-caps); text-transform: uppercase; }
 
 /* ================= weather view ================= */
 /* The weather stack is taller than a tablet viewport once the hero, the
@@ -319,7 +347,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .wx-hero-side { text-align: center; flex: 0 0 auto; }
 .wx-icon { font-size: clamp(72px, 12vmin, 120px); line-height: 1; filter: drop-shadow(0 8px 22px rgba(var(--accent-rgb), 0.35)); }
 .wx-desc { font-size: clamp(20px, 3.2vmin, 32px); font-weight: 600; color: var(--fg-dim); margin-top: 6px; }
-.section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: 0.08em; text-transform: uppercase; margin: 14px 4px 8px; }
+.section-title { font-size: 16px; color: var(--fg-dim); letter-spacing: var(--ls-caps); text-transform: uppercase; margin: 14px 4px 8px; }
 /* the day pager flanking the hour strip: arrows step through the week's
    days and the title between them always names the day on show */
 .daynav-row { display: flex; align-items: center; gap: 10px; margin: 14px 4px 8px; }
@@ -352,10 +380,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 /* thin high/low band placed within the week's overall range */
 .day-range { position: relative; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); margin: 9px 10px 0; overflow: hidden; }
 .day-range .dr-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, rgba(var(--accent-rgb),0.55), var(--accent)); }
-.hr-time { font-size: 15px; color: var(--fg-dim); white-space: nowrap; }
+.hr-time { font-size: 15px; color: var(--fg-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hr-icon { font-size: 32px; margin: 6px 0; }
-.hr-temp { font-size: 21px; font-weight: 600; }
-.hr-precip { font-size: 14px; color: var(--fg-dim); margin-top: 3px; height: 16px; }
+.hr-temp { font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hr-precip { font-size: 15px; color: var(--fg-dim); margin-top: 3px; height: 18px; font-variant-numeric: tabular-nums; }
 /* the curve rides in normal flow right under the card row (was absolutely
    positioned in a padding band, which read as a detached floating line) */
 .hr-curve { display: block; margin: 2px 0 0 2px; pointer-events: none; overflow: visible; }
@@ -378,15 +406,18 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .day-card.today { box-shadow: 0 6px 18px rgba(0,0,0,0.24), inset 0 1px 0 var(--glass-inset-top), 0 0 0 1.5px var(--accent); }
 /* the week's cards are doors: tapping one pages the hour strip above to
-   that day. The ring follows the pager in bright ink — distinct from the
-   accent ring the Today card wears as a label of its own */
-.day-card.sel { box-shadow: 0 6px 18px rgba(0,0,0,0.24), inset 0 1px 0 var(--glass-inset-top), 0 0 0 2px var(--fg); }
+   that day. The selection ring rides as an outline — outlines don't touch
+   the shadow stack, so the Today card's accent ring survives underneath
+   it instead of being replaced by it (the pager rests on today by
+   default, and both markings mean different things: it *is* today vs
+   the strip is *showing* this day) */
+.day-card.sel { outline: 2px solid var(--fg); outline-offset: 2px; }
 .day-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.day-dow { font-size: 15px; color: var(--fg-dim); letter-spacing: 0.04em; }
+.day-dow { font-size: 15px; color: var(--fg-dim); letter-spacing: var(--ls-caps); }
 .day-ic { font-size: 34px; margin: 7px 0; filter: drop-shadow(0 4px 12px rgba(var(--accent-rgb), 0.3)); }
-.day-hi { font-size: 20px; font-weight: 600; }
-.day-lo { font-size: 17px; color: var(--fg-dim); }
-.day-rain { font-size: 13px; color: var(--fg-dim); margin-top: 6px; height: 15px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.day-hi { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.day-lo { font-size: 17px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.day-rain { font-size: 15px; color: var(--fg-dim); margin-top: 6px; height: 18px; display: flex; align-items: center; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .day-rain .drop-ic { width: 12px; height: 12px; }
 .wx-meta {
   display: flex; align-items: center; justify-content: center; gap: 7px;
@@ -422,8 +453,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .radar-base { position: absolute; top: 0; left: 0; }
 .radar-layer { position: absolute; top: 0; left: 0; transition: opacity 0.25s linear; }
 .radar-tile { position: absolute; width: 256px; height: 256px; pointer-events: none; }
-.radar-hud-title { position: absolute; top: 10px; left: 12px; font-size: 16px; padding: 8px 15px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); }
-.radar-frame { position: absolute; top: 10px; right: 12px; font-size: 16px; padding: 8px 15px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); font-variant-numeric: tabular-nums; }
+/* the radar's HUD rides the map, and the map's tiles are arbitrary
+   light and dark — so these surfaces lay the opaque plate down (the
+   same "no show-through" cut lite and reduced-transparency use)
+   instead of the ambient card's 56-66% alpha */
+.radar-hud-title { position: absolute; top: 10px; left: 12px; font-size: 16px; padding: 8px 15px; border-radius: 10px; background: var(--pop-plate); border: 1px solid var(--card-line); }
+.radar-frame { position: absolute; top: 10px; right: 12px; font-size: 16px; padding: 8px 15px; border-radius: 10px; background: var(--pop-plate); border: 1px solid var(--card-line); font-variant-numeric: tabular-nums; }
 .radar-frame:empty { display: none; }
 /* the bottom deck: timeline + play/zoom in one pill pinned to the map's
    bottom edge. The timeline used to float on its own above the controls —
@@ -432,38 +467,42 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   position: absolute; left: 10px; right: 10px; bottom: 16px; z-index: 4;
   display: flex; align-items: center; gap: 10px;
   padding: 6px 10px; border-radius: 14px;
-  background: var(--card); border: 1px solid var(--card-line);
+  background: var(--pop-plate); border: 1px solid var(--card-line);
 }
 .radar-controls { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .radar-controls .btn { width: 42px; height: 42px; justify-content: center; font-size: 19px; padding: 0; }
 #rd-z { min-width: 30px; text-align: center; font-size: 15px; color: var(--fg-dim); }
 .radar-note {
   position: absolute; bottom: 98px; left: 12px; font-size: 15px; color: var(--fg-dim);
-  padding: 8px 13px; border-radius: 10px; background: var(--card); border: 1px solid var(--card-line); max-width: 70%;
+  padding: 8px 13px; border-radius: 10px; background: var(--pop-plate); border: 1px solid var(--card-line); max-width: 70%;
 }
 .radar-note:empty { display: none; }
 .radar-src { position: absolute; top: 56px; left: 12px; font-size: 14px; padding: 7px 13px; border-radius: 999px; color: var(--fg); }
 /* map-data attribution (OSM / CARTO): required, tiny, out of the way —
    rides above the deck's pill: at the panel's bottom edge the popup's
-   rounded corners clipped the line on narrow screens */
+   rounded corners clipped the line on narrow screens. Full strength at
+   11px: legal text over arbitrary tiles gets no opacity discount */
 .radar-attr {
   position: absolute; bottom: 78px; left: 50%; transform: translateX(-50%);
-  font-size: 10px; line-height: 1.3; color: var(--fg-dim); opacity: 0.8;
+  font-size: 11px; line-height: 1.3; color: var(--fg-dim);
   white-space: nowrap; pointer-events: none; z-index: 3;
 }
 /* frame timeline: one tap-to-jump segment per radar frame — past and
    nowcast tinted apart, the frame in view in the accent. Lives inside the
    bottom deck, flexed to whatever width the deck leaves, and eats its own
-   gestures. */
+   gestures. The deck's plate is opaque now, so the segments ride solid
+   foreground-family inks — the old alpha-cut copies of --fg-dim read as
+   an empty groove on both palette ends (~1.55:1), and white segments
+   would vanish on the day plate outright */
 .radar-scrub {
   flex: 1 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 3px;
   touch-action: none; cursor: pointer;
 }
 .radar-scrub[hidden] { display: none; }
-.rs-seg { flex: 1 1 0; height: 9px; border-radius: 5px; background: var(--fg-dim); opacity: 0.25; transition: opacity 0.18s, background 0.18s; }
-.rs-seg.fc { opacity: 0.45; }
-.rs-seg.on { background: var(--accent); opacity: 1; }
+.rs-seg { flex: 1 1 0; height: 9px; border-radius: 5px; background: var(--fg-dim); transition: background 0.18s; }
+.rs-seg.fc { background: var(--fg); }
+.rs-seg.on { background: var(--accent); }
 
 /* ---- the popup: the map's whole screen ----
    The radar's one and only home: a near-full-screen panel on the
@@ -475,7 +514,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    confirmation still lands over it when the source link is tapped. */
 #rd-backdrop {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 58;
-  background: rgba(0,0,0,0.55); display: none;
+  background: var(--backdrop-2); display: none;
 }
 #rd-backdrop.show { display: block; animation: rd-backdrop-in 0.24s ease; }
 #rd-popup {
@@ -504,12 +543,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 #view-news { padding: 0 16px 8px; }
 .news-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; max-width: 900px; width: 100%; margin: 0 auto; padding: 6px 2px; }
 .news-item { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; margin-bottom: 8px; background: var(--card); border: 1px solid var(--card-line); }
-.news-rank { font-size: 18px; color: var(--fg-dim); font-weight: 600; min-width: 26px; text-align: right; padding-top: 2px; }
+.news-rank { font-size: 18px; color: var(--fg-dim); font-weight: 600; min-width: 26px; text-align: right; padding-top: 2px; font-variant-numeric: tabular-nums; }
 .news-title { font-size: 20px; line-height: 1.35; color: var(--fg); }
 .news-title:active { opacity: 0.7; }
 .news-meta { font-size: 15px; color: var(--fg-dim); margin-top: 5px; }
 .news-meta a { color: var(--accent); }
-.news-src { color: var(--accent); font-weight: 600; letter-spacing: 0.02em; }
+.news-src { color: var(--accent); font-weight: 600; letter-spacing: var(--ls-caps); }
 
 /* ================= food view ================= */
 #view-food { padding: 0 16px 8px; }
@@ -540,7 +579,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
    same rails a little wider */
 #fs-backdrop, #go-backdrop, #uv-backdrop, #temp-backdrop, #rain-backdrop {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60;
-  background: rgba(0,0,0,0.45); display: none;
+  background: var(--backdrop-1); display: none;
 }
 #fs-backdrop.show, #go-backdrop.show, #uv-backdrop.show,
 #temp-backdrop.show, #rain-backdrop.show { display: block; }
@@ -594,15 +633,17 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 .uv-svg, .wxchart-svg { display: block; width: 100%; height: auto; color: var(--fg-dim); }
 .uv-base, .wxchart-base { stroke: var(--card-line); stroke-width: 1; }
 .uv-bar.zero, .wxchart-bar.zero { opacity: 0.5; }
-.uv-tl, .wxchart-tl { font-size: 11px; fill: currentColor; text-anchor: middle; }
-.uv-peak-lbl, .wxchart-peak { font-size: 12px; font-weight: 700; fill: var(--fg); text-anchor: middle; }
+.uv-tl, .wxchart-tl { font-size: 13px; fill: currentColor; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.uv-peak-lbl, .wxchart-peak { font-size: 12px; font-weight: 700; fill: var(--fg); text-anchor: middle; font-variant-numeric: tabular-nums; }
 .uv-now, .wxchart-now { stroke: var(--accent); stroke-width: 1.5; opacity: 0.85; }
 .uv-none, .wxchart-none { text-align: center; color: var(--fg-dim); font-size: 15px; padding: 18px 8px; }
 /* the temperature sheet's 0° line: dashed and quiet — a reference, not
    an axis — so the bars hanging under it read as the frost they are */
 .wxchart-zero { stroke: var(--fg-dim); stroke-width: 1; opacity: 0.55; stroke-dasharray: 4 4; }
-.wxchart-zero-lbl { font-size: 10px; fill: currentColor; opacity: 0.75; }
-#uv-sheet .fineprint, #temp-sheet .fineprint, #rain-sheet .fineprint { margin-top: 2px; text-align: center; }
+.wxchart-zero-lbl { font-size: 12px; fill: currentColor; opacity: 0.75; }
+/* the sheets' advice line is the sheet's takeaway sentence — it rides
+   the page's 16px reading size, not Settings' 14px fineprint */
+#uv-sheet .fineprint, #temp-sheet .fineprint, #rain-sheet .fineprint { margin-top: 2px; text-align: center; font-size: 16px; }
 
 /* ================= showcase (home) view — "hub" layout =================
    One continuous stage instead of two boxes: the carousel owns the whole
@@ -728,7 +769,7 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .sp-seg .ic { width: clamp(19px, 2.8vmin, 28px); height: clamp(19px, 2.8vmin, 28px); }
 .sp-seg:active { transform: scale(1.06); }
-.sp-seg.on { background: var(--accent); color: #0b1220; font-weight: 600; }
+.sp-seg.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 /* tap arrows: page the stories / dishes on the card you're looking at.
    Small circles hugging the edges — a tap target, not a panel. Faint while
    idle so they're still findable, full strength with the pager. */
@@ -872,10 +913,12 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
 }
 .wxh-meta b { color: var(--fg); font-weight: 600; }
 /* the stat pills: the day's peak rain and UV, and the air when the air
-   is the story (AQI 100+). Band tint and rim arrive inline from JS —
-   the same recipe as .wxh-alert below; the glyph takes the band's
-   colour, the number stays foreground. Buttons where a door exists:
-   the taps open the day's hour-by-hour sheets. */
+   is the story (AQI 100+). The band's night hue rides the pill as a 13%
+   wash (pillStyle, one recipe for all three); the glyph takes the band
+   ink; the number stays foreground; the border is the shared hairline —
+   an inline tint border used to fight the card's own mood rim on
+   same-family nights. Buttons where a door exists: the taps open the
+   day's hour-by-hour sheets. */
 .wxh-pill {
   display: inline-flex; align-items: center; gap: 0.4em;
   padding: 5px 11px; border-radius: 999px; border: 1px solid var(--card-line);
@@ -940,6 +983,10 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   position: relative; margin-top: auto; min-width: 0;
   padding: clamp(18px, 3vmin, 34px) clamp(60px, 11vmin, 92px) clamp(56px, 9vmin, 92px);
 }
+/* the fixed #fff is deliberate and must not become var(--fg): the title
+   sits on the card's always-dark photo gradient at every hour, where
+   --fg would flip to ink at noon — the same reasoning as --accent-photo
+   on the kicker below */
 .sp-card-title {
   font-size: clamp(38px, 8.6vmin, 92px); font-weight: 600; color: #fff; line-height: 1.18;
   text-shadow: 0 2px 14px rgba(0,0,0,0.55);
@@ -949,7 +996,11 @@ body.chrome-off #topbar { transform: translateY(-130%); opacity: 0; pointer-even
   font-size: clamp(20px, 4.2vmin, 42px); color: rgba(255,255,255,0.85);
   margin-top: 10px; text-shadow: 0 1px 8px rgba(0,0,0,0.5);
 }
-.sp-card-kicker b { color: var(--accent); font-weight: 600; }
+/* the source name rides --accent-photo, not --accent: the kicker sits on
+   the gradient's dark foot at every hour, and the day accent (a deep
+   blue) sinks into it — the photo token keeps the accent's presence
+   without betting the attribution line's legibility on the sky */
+.sp-card-kicker b { color: var(--accent-photo); font-weight: 600; }
 /* the description line: GitHub trending repos carry one — for a repo the
    description is the story and the full_name is just the label, so it sits
    between the two at kicker size, a shade brighter. Two lines, then the
@@ -1163,7 +1214,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 #settings { width: 100%; max-width: 430px; max-height: 90%; overflow-y: auto; padding: 22px; border-radius: 28px; }
 #settings h2 { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
 .set-row { margin-bottom: 14px; }
-.set-row > label { display: block; font-size: 15px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: 0.04em; }
+.set-row > label { display: block; font-size: 15px; color: var(--fg-dim); margin-bottom: 5px; letter-spacing: var(--ls-caps); }
 .set-row input[type=text], .set-row input[type=number], .set-row input[type=time] {
   width: 100%; padding: 11px 13px; font-size: 17px; border-radius: 10px;
   border: 1px solid var(--card-line); background: rgba(0,0,0,0.25); color: var(--fg); font-family: inherit;
@@ -1175,10 +1226,10 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 .set-cols .set-row { flex: 1; }
 .seg { display: flex; border: 1px solid var(--card-line); border-radius: 10px; overflow: hidden; }
 .seg button { flex: 1; padding: 11px; font-size: 16px; color: var(--fg-dim); }
-.seg button.on { background: var(--accent); color: #0b1220; font-weight: 600; }
+.seg button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { padding: 9px 15px; border-radius: 999px; border: 1px solid var(--card-line); font-size: 15px; color: var(--fg-dim); }
-.chip.on { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 /* saved places: the remove × rides inside its chip; the add chip is dashed
    so it reads as an action, not a destination */
 .chip .chip-x { margin-left: 7px; opacity: 0.65; font-weight: 700; }
@@ -1245,7 +1296,7 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
    collides */
 #toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
-  z-index: 60; color: var(--fg);
+  z-index: 62; color: var(--fg);
   font-size: 16px; padding: 12px 22px; border-radius: 999px;
   opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s;
   max-width: 86vw; text-align: center;
@@ -1254,38 +1305,42 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
 
 /* ================= severe-weather alerts =================
    Amber for a heads-up, red-edged for the severe ones: the clock
-   strip, the showcase line and the weather cards share one list */
+   strip, the showcase line and the weather cards share one list.
+   One source of truth for both inks: Sky.apply writes --alert-1/-2
+   (and their rgb companions for the washes) at every palette flip —
+   bright on dark nights, dark on the day's bright glass. */
 .wx-alerts { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 0; }
 .alert-card {
   display: flex; align-items: center; gap: 12px;
   padding: 10px 14px; border-radius: 16px;
-  background: rgba(255, 176, 32, 0.10);
-  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(var(--alert-1-rgb), 0.10);
+  border: 1px solid rgba(var(--alert-1-rgb), 0.45);
   color: var(--fg);
 }
-.alert-card .ic { width: 22px; height: 22px; flex: 0 0 auto; color: #ffb020; }
-.alert-card.sev2 { background: rgba(255, 96, 64, 0.10); border-color: rgba(255, 96, 64, 0.5); }
-.alert-card.sev2 .ic { color: #ff6040; }
+.alert-card .ic { width: 22px; height: 22px; flex: 0 0 auto; color: var(--alert-1); }
+.alert-card.sev2 { background: rgba(var(--alert-2-rgb), 0.10); border-color: rgba(var(--alert-2-rgb), 0.5); }
+.alert-card.sev2 .ic { color: var(--alert-2); }
 .al-title { font-size: 15px; font-weight: 600; }
-.al-detail { font-size: 13px; color: var(--fg-dim); margin-top: 2px; }
+.al-detail { font-size: 15px; color: var(--fg-dim); margin-top: 2px; }
 .al-src {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.06em;
+  font-size: 11px; font-weight: 700; letter-spacing: var(--ls-caps);
   color: var(--fg-dim); border: 1px solid var(--card-line);
   border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
 }
 .ck-alerts {
   margin-top: 2.4vmin; display: inline-flex; align-items: center; gap: 10px;
   padding: 10px 20px; border-radius: 999px; cursor: pointer;
-  background: rgba(255, 176, 32, 0.12);
-  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(var(--alert-1-rgb), 0.12);
+  border: 1px solid rgba(var(--alert-1-rgb), 0.45);
   font-size: clamp(14px, 2vmin, 20px); color: var(--fg);
 }
-.ck-alerts .ic { width: 1.2em; height: 1.2em; flex: 0 0 auto; color: #ffb020; }
-.ck-alerts.sev2 { background: rgba(255, 96, 64, 0.12); border-color: rgba(255, 96, 64, 0.5); }
-.ck-alerts.sev2 .ic { color: #ff6040; }
+.ck-alerts .ic { width: 1.2em; height: 1.2em; flex: 0 0 auto; color: var(--alert-1); }
+.ck-alerts.sev2 { background: rgba(var(--alert-2-rgb), 0.12); border-color: rgba(var(--alert-2-rgb), 0.5); }
+.ck-alerts.sev2 .ic { color: var(--alert-2); }
 /* the count is the strip's only text now: glyph says kind, tint says
-   severity, the number says how many */
-.al-n { font-size: 0.9em; font-weight: 600; color: var(--fg); }
+   severity, the number says how many — and it holds the page's 15px
+   floor at 1em like the showcase pill's count does */
+.al-n { font-size: 1em; font-weight: 600; color: var(--fg); }
 /* the showcase weather card's pill: the worst alert's glyph and the count,
    parked under the card and sized to its content — the same grammar as the
    clock's strip, words living in the label and the weather view's cards */
@@ -1293,15 +1348,15 @@ body.chrome-off #hub-fab { transform: translateY(16px); opacity: 0; pointer-even
   align-self: flex-start;
   margin-top: 8px; display: flex; align-items: center; gap: 8px;
   padding: 6px 10px; border-radius: 12px;
-  background: rgba(255, 176, 32, 0.14);
-  border: 1px solid rgba(255, 176, 32, 0.45);
+  background: rgba(var(--alert-1-rgb), 0.14);
+  border: 1px solid rgba(var(--alert-1-rgb), 0.45);
   font-size: clamp(20px, 2.4vmin, 26px); font-weight: 600; cursor: pointer;
 }
 /* the count keeps the card's floor too — at 0.9em it would be the
    smallest text on the whole display; 1em holds the 20px floor, and the
    glyph's colour carries the severity */
 .wxh-alert .al-n { font-size: 1em; }
-.wxh-alert .ic { width: 1.1em; height: 1.1em; color: #ffb020; flex: 0 0 auto; }
-.wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(255, 96, 64, 0.5); }
-.wxh-alert.sev2 { background: rgba(255, 96, 64, 0.14); }
-.wxh-alert.sev2 .ic { color: #ff6040; }
+.wxh-alert .ic { width: 1.1em; height: 1.1em; color: var(--alert-1); flex: 0 0 auto; }
+.wxh-alert.sev2, .wxh-alert.sev2 .ic { border-color: rgba(var(--alert-2-rgb), 0.5); }
+.wxh-alert.sev2 { background: rgba(var(--alert-2-rgb), 0.14); }
+.wxh-alert.sev2 .ic { color: var(--alert-2); }

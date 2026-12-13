@@ -97,7 +97,8 @@
       <!-- weather is a standing card, like the date: icon, temperature and
            the day's range (today's high/low, tomorrow's late in the day),
            washed and rimmed in the condition's own colour (wxm-* mood),
-           with the radar panel unfolding beneath it -->
+           the temperature, rain and UV reads doubling as doors to the
+           day's detail sheets, with the radar panel unfolding beneath it -->
       <div class="hub-side" id="sp-side">
         <div class="hub-wx" id="sp-wx" role="button" tabindex="0"
              title="Open the full weather view" aria-label="Current weather — open the weather view">
@@ -337,6 +338,29 @@
   <div id="uv-chart"></div>
   <div id="uv-advice" class="fineprint"></div>
   <button class="btn uv-cancel" id="uv-cancel">Close</button>
+</div>
+
+<!-- ============ TEMPERATURE SHEET — today's temperature, hour by hour ============ -->
+<!-- same rails as the sheets above: the hero temperature and the card's
+     temperature block open it; one bar per hour, tinted by comfort band -->
+<div id="temp-backdrop"></div>
+<div id="temp-sheet" class="lg">
+  <div id="temp-name"></div>
+  <div id="temp-peak"></div>
+  <div id="temp-chart"></div>
+  <div id="temp-advice" class="fineprint"></div>
+  <button class="btn temp-cancel" id="temp-cancel">Close</button>
+</div>
+
+<!-- ============ RAIN SHEET — today's rain chances, hour by hour ============ -->
+<!-- the weather view's Rain chip and the card's rain line open it -->
+<div id="rain-backdrop"></div>
+<div id="rain-sheet" class="lg">
+  <div id="rain-name"></div>
+  <div id="rain-peak"></div>
+  <div id="rain-chart"></div>
+  <div id="rain-advice" class="fineprint"></div>
+  <button class="btn rain-cancel" id="rain-cancel">Close</button>
 </div>
 
 <script src="app.js" defer></script>

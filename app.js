@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v40";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v41";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -779,15 +779,18 @@ var WeatherView = {
   init: function () {
     this.els = { now: $("#wx-now"), hourly: $("#wx-hourly"), daily: $("#wx-daily"), meta: $("#wx-meta") };
     var self = this;
-    /* the UV chip is a door: a tap, an Enter or a Space opens the
-       day's hour-by-hour curve (delegated — the chips re-render) */
+    /* the doors are chips and the hero now: a tap, an Enter or a Space
+       opens the matching day sheet — the UV curve, the temperature
+       curve or the rain chances (delegated — the chips re-render) */
     this.els.now.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("[data-wxuv]")) UVSheet.open();
+      var sheet = wxDoorSheet(e.target);
+      if (sheet) sheet.open();
     });
     this.els.now.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" && e.key !== " ") return;
       if (e.repeat) return;   /* a held key re-opens nothing, as on the card */
-      if (e.target.closest && e.target.closest("[data-wxuv]")) { e.preventDefault(); UVSheet.open(); }
+      var sheet = wxDoorSheet(e.target);
+      if (sheet) { e.preventDefault(); sheet.open(); }
     });
     $("#wx-tz-fix").onclick = function () {
       if (!navigator.geolocation) { toast("Geolocation unavailable — set it in Settings"); return; }
@@ -806,7 +809,9 @@ var WeatherView = {
            the minute, since lastFetch was reset to 0.) */
         self.gen++; AirQuality.gen++;
         self.data = null; self.lastFetch = 0;
-        UVSheet.closeIfOpen();   /* a new place, so the open sheet is stale */
+        UVSheet.closeIfOpen();   /* a new place, so the open sheets are stale */
+        TempSheet.closeIfOpen();
+        RainSheet.closeIfOpen();
         self.refresh(true);
         AirQuality.data = null; AirQuality.lastFetch = 0;
         AirQuality.refresh(true);
@@ -1043,14 +1048,27 @@ var WeatherView = {
     }
     var rangeSpan = (wMax - wMin) || 1;
     /* a chip is one glyph plus one value: the icon carries the label's
-       meaning, the words stay in title/aria for anyone who asks */
-    function chip(icon, label, val) {
-      return '<div class="wx-stat" title="' + label + '" aria-label="' + label + " " + val + '">' +
+       meaning, the words stay in title/aria for anyone who asks. The
+       door parameter ("temp" / "rain") makes a chip a button the way
+       the UV chip is: same tile, same type — only the tap answers
+       differently, handing the day's curve to the matching sheet */
+    function chip(icon, label, val, door) {
+      var attrs = ' title="' + label + '"';
+      if (door) {
+        attrs = ' data-wx' + door + ' role="button" tabindex="0"' +
+          ' title="' + label + (door === "rain" ? " · tap for the day's chances" : " · tap for the day's curve") + '"' +
+          ' aria-label="' + label + " " + val +
+            (door === "rain" ? ". Show today's rain chances" : ". Show today's temperature curve") + '"';
+      } else {
+        attrs += ' aria-label="' + label + " " + val + '"';
+      }
+      return '<div class="wx-stat"' + attrs + ">" +
         '<span class="s-label">' + svgIcon(icon) + "</span>" +
         '<span class="s-val">' + val + "</span></div>";
     }
-    /* the UV chip is the one chip that's also a door: band-tinted like
-       the air chip, and it opens the day's curve on a tap */
+    /* the UV chip: band-tinted like the air chip, and it opens the
+       day's curve on a tap — the first door, the temperature and
+       rain chips copied */
     function uvChip() {
       var v = UV.dayMax(d);
       if (v === null) return chip("sun", "UV", "–");
@@ -1074,12 +1092,18 @@ var WeatherView = {
       return (h % 12 || 12) + ":" + m[2] + " " + (h < 12 ? "AM" : "PM");
     }
 
-    /* hero: glass slab, gradient temperature, glowing icon, stat chips */
+    /* hero: glass slab, gradient temperature, glowing icon, stat chips.
+       The hero temperature is a door too — its tap opens the day's
+       curve sheet — but the number itself never moves, resizes or
+       recolours: it is the read from across the room. The feels-like,
+       high and low chips answer to the same sheet; the Rain chip to
+       the chances one. */
+    var tb = TempSheet.band(c.temperature_2m);
     var statsHTML =
-      chip("thermo", "Feels like", Math.round(c.apparent_temperature) + "°") +
-      chip("up", "High", hi === null ? "–" : hi + "°") +
-      chip("down", "Low", lo === null ? "–" : lo + "°") +
-      chip("cloudrain", "Rain", rain + "%") +
+      chip("thermo", "Feels like", Math.round(c.apparent_temperature) + "°", "temp") +
+      chip("up", "High", hi === null ? "–" : hi + "°", "temp") +
+      chip("down", "Low", lo === null ? "–" : lo + "°", "temp") +
+      chip("cloudrain", "Rain", rain + "%", "rain") +
       chip("wind", "Wind", Math.round(c.wind_speed_10m) + " " + windUnit) +
       chip("drop", "Humid", Math.round(c.relative_humidity_2m) + "%") +
       AirQuality.chipHTML() +
@@ -1087,8 +1111,12 @@ var WeatherView = {
       chip("sunset", "Sunset", hm(d.daily && d.daily.sunset ? d.daily.sunset[0] : ""));
     els.now.innerHTML =
       '<div class="wx-top">' +
-        '<div class="wx-hero-main"><div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
-        '<div class="wx-desc">' + w[0] + "</div></div>" +
+        '<div class="wx-hero-main" data-wxtemp role="button" tabindex="0"' +
+          ' title="Temperature — ' + tb.short + " · tap for the day's curve\"" +
+          ' aria-label="Temperature ' + Math.round(c.temperature_2m) + " degrees, " + tb.short +
+          ". Show today's temperature curve\">" +
+          '<div class="wx-temp">' + Math.round(c.temperature_2m) + "°</div>" +
+          '<div class="wx-desc">' + w[0] + "</div></div>" +
         '<div class="wx-hero-side"><div class="wx-icon">' + w[1] + "</div></div>" +
       "</div>" +
       '<div class="wx-stats">' + statsHTML + "</div>";
@@ -1451,6 +1479,72 @@ var UV = {
     var bi = -1, bv = -1;
     for (var i = 0; i < series.length; i++) if (series[i].uv > bv) { bv = series[i].uv; bi = i; }
     return bi;
+  },
+
+  /* an hour the way the chart axis writes it: "1p" / "13" */
+  fmtHour: function (h) {
+    if (!Time.is12()) return pad(h);
+    return (h % 12 || 12) + (h < 12 ? "a" : "p");
+  }
+};
+
+/* ================================================================
+   TEMPERATURE & RAIN — the two reads a day out turns on: what it
+   will feel like, and whether to carry an umbrella. The sheets and
+   the card's rain line band the day the way the UV surface does,
+   and the data rides the same weather fetch the UV curve does
+   (hourly temperature_2m + precipitation_probability, daily
+   precipitation_probability_max) — no extra call. The UV module
+   predates these and keeps its own reads; HourToday below is the
+   shared shape the two new sheets were written against.
+   ================================================================ */
+/* comfort bands on the metric scale, muted to sit with the weather
+   glyph palette the way UV_BANDS does. The feed hands us the display
+   unit, so TempSheet.band() converts to °C before the lookup — a
+   75°F day bands as the 24°C it is. Advice is the sheet's
+   what-to-wear line. */
+var TEMP_BANDS = [
+  { max: 0,        short: "Freezing", col: "#a5d8ff", advice: "Freezing — bundle up: coat, gloves and a hat, and watch for ice." },
+  { max: 8,        short: "Cold",     col: "#7fb2f0", advice: "Cold — warm layers; the coat stays on all day." },
+  { max: 15,       short: "Cool",     col: "#74c7b8", advice: "Cool — a light jacket covers most of the day." },
+  { max: 23,       short: "Mild",     col: "#6cc476", advice: "Mild — comfortable out; wear layers you can shed." },
+  { max: 29,       short: "Warm",     col: "#eda35c", advice: "Warm — dress light; water and shade if you're out long." },
+  { max: Infinity, short: "Hot",      col: "#e77b72", advice: "Hot — plan around the heat: early or late, shade and water." }
+];
+/* the chance bands: how wet the day gets, Dry → Wet. The advice is the
+   sheet's umbrella line; the hues run the day's certainty — green for
+   leave-it-at-home, blue for the day that earns waterproofs. */
+var RAIN_BANDS = [
+  { max: 19,  short: "Dry",    col: "#6cc476", advice: "Barely a chance of rain — leave the umbrella at home." },
+  { max: 39,  short: "Chance", col: "#e3c04b", advice: "Chances of a shower — carry an umbrella just in case." },
+  { max: 69,  short: "Likely", col: "#eda35c", advice: "Rain is likely — umbrella or hood, and shoes that can get wet." },
+  { max: 100, short: "Wet",    col: "#7fb2f0", advice: "Wet out there — waterproofs, and leave time to spare." }
+];
+
+/* today's hourly values for the location, in local order: [{ h, v }]
+   for the slots of the day the location is in — the read both new
+   sheets share. Null when the feed carried no such hourly column (a
+   cache written before it existed) so a sheet can say so instead of
+   drawing an empty chart. */
+var HourToday = {
+  series: function (d, key) {
+    if (!d || !d.hourly || !d.hourly.time || !d.hourly[key]) return null;
+    var off = (d.utc_offset_seconds || 0) * 1000;
+    var locNow = new Date(Date.now() + off);
+    var todayStr = locNow.getUTCFullYear() + "-" + pad(locNow.getUTCMonth() + 1) + "-" + pad(locNow.getUTCDate());
+    var col = d.hourly[key];
+    var out = [];
+    for (var i = 0; i < d.hourly.time.length; i++) {
+      if (d.hourly.time[i].slice(0, 10) !== todayStr) continue;
+      if (col[i] === undefined || col[i] === null) continue;
+      out.push({ h: parseInt(d.hourly.time[i].slice(11, 13), 10), v: col[i] });
+    }
+    return out.length ? out : null;
+  },
+
+  /* the location's local hour now — the tick the charts draw */
+  nowHour: function (d) {
+    return new Date(Date.now() + (d.utc_offset_seconds || 0) * 1000).getUTCHours();
   },
 
   /* an hour the way the chart axis writes it: "1p" / "13" */
@@ -2675,6 +2769,296 @@ var UVSheet = {
   }
 };
 
+/* ================================================================
+   TEMP SHEET — today's temperature, hour by hour. Opens from the
+   weather view's hero temperature (and its feels-like/high/low
+   chips) or the showcase card's temperature block: the number up
+   top with its comfort band, one bar per hour tinted by band, a tick
+   on the hour it is now, the high called out above its bar, and the
+   band's what-to-wear advice underneath. Below-freezing hours hang
+   their bars under a dashed 0° line, so a frosty morning reads as
+   ice at a glance. The data already rode the weather fetch (hourly
+   temperature_2m) — this only draws it.
+   ================================================================ */
+var TempSheet = {
+  els: null,
+
+  /* the comfort band a temperature wears. The feed's temperatures are
+     in the display unit, so the lookup converts to °C first — the
+     bands never see the unit the tablet happens to be set to */
+  band: function (t) {
+    if (Store.settings.units === "imperial") t = (t - 32) * 5 / 9;
+    for (var i = 0; i < TEMP_BANDS.length; i++) if (t <= TEMP_BANDS[i].max) return TEMP_BANDS[i];
+    return TEMP_BANDS[TEMP_BANDS.length - 1];
+  },
+
+  init: function () {
+    this.els = {
+      back: $("#temp-backdrop"), sheet: $("#temp-sheet"), name: $("#temp-name"),
+      peak: $("#temp-peak"), chart: $("#temp-chart"), advice: $("#temp-advice"),
+      cancel: $("#temp-cancel")
+    };
+    this.els.back.onclick = function () { TempSheet.close(); };
+    this.els.cancel.onclick = function () { TempSheet.close(); };
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && TempSheet.els.sheet.classList.contains("show")) TempSheet.close();
+    });
+  },
+
+  open: function () {
+    if (!this.els) return;
+    var d = WeatherView.data;
+    if (!d || !d.current) { toast("No weather data yet — the weather feed hasn't landed"); return; }
+    var c = d.current;
+    var b = this.band(c.temperature_2m);
+    var series = HourToday.series(d, "temperature_2m");
+
+    this.els.name.textContent = "Temperature — today";
+    /* the number line: now, its band, and the feels-like read beside
+       it — the two numbers a day out is dressed by */
+    var feels = (c.apparent_temperature === undefined || c.apparent_temperature === null)
+      ? "" : " · feels like " + Math.round(c.apparent_temperature) + "°";
+    this.els.peak.innerHTML =
+      '<span class="temp-peak-num" style="color:' + b.col + '">' + Math.round(c.temperature_2m) + "°</span>" +
+      '<span class="temp-peak-band">' + b.short + feels + "</span>";
+    this.els.chart.innerHTML = series
+      ? this.chartHTML(series)
+      : '<div class="wxchart-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
+    this.els.advice.textContent = b.advice + " · Open-Meteo";
+    this._return = document.activeElement;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (TempSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
+  },
+
+  /* a location, unit or settings change closes an open sheet rather than
+     leaving the old place's curve on screen until a refresh lands */
+  closeIfOpen: function () {
+    if (this.els && this.els.sheet.classList.contains("show")) this.close();
+  },
+
+  /* one bar per hour, band-tinted; the scale always spans 0°, so a
+     below-freezing hour hangs under the zero line and the high is
+     called out above its bar; a tick marks the hour it is now */
+  chartHTML: function (series) {
+    var W = 500, TOP = 18, BASE = 132, LBL = 150, L = 16, R = 484;
+    var n = series.length;
+    var pitch = (R - L) / n;
+    var bw = Math.min(pitch - 4, 15);
+    var plotH = BASE - TOP;
+    var lo = 0, hi = 0, i;
+    for (i = 0; i < n; i++) {
+      if (series[i].v < lo) lo = Math.floor(series[i].v);
+      if (series[i].v > hi) hi = Math.ceil(series[i].v);
+    }
+    /* a flat day still gets bars with shape: the scale never pinches
+       tighter than six degrees */
+    if (hi - lo < 6) hi = lo + 6;
+    var y = function (v) { return BASE - (v - lo) / (hi - lo) * plotH; };
+    var bi = 0;
+    for (i = 1; i < n; i++) if (series[i].v > series[bi].v) bi = i;
+    var nowH = HourToday.nowHour(WeatherView.data);
+
+    var s = '<svg class="wxchart-svg" viewBox="0 0 ' + W + " " + (LBL + 8) + '" aria-hidden="true">';
+    /* the 0° line whenever the day dips below it: the floor every
+       above-freezing bar stands on and the ceiling the cold ones
+       hang from — frost reads as the blue it is */
+    if (lo < 0) {
+      s += '<line class="wxchart-zero" x1="' + L + '" y1="' + y(0).toFixed(1) + '" x2="' + R + '" y2="' + y(0).toFixed(1) + '"/>' +
+        '<text class="wxchart-zero-lbl" x="' + L + '" y="' + (y(0) - 4).toFixed(1) + '">0°</text>';
+    }
+    for (i = 0; i < n; i++) {
+      var e = series[i];
+      /* the bar stands on the 0° line: above-freezing hours rise
+         from it, below-freezing hours hang under it */
+      var yTop = y(Math.max(e.v, 0));
+      var yBot = y(Math.min(e.v, 0));
+      var h = Math.max(2, yBot - yTop);
+      var x = L + i * pitch + (pitch - bw) / 2;
+      s += '<rect class="wxchart-bar" x="' + x.toFixed(1) + '" y="' + yTop.toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + this.band(e.v).col + '"/>';
+      if (e.h % 3 === 0) {
+        s += '<text class="wxchart-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
+          HourToday.fmtHour(e.h) + "</text>";
+      }
+      if (i === bi) {
+        var px = clamp(L + i * pitch + pitch / 2, L + 10, R - 10);
+        s += '<text class="wxchart-peak" x="' + px.toFixed(1) + '" y="' + (yTop - 5).toFixed(1) + '">' +
+          Math.round(e.v) + "°</text>";
+      }
+    }
+    /* the now tick: where the day currently stands on the curve */
+    for (var k = 0; k < n; k++) {
+      if (series[k].h !== nowH) continue;
+      var nx = (L + k * pitch + pitch / 2).toFixed(1);
+      s += '<line class="wxchart-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
+      break;
+    }
+    return s + "</svg>";
+  }
+};
+
+/* ================================================================
+   RAIN SHEET — today's rain chances, hour by hour. Opens from the
+   weather view's Rain chip or the showcase card's rain line: the
+   day's peak chance up top with its band and the hour it lands, one
+   bar per hour on a fixed 0–100 scale (so a 30% day never draws as
+   tall as a 90% one), a tick on the hour it is now, and the band's
+   umbrella advice underneath. The data already rode the weather
+   fetch (daily precipitation_probability_max + hourly
+   precipitation_probability) — this only draws it.
+   ================================================================ */
+var RainSheet = {
+  els: null,
+
+  /* today's highest chance, straight off the daily row — the number
+     every rain surface shows; null when the feed carries no
+     precipitation probability at all */
+  dayMax: function (d) {
+    if (!d || !d.daily || !d.daily.precipitation_probability_max || d.daily.precipitation_probability_max[0] === undefined
+        || d.daily.precipitation_probability_max[0] === null) return null;
+    return d.daily.precipitation_probability_max[0];
+  },
+
+  band: function (p) {
+    for (var i = 0; i < RAIN_BANDS.length; i++) if (p <= RAIN_BANDS[i].max) return RAIN_BANDS[i];
+    return RAIN_BANDS[RAIN_BANDS.length - 1];
+  },
+
+  init: function () {
+    this.els = {
+      back: $("#rain-backdrop"), sheet: $("#rain-sheet"), name: $("#rain-name"),
+      peak: $("#rain-peak"), chart: $("#rain-chart"), advice: $("#rain-advice"),
+      cancel: $("#rain-cancel")
+    };
+    this.els.back.onclick = function () { RainSheet.close(); };
+    this.els.cancel.onclick = function () { RainSheet.close(); };
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && RainSheet.els.sheet.classList.contains("show")) RainSheet.close();
+    });
+  },
+
+  open: function () {
+    if (!this.els) return;
+    var d = WeatherView.data;
+    var v = d ? this.dayMax(d) : null;
+    if (v === null) { toast("No rain data yet — the weather feed hasn't landed"); return; }
+    var b = this.band(v);
+    var series = HourToday.series(d, "precipitation_probability");
+
+    this.els.name.textContent = "Rain — today";
+    /* the peak line: the day's highest chance, its band, and the hour
+       it lands if the hourly series is around to say so */
+    var when = "";
+    if (series) {
+      var pi = 0;
+      for (var i = 1; i < series.length; i++) if (series[i].v > series[pi].v) pi = i;
+      if (series[pi].v > 0) when = " · around " + HourToday.fmtHour(series[pi].h);
+    }
+    this.els.peak.innerHTML =
+      '<span class="rain-peak-num" style="color:' + b.col + '">' + Math.round(v) + "%</span>" +
+      '<span class="rain-peak-band">' + b.short + when + "</span>";
+    this.els.chart.innerHTML = series
+      ? this.chartHTML(series)
+      : '<div class="wxchart-none">Hour-by-hour detail arrives with the next weather refresh.</div>';
+    this.els.advice.textContent = b.advice + " · Open-Meteo";
+    this._return = document.activeElement;
+    this.els.back.classList.add("show");
+    this.els.sheet.classList.add("show");
+    /* the keyboard lands inside the sheet, not somewhere behind it;
+       the frame waits for the visibility flip to take */
+    var cancel = this.els.cancel;
+    requestAnimationFrame(function () {
+      if (RainSheet.els.sheet.classList.contains("show")) cancel.focus();
+    });
+  },
+
+  close: function () {
+    if (!this.els) return;
+    this.els.back.classList.remove("show");
+    this.els.sheet.classList.remove("show");
+    /* hand focus back to whatever opened the sheet, if it still exists */
+    var back = this._return; this._return = null;
+    if (back && back !== document.body && document.contains(back)) back.focus();
+  },
+
+  /* a location or settings change closes an open sheet rather than
+     leaving the old place's curve on screen until a refresh lands */
+  closeIfOpen: function () {
+    if (this.els && this.els.sheet.classList.contains("show")) this.close();
+  },
+
+  /* one bar per hour on the fixed 0–100 scale, chance-tinted; the dry
+     hours keep a faint stub so the axis reads continuous; a tick marks
+     the hour it is now and the peak is called out above its bar */
+  chartHTML: function (series) {
+    var W = 500, TOP = 18, BASE = 132, LBL = 150, L = 16, R = 484;
+    var n = series.length;
+    var pitch = (R - L) / n;
+    var bw = Math.min(pitch - 4, 15);
+    var plotH = BASE - TOP;
+    var pi = 0, i;
+    for (i = 1; i < n; i++) if (series[i].v > series[pi].v) pi = i;
+    var nowH = HourToday.nowHour(WeatherView.data);
+
+    var s = '<svg class="wxchart-svg" viewBox="0 0 ' + W + " " + (LBL + 8) + '" aria-hidden="true">' +
+      '<line class="wxchart-base" x1="' + L + '" y1="' + BASE + '" x2="' + R + '" y2="' + BASE + '"/>';
+    for (i = 0; i < n; i++) {
+      var e = series[i];
+      var h = e.v > 0 ? Math.max(3, Math.round(e.v / 100 * plotH)) : 3;
+      var x = L + i * pitch + (pitch - bw) / 2;
+      var y = BASE - h;
+      s += '<rect class="wxchart-bar' + (e.v > 0 ? "" : " zero") + '" x="' + x.toFixed(1) + '" y="' + y +
+        '" width="' + bw.toFixed(1) + '" height="' + h + '" rx="2" fill="' + this.band(e.v).col + '"/>';
+      if (e.h % 3 === 0) {
+        s += '<text class="wxchart-tl" x="' + (L + i * pitch + pitch / 2).toFixed(1) + '" y="' + LBL + '">' +
+          HourToday.fmtHour(e.h) + "</text>";
+      }
+      if (i === pi && series[pi].v > 0) {
+        var px = clamp(L + i * pitch + pitch / 2, L + 10, R - 10);
+        s += '<text class="wxchart-peak" x="' + px.toFixed(1) + '" y="' + (y - 5) + '">' +
+          Math.round(series[pi].v) + "</text>";
+      }
+    }
+    /* the now tick: where the day currently stands on the curve */
+    for (var k = 0; k < n; k++) {
+      if (series[k].h !== nowH) continue;
+      var nx = (L + k * pitch + pitch / 2).toFixed(1);
+      s += '<line class="wxchart-now" x1="' + nx + '" y1="' + (TOP - 8) + '" x2="' + nx + '" y2="' + BASE + '"/>';
+      break;
+    }
+    return s + "</svg>";
+  }
+};
+
+/* the weather doors: one lookup every surface reads — the weather
+   view's chips and hero, the showcase card's lines and temperature
+   block — so a new door is one attribute in the markup and one line
+   here, never a new branch per handler. NULL when the tap landed
+   nowhere near a door (the card's own tap then means the weather
+   view, as ever). */
+function wxDoorSheet(el) {
+  if (!el || !el.closest) return null;
+  if (el.closest("[data-wxuv]")) return UVSheet;
+  if (el.closest("[data-wxtemp]")) return TempSheet;
+  if (el.closest("[data-wxrain]")) return RainSheet;
+  return null;
+}
+
 var FoodView = {
   els: {}, meals: null, lastFetch: 0, fetching: false,
   lastOk: 0, errs: 0,
@@ -2914,24 +3298,27 @@ var ShowcaseView = {
        on the tap that wakes the chrome (only outbound links are gated) */
     this.els.prev.onclick = function () { self.stepItem(-1); };
     this.els.next.onclick = function () { self.stepItem(1); };
-    /* weather card: its radar pill unfolds the corner map and its UV pill
-       opens the day's curve; a tap anywhere else on the card opens the full
-       weather view (a swipe never counts — the swipe guard sits above the
-       pills for the same reason) */
+    /* weather card: its radar pill unfolds the corner map, its doors —
+       the temperature block, the rain line, the UV pill — open their
+       day sheets; a tap anywhere else on the card opens the full
+       weather view (a swipe never counts — the swipe guard sits above
+       the pills for the same reason) */
     this.els.wx.addEventListener("click", function (e) {
       if (Date.now() - (self._swipedAt || 0) < 600) return;
       if (e.target.closest && e.target.closest("[data-wxradar]")) { self.toggleRadar(); return; }
-      if (e.target.closest && e.target.closest("[data-wxuv]")) { UVSheet.open(); return; }
+      var sheet = wxDoorSheet(e.target);
+      if (sheet) { sheet.open(); return; }
       if (wokeRecently()) return;
       App.show("weather");
     });
     this.els.wx.addEventListener("keydown", function (e) {
       if (e.key !== "Enter" && e.key !== " ") return;
-      if (e.target.closest && e.target.closest("[data-wxuv]")) {
-        /* the UV pill answers for itself: its own click would double-fire,
-           so act here and keep the key from reaching the card */
+      /* the doors answer for themselves: their own click would
+         double-fire, so act here and keep the key from reaching the card */
+      var sheet = wxDoorSheet(e.target);
+      if (sheet) {
         e.preventDefault();
-        if (!e.repeat) UVSheet.open();
+        if (!e.repeat) sheet.open();
         return;
       }
       e.preventDefault();
@@ -3123,12 +3510,13 @@ var ShowcaseView = {
   },
 
   /* the corner read-out: condition icon, temperature and the day's range.
-     Everything richer (hourly strip, 7 days, sunset, rain %) stays in
+     Everything richer (hourly strip, 7 days, sunset, wind %) stays in
      the tab — this card is for glancing from across the room, so it carries
-     only the big numbers: now, the high/low that still matter, and the UV
-     peak (tap for the day's curve). Late in the day (after 5 pm local)
-     today's numbers are history, so the range line flips to tomorrow's
-     forecast. */
+     only the big numbers: now (its block is a door — tap for the day's
+     curve), the high/low that still matter, today's peak rain chance and
+     the UV peak (both doors — tap for the day's hours). Late in the day
+     (after 5 pm local) today's numbers are history, so the range line
+     flips to tomorrow's forecast. */
   renderWeather: function () {
     var el = this.els.wx;
     if (!el) return;
@@ -3159,6 +3547,7 @@ var ShowcaseView = {
     var c = d.current;
     var isDay = WeatherView.isDayNow();
     var w = wmo(c.weather_code, isDay);
+    var tb = TempSheet.band(c.temperature_2m);
     /* the card wears the condition's mood: swap the wxm-* class so the wash,
        rim and icon glow take on the weather's own colour */
     var moodCls = "wxm-" + wxMood(c.weather_code, isDay);
@@ -3173,7 +3562,10 @@ var ShowcaseView = {
     var hi = hiA[k] !== undefined ? Math.round(hiA[k]) : null;
     var lo = loA[k] !== undefined ? Math.round(loA[k]) : null;
     el.innerHTML =
-      '<div class="wxh-top">' +
+      '<div class="wxh-top" data-wxtemp role="button" tabindex="0"' +
+        ' title="Temperature — ' + tb.short + " · tap for the day's curve\"" +
+        ' aria-label="Temperature ' + Math.round(c.temperature_2m) + " degrees, " + tb.short +
+        ". Show today's temperature curve\">" +
         '<div class="wxh-icon">' + w[1] + "</div>" +
         '<div class="wxh-temp">' + Math.round(c.temperature_2m) + "°</div>" +
       "</div>" +
@@ -3185,7 +3577,7 @@ var ShowcaseView = {
           '<span class="wxh-sep">/</span>' +
           '<span class="wxh-lo">' + (lo === null ? "–" : lo + "°") + "</span>" +
         "</span>" +
-      "</div>" + this.uvLine() + this.aqLine() +
+      "</div>" + this.rainLine() + this.uvLine() + this.aqLine() +
       '<div class="wxh-btns">' +
         '<button class="btn" data-wxradar title="Show the rain radar"></button>' +
       "</div>";
@@ -3206,6 +3598,23 @@ var ShowcaseView = {
       '<span style="color:' + b.col + '">' + svgIcon("air") + "</span>" +
       "<span>Air <b>" + v + "</b> · " + b.short + "</span>" +
       "</div>";
+  },
+
+  /* the rain line: today's peak chance, tinted by band the same way
+     the UV line is — a button, because the tap opens the day's
+     hour-by-hour chances. Gone entirely when the feed carries no
+     precipitation probability at all. */
+  rainLine: function () {
+    var v = RainSheet.dayMax(WeatherView.data);
+    if (v === null) return "";
+    var b = RainSheet.band(v);
+    var bc = hexToRgb(b.col).join(",");
+    return '<button class="wxh-rain" data-wxrain style="background:rgba(' + bc + ",0.13);border-color:rgba(" + bc + ',0.40)"' +
+      ' title="Rain — ' + b.short + " · tap for the day's chances\"" +
+      " aria-label=\"Rain " + Math.round(v) + " percent, " + b.short + ". Show today's rain chances\">" +
+      '<span style="color:' + b.col + '">' + svgIcon("cloudrain") + "</span>" +
+      "<span>Rain <b>" + Math.round(v) + "%</b> · " + b.short + "</span>" +
+      "</button>";
   },
 
   /* the UV line: today's peak, tinted by band the same way the air line
@@ -4176,7 +4585,10 @@ var App = {
     WeatherView.data = null;
     WeatherView.lastFetch = 0;
     UVSheet.closeIfOpen();   /* same step as afterLocationChange: the open
-                                sheet predates the save (fmt, place, …) */
+                                sheet predates the save (fmt, place, units,
+                                …) — the temp bands read the unit too */
+    TempSheet.closeIfOpen();
+    RainSheet.closeIfOpen();
     /* same reset for the air chip: a new location means a new number,
        and a stale one is worse than a missing one */
     AirQuality.data = null;
@@ -4280,7 +4692,9 @@ var App = {
     WeatherView.gen++; AirQuality.gen++;
     WeatherView.data = null; WeatherView.lastFetch = 0;
     AirQuality.data = null; AirQuality.lastFetch = 0;
-    UVSheet.closeIfOpen();   /* the open sheet would show the old place's day */
+    UVSheet.closeIfOpen();   /* the open sheets would show the old place's day */
+    TempSheet.closeIfOpen();
+    RainSheet.closeIfOpen();
     Rain.sync(null);                  /* the old place's rain must not keep animating */
     AirQuality.refresh(false);
     /* the old place's official alerts must not linger on the clock:
@@ -4756,6 +5170,8 @@ function boot() {
   FoodSheet.init();
   GoSheet.init();
   UVSheet.init();
+  TempSheet.init();
+  RainSheet.init();
   NightMode.init();
 
   /* shared feeds re-render the showcase card the fresh data belongs to */
@@ -4780,7 +5196,9 @@ function boot() {
     var editing = $("#modal-backdrop").classList.contains("show") ||
                   $("#fs-backdrop").classList.contains("show") ||
                   $("#go-sheet").classList.contains("show") ||
-                  $("#uv-backdrop").classList.contains("show");
+                  $("#uv-backdrop").classList.contains("show") ||
+                  $("#temp-backdrop").classList.contains("show") ||
+                  $("#rain-backdrop").classList.contains("show");
     var inUse = Date.now() - NightMode.lastActiveMs() < 120000;
     if (document.hidden || (!editing && !inUse)) { location.reload(); return; }
     setTimeout(kioskReload, 60000);
@@ -4803,7 +5221,8 @@ function boot() {
   window.Dash = { Store: Store, Astro: Astro, Sky: Sky, App: App, views: VIEWS, Chrome: Chrome, Rain: Rain,
                   Night: NightMode, News: NewsView, Food: FoodView, Weather: WeatherView, Showcase: ShowcaseView,
                   Alerts: Alerts, Go: GoSheet, Air: AirQuality, Radar: RadarView, Cal: Calendar, HubMenu: HubMenu,
-                  UV: UV, UVSheet: UVSheet, Wake: Wake };
+                  UV: UV, UVSheet: UVSheet, HourToday: HourToday,
+                  TempSheet: TempSheet, RainSheet: RainSheet, Wake: Wake };
 }
 
 if (document.readyState === "loading") {

@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v37";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v44";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS

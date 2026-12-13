@@ -88,6 +88,30 @@ try {
       && document.querySelector("#hub-pop .hub-item.on")
       && document.querySelector("#hub-pop .hub-item.on").getAttribute("data-view") === "news"));
 
+  /* 1b. the clock is a menu stop: it used to be reachable only by night
+         mode or a deep link, now the hub menu opens it like any section —
+         and lights its item while it is on screen */
+  const hubClock = await page.evaluate(() => {
+    const item = document.querySelector('#hub-pop .hub-item[data-view="clock"]');
+    if (!item) return { item: false };
+    /* open first, so the closed check below really tests the handler's
+       self.close() rather than a popover that was never shown */
+    Dash.HubMenu.open();
+    const opened = document.getElementById("hub-pop").classList.contains("show");
+    item.click();
+    const on = document.querySelector("#hub-pop .hub-item.on");
+    return {
+      item: true,
+      opened: opened,
+      shown: Dash.App.current === "clock" && document.getElementById("view-clock").classList.contains("active"),
+      marked: !!on && on.getAttribute("data-view") === "clock",
+      closed: !document.getElementById("hub-pop").classList.contains("show")
+    };
+  });
+  ok("hub: the clock item opens the clock and lights itself",
+    hubClock.item && hubClock.opened && hubClock.shown && hubClock.marked && hubClock.closed,
+    JSON.stringify(hubClock));
+
   /* 2. keyboard guards: arrows inert behind the modal, Escape closes,
         free arrows still navigate (the v30 fix) */
   await page.evaluate(() => { Dash.App.show("weather"); Dash.App.openSettings(); });

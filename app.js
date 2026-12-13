@@ -1,7 +1,7 @@
 (function () {
 "use strict";
 
-var BUILD = "v42";   // shown in Settings ▸ fineprint; helps spot stale caches
+var BUILD = "v43";   // shown in Settings ▸ fineprint; helps spot stale caches
 
 /* ================================================================
    HELPERS
@@ -4131,9 +4131,9 @@ var VIEWS = [
 ];
 
 /* The swipe/arrow ring: every section except the clock. The clock is the
-   night/idle surface — night mode parks the screen on it, a deep link can
-   open it — but it is not a paging stop; a step from it enters the ring
-   at the showcase, the home of it. */
+   night/idle surface — night mode parks the screen on it, the hub menu or
+   a deep link can open it — but it is not a paging stop; a step from it
+   enters the ring at the showcase, the home of it. */
 var NAV_IDS = ["showcase", "weather", "news", "food"];
 
 /* Settings ▸ feed health: one glance at whether each feed is alive.
@@ -4162,10 +4162,10 @@ function feedHealth() {
 /* ================================================================
    HUB MENU — the tab bar is gone. In its place: one small floating
    button (bottom-right, rides with the auto-hiding chrome) that opens
-   a glass popover listing the sections — every view but the clock,
-   reusing each view's own icon and label. The clock is deliberately
-   not a menu item: it is the night/idle surface, reached by night
-   mode or a deep link, not a destination you tap toward.
+   a glass popover listing the sections — every view, the clock
+   included — reusing each view's own icon and label. The clock is the
+   night/idle surface, but waiting for night to see it was a dead end
+   by day, so the menu opens it any time; it stays off the swipe ring.
    ================================================================ */
 var HubMenu = {
   els: null,   /* { fab, pop }, cached by init(); every method guards on it */
@@ -4176,11 +4176,11 @@ var HubMenu = {
     if (!fab || !pop) return;   /* markup missing: the menu simply doesn't exist */
     this.els = { fab: fab, pop: pop };
 
-    /* one menu item per section; the click shows the section and then
-       gets out of the way */
+    /* one menu item per view — the clock included, so it can be opened
+       by hand and not only by night mode; the click shows the view and
+       then gets out of the way */
     var html = "";
     VIEWS.forEach(function (v) {
-      if (v.id === "clock") return;
       html += '<button class="hub-item" data-view="' + v.id + '" role="menuitem">' +
         v.icon + "<span>" + v.label + "</span></button>";
     });
@@ -4248,7 +4248,7 @@ var HubMenu = {
   },
 
   /* highlight the item for the view on screen (App.show calls this;
-     the clock, having no item, simply lights nothing) */
+     on the clock the clock item lights, like anywhere else) */
   mark: function () {
     if (!this.els) return;
     $$("#hub-pop .hub-item").forEach(function (b) {

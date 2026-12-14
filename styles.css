@@ -200,8 +200,10 @@ body.chrome-off #topbar {
    For older tablets whose compositor can't keep up: every backdrop blur
    becomes a flat panel (the single most expensive effect on this page —
    and the one that smeared the weather view whenever the chrome bars
-   animated), the starfield and rain park (JS side), and the sun stops
-   pulsing. Toggled from Settings ▸ Performance; html.lite. */
+   animated), the rain parks (JS side), and the sun stops pulsing. The
+   starfield stays — it is a static canvas with no per-frame cost, and
+   the stars over the night clock are the look Lite must not cost.
+   Toggled from Settings ▸ Performance; html.lite. */
 .lite { --lg-bf: none; }
 /* The modal surfaces lay their opaque --pop-plate down (rim kept): with
    the blur gone there is nothing left to soften what shows through, so
@@ -220,7 +222,6 @@ body.chrome-off #topbar {
   background: var(--card);
 }
 .lite .sun-emblem { animation: none; }
-.lite #stars { visibility: hidden; }
 
 /* ================= no-blur capability fallback =================
    The stated target hardware — older Silk on a Fire HD — has neither

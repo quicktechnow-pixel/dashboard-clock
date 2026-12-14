@@ -274,11 +274,12 @@ are saved:
 ## Performance
 
 Settings ▸ **Performance ▸ Lite** is for older tablets: it drops the glass
-blur, the starfield, the rain overlay and the sun pulse, and walks the
-radar loop slower. Everything still works — only the compositor-heavy
-effects go. The radar itself keeps its memory in check everywhere: an
-OpenStreetMap basemap plus at most three frames of 256px tiles are ever
-loaded, whatever the loop length.
+blur, the rain overlay and the sun pulse, and walks the radar loop slower.
+The starfield stays — it is a static canvas with no per-frame cost, and the
+stars over the night clock are the look Lite must not cost. Everything still
+works — only the per-frame compositor effects go. The radar itself keeps its
+memory in check everywhere: an OpenStreetMap basemap plus at most three
+frames of 256px tiles are ever loaded, whatever the loop length.
 
 Every popup surface — the day sheets, the link confirmation, Settings,
 the toast and the hub menu — fills with a denser cut of the same glass

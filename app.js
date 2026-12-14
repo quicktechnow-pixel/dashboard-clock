@@ -663,9 +663,11 @@ var Sky = {
     /* a fully transparent full-screen canvas still costs a composited
        layer — drop it entirely while the sky is bright, and let the
        starfield catch up the moment it becomes visible again.
-       Lite mode parks the starfield too: one less full-viewport layer
-       for an older tablet to composite. */
-    var dark = starOp > 0.01 && !Store.settings.lite;
+       Lite keeps the starfield: the canvas is static — drawn once when
+       the dark arrives, then faded by a CSS transition, zero per-frame
+       work — and the stars over the night clock are the look Lite must
+       not cost. Rain animates every frame; that one does park. */
+    var dark = starOp > 0.01;
     document.documentElement.classList.toggle("stars-off", !dark);
     if (dark && Stars.pending) Stars.draw();
 

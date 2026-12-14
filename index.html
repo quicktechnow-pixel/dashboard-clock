@@ -27,7 +27,8 @@
          deep link, and is not a paging stop.
 
   PERFORMANCE: Settings ▸ Performance ▸ Lite drops the glass blur,
-         starfield, rain and sun pulse for older tablets; the radar keeps
+         rain and sun pulse for older tablets (the starfield stays —
+         static canvas, no per-frame cost); the radar keeps
          at most three frames of 256px tiles live (see RadarView.pruneTiles)
 
   TO ADD A NEW VIEW LATER:
@@ -245,7 +246,7 @@
         <button data-v="standard">Standard</button><button data-v="lite">Lite</button>
       </div>
     </div>
-    <p class="fineprint set-hint" id="set-hint-lite">Lite drops the glass blur, starfield, rain and sun pulse — smoother on older tablets.</p>
+    <p class="fineprint set-hint" id="set-hint-lite">Lite drops the glass blur, rain and sun pulse — smoother on older tablets. The stars stay.</p>
     <div class="set-row">
       <label id="lbl-rot">SHOWCASE ROTATION</label>
       <div class="seg" id="set-rot" role="group" aria-labelledby="lbl-rot">

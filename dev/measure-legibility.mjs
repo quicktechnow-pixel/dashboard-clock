@@ -141,7 +141,7 @@ const STUB = () => {
       description: "A toolkit." },
     { full_name: "acme/very-long-project-name-with-a-substantially-longer-description",
       html_url: "https://github.com/acme/very-long-project-name-with-a-substantially-longer-description",
-      stargazers_count: 99, created_at: iso(now - 3 * 86400),
+      stargazers_count: 99, created_at: iso(now - 43200),
       description: "An extraordinarily thorough and comprehensive collection of utilities for people who maintain extremely long repository names and need descriptions that go on for quite a while indeed." }
   ] };
   const MEAL = { meals: [{ idMeal: "52772", strMeal: "Terya Hai Yakitori",

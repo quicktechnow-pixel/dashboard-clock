@@ -241,6 +241,13 @@ only toggles which of them are on. Adding one is three small edits in
    The sheet marks chips from the saved toggles and writes them back on
    save; nothing else binds to the key.
 
+Whatever the source, items older than two days don't reach the page: the
+shared gate (`newsFresh`) drops anything published before
+`NEWS_FRESH_SECS` ago — and anything whose feed carries no usable publish
+time at all, since an item that can't be dated can't prove it's fresh.
+The GitHub search window is narrowed to match, so the trending source
+doesn't spend its fetch on repos the gate would drop.
+
 Whatever a feed carries, its links pass the kiosk's one-scheme gate —
 http and https only — so a feed can never put a `javascript:` link on
 the wall.

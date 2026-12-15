@@ -2962,10 +2962,20 @@ var RadarPopup = {
    Hacker News (Firebase), Dev.to (public JSON API), GitHub
    Trending (search API), Ars Technica + TechCrunch (RSS through
    the allorigins CORS proxy). Every source is toggleable in
-   Settings; items are normalized to one shape, cached per source
-   and merged round-robin so the list alternates between feeds.
+   Settings; items are normalized to one shape, gated to the past
+   two days, cached per source and merged round-robin so the list
+   alternates between feeds.
    ================================================================ */
 var NEWS_PROXY = "https://api.allorigins.win/raw?url=";
+
+/* The feed is news, not a museum: an item makes the page only if it was
+   published within the past two days. The window is measured against the
+   item's own publish time (seconds); an item with no usable one — a
+   missing or unparseable pubDate — can't prove freshness and goes too. */
+var NEWS_FRESH_SECS = 2 * 86400;
+function newsFresh(it) {
+  return !!it.t && (Date.now() / 1000 - it.t) <= NEWS_FRESH_SECS;
+}
 
 function fetchHN(limit) {
   return fetchT("https://hacker-news.firebaseio.com/v0/topstories.json")
@@ -3014,7 +3024,10 @@ function fetchDevTo(limit) {
 }
 
 function fetchGitHub(limit) {
-  var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  /* the search window matches the freshness gate — a week-old repo would
+     only be fetched to be dropped at the door (the gate still enforces
+     the exact 48h; GitHub's created: is day-granular) */
+  var since = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
   return fetchT("https://api.github.com/search/repositories?q=created:>" + since +
       "&sort=stars&order=desc&per_page=" + limit)
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -3138,7 +3151,11 @@ var NewsView = {
       var id = NEWS_ORDER[i];
       if (on.indexOf(id) < 0) continue;
       var c = Store.getCached("news-" + id);
-      if (c && c.d && c.d.length) lists.push(c.d.slice());
+      if (!c || !c.d || !c.d.length) continue;
+      /* the cache predates the gate's rollout, or the tablet was offline
+         past the window: stale rows never reach the page */
+      var fresh = c.d.filter(newsFresh);
+      if (fresh.length) lists.push(fresh);
     }
     if (lists.length) { this.items = this.merge(lists); this.render(); }
   },
@@ -3163,6 +3180,7 @@ var NewsView = {
       return Promise.resolve()
         .then(function () { return NEWS_SOURCES[id].fetch(NEWS_CAPS[id] || 8); })
         .then(function (items) {
+          items = items.filter(newsFresh);
           items.forEach(function (it) { it.src = id; });
           Store.cache("news-" + id, items);
           return items;
